@@ -1,0 +1,503 @@
+#!/usr/bin/env python3
+"""Gerenciador Grupo Play — sistema local de clientes com lembrete WhatsApp.
+
+Uso:  python3 app.py            (http://127.0.0.1:8770)
+      PORT=9000 python3 app.py
+Primeiro acesso: crie o usuário administrador (senha guardada com hash PBKDF2).
+Dados em gerenciador.db (SQLite) ao lado deste arquivo. Sem dependências.
+"""
+import hashlib, hmac, html, json, os, re, secrets, sqlite3, urllib.parse, urllib.request, uuid
+from datetime import date, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.cookies import SimpleCookie
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+DB = os.environ.get("GERENCIADOR_DB", os.path.join(BASE, "gerenciador.db"))
+HOST = os.environ.get("HOST", "127.0.0.1")
+MP_TOKEN = os.environ.get("MP_ACCESS_TOKEN", "")
+MP_SECRET = os.environ.get("MP_WEBHOOK_SECRET", "")
+PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "").rstrip("/")
+MP_MOCK = os.environ.get("MP_MOCK", "1" if not MP_TOKEN else "0") == "1"
+PORT = int(os.environ.get("PORT", "8770"))
+SESSION_DAYS = 7
+
+def db():
+    c = sqlite3.connect(DB); c.row_factory = sqlite3.Row
+    c.executescript("""
+    CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE, pw TEXT);
+    CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INT, csrf TEXT, expires TEXT);
+    CREATE TABLE IF NOT EXISTS clients(id INTEGER PRIMARY KEY, name TEXT, whatsapp TEXT,
+      value REAL DEFAULT 0, plan TEXT DEFAULT '', due TEXT, notes TEXT DEFAULT '',
+      active INT DEFAULT 1, created TEXT);
+    CREATE TABLE IF NOT EXISTS templates(id INTEGER PRIMARY KEY, name TEXT, body TEXT);
+    CREATE TABLE IF NOT EXISTS payments(id INTEGER PRIMARY KEY, client_id INT, external_reference TEXT UNIQUE,
+      mp_id TEXT, amount REAL, status TEXT DEFAULT 'pending', qr_code TEXT DEFAULT '', qr_base64 TEXT DEFAULT '',
+      ticket_url TEXT DEFAULT '', public_token TEXT UNIQUE, renewal_days INT DEFAULT 30, renewed INT DEFAULT 0,
+      created TEXT, approved_at TEXT DEFAULT '');
+    CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY, client_id INT, payment_id INT,
+      message TEXT, wa_url TEXT, sent INT DEFAULT 0, created TEXT);
+    """)
+    cols={r[1] for r in c.execute("PRAGMA table_info(clients)")}
+    if "email" not in cols: c.execute("ALTER TABLE clients ADD COLUMN email TEXT DEFAULT ''")
+    if "renewal_days" not in cols: c.execute("ALTER TABLE clients ADD COLUMN renewal_days INT DEFAULT 30")
+    if not c.execute("SELECT 1 FROM templates").fetchone():
+        c.executemany("INSERT INTO templates(name,body) VALUES(?,?)", [
+            ("Lembrete de vencimento",
+             "Olá, {nome}! 👋 Passando para lembrar que seu plano {plano} vence em {vencimento} ({dias}). Valor: R$ {valor}. Para renovar, é só responder esta mensagem. Obrigado! — Grupo Play"),
+            ("Vencido",
+             "Olá, {nome}! Seu plano {plano} venceu em {vencimento}. Valor para renovação: R$ {valor}. Quer que eu renove para você não ficar sem acesso? — Grupo Play"),
+            ("Boas-vindas",
+             "Olá, {nome}! 🎉 Bem-vindo(a) ao Grupo Play! Seu plano {plano} está ativo até {vencimento}. Qualquer dúvida, chama aqui."),
+        ])
+    for name, body in [
+        ("Cobrança Pix (vencimento)", "Olá, {nome}! 👋 Seu plano {plano} vence em {vencimento}. Valor: R$ {valor}.\n\nPague com Pix copia e cola:\n{pix}\n\nOu abra o link para ver o QR Code: {link_pagamento}\nAssim que o pagamento for confirmado, sua renovação é automática. — Grupo Play"),
+        ("Pagamento confirmado", "Olá, {nome}! ✅ Pagamento confirmado! Seu plano {plano} foi renovado e agora vence em {vencimento}. Obrigado! — Grupo Play"),
+    ]:
+        if not c.execute("SELECT 1 FROM templates WHERE name=?", (name,)).fetchone():
+            c.execute("INSERT INTO templates(name,body) VALUES(?,?)", (name, body))
+    c.commit(); return c
+
+def hash_pw(pw, salt=None):
+    salt = salt or secrets.token_hex(16)
+    dk = hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(salt), 200_000)
+    return f"{salt}${dk.hex()}"
+
+def check_pw(pw, stored):
+    try: return hmac.compare_digest(hash_pw(pw, stored.split("$")[0]), stored)
+    except Exception: return False
+
+def esc(s): return html.escape(str(s if s is not None else ""), quote=True)
+def brl(v): return f"{float(v or 0):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+def fmt_date(iso):
+    try: return datetime.strptime(iso, "%Y-%m-%d").strftime("%d/%m/%Y")
+    except Exception: return iso or "-"
+def days_left(iso):
+    try: return (datetime.strptime(iso, "%Y-%m-%d").date() - date.today()).days
+    except Exception: return 9999
+def status_of(d):
+    if d < 0: return ("Vencido", "red")
+    if d == 0: return ("Vence hoje", "orange")
+    if d <= 3: return (f"Vence em {d}d", "orange")
+    if d <= 7: return (f"Vence em {d}d", "yellow")
+    return (f"{d} dias", "green")
+def only_digits(s): return re.sub(r"\D", "", s or "")
+def wa_number(s):
+    d = only_digits(s)
+    if d and not d.startswith("55") and len(d) in (10, 11): d = "55" + d
+    return d
+def render_template(body, cl, extra=None):
+    d = days_left(cl["due"])
+    dias = "vence hoje" if d == 0 else (f"venceu há {abs(d)} dia(s)" if d < 0 else f"faltam {d} dia(s)")
+    out = body
+    for k, v in {"{nome}": cl["name"], "{plano}": cl["plan"] or "-", "{valor}": brl(cl["value"]),
+                 "{vencimento}": fmt_date(cl["due"]), "{dias}": dias,
+                 "{pix}": (extra or {}).get("pix", ""), "{link_pagamento}": (extra or {}).get("link_pagamento", "")}.items():
+        out = out.replace(k, str(v))
+    return out
+
+def mp_create_pix(cl, ref):
+    """Cria cobrança Pix no Mercado Pago (ou mock). Retorna dict mp_id/qr_code/qr_base64/ticket_url/status."""
+    amount = round(float(cl["value"] or 0), 2)
+    if MP_MOCK:
+        qr = f"00020101021226880014br.gov.bcb.pix2566mock.grupoplay/{ref}52040000530398654{amount:.2f}5802BR5910GRUPO PLAY6009SAO PAULO62070503***6304MOCK"
+        return {"mp_id": "mock-" + ref[:12], "qr_code": qr, "qr_base64": "", "ticket_url": "", "status": "pending"}
+    payload = {"transaction_amount": amount, "description": f"Grupo Play - {cl['plan'] or 'Plano'} - {cl['name']}",
+        "payment_method_id": "pix", "external_reference": ref,
+        "payer": {"email": cl["email"] or "cliente@grupoplay.local", "first_name": cl["name"]}}
+    if PUBLIC_BASE_URL: payload["notification_url"] = PUBLIC_BASE_URL + "/webhook/mercadopago"
+    req = urllib.request.Request("https://api.mercadopago.com/v1/payments",
+        data=json.dumps(payload).encode(), method="POST",
+        headers={"Authorization": "Bearer " + MP_TOKEN, "Content-Type": "application/json",
+                 "X-Idempotency-Key": ref})
+    with urllib.request.urlopen(req, timeout=30) as r: data = json.loads(r.read())
+    td = (data.get("point_of_interaction") or {}).get("transaction_data") or {}
+    return {"mp_id": str(data.get("id", "")), "qr_code": td.get("qr_code", ""),
+            "qr_base64": td.get("qr_code_base64", ""), "ticket_url": td.get("ticket_url", ""),
+            "status": data.get("status", "pending")}
+
+def mp_get_payment(mp_id):
+    req = urllib.request.Request(f"https://api.mercadopago.com/v1/payments/{mp_id}",
+        headers={"Authorization": "Bearer " + MP_TOKEN})
+    with urllib.request.urlopen(req, timeout=30) as r: return json.loads(r.read())
+
+def mp_signature_ok(headers, data_id):
+    if not MP_SECRET: return True
+    sig = headers.get("x-signature", ""); req_id = headers.get("x-request-id", "")
+    parts = dict(x.split("=", 1) for x in sig.split(",") if "=" in x)
+    ts, v1 = parts.get("ts", ""), parts.get("v1", "")
+    if not ts or not v1: return False
+    manifest = f"id:{str(data_id).lower()};request-id:{req_id};ts:{ts};"
+    calc = hmac.new(MP_SECRET.encode(), manifest.encode(), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(calc, v1)
+
+def approve_payment(c, pay):
+    """Renova cliente uma única vez e gera aviso WhatsApp. Retorna True se renovou agora."""
+    if pay["renewed"]: return False
+    cl = c.execute("SELECT * FROM clients WHERE id=?", (pay["client_id"],)).fetchone()
+    if not cl: return False
+    base = max(datetime.strptime(cl["due"], "%Y-%m-%d").date(), date.today())
+    nova = base + timedelta(days=int(pay["renewal_days"] or 30))
+    c.execute("UPDATE clients SET due=? WHERE id=?", (nova.isoformat(), cl["id"]))
+    c.execute("UPDATE payments SET status='approved', renewed=1, approved_at=? WHERE id=?",
+              (datetime.now().isoformat(), pay["id"]))
+    cl2 = c.execute("SELECT * FROM clients WHERE id=?", (cl["id"],)).fetchone()
+    tpl = c.execute("SELECT body FROM templates WHERE name='Pagamento confirmado'").fetchone()
+    msg = render_template(tpl["body"], cl2) if tpl else f"Olá, {cl2['name']}! Pagamento confirmado, renovado até {fmt_date(nova.isoformat())}."
+    wa = f"https://wa.me/{wa_number(cl2['whatsapp'])}?text={urllib.parse.quote(msg)}"
+    c.execute("INSERT INTO notifications(client_id,payment_id,message,wa_url,created) VALUES(?,?,?,?,?)",
+              (cl["id"], pay["id"], msg, wa, datetime.now().isoformat()))
+    c.commit(); return True
+
+CSS = """*{box-sizing:border-box}body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:#0f1220;color:#eef}
+a{color:#7dd3fc}header{background:#171b31;padding:14px 20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header b{font-size:20px}.logo{color:#f43f5e}nav a{margin-right:14px;text-decoration:none}
+main{max-width:1100px;margin:22px auto;padding:0 16px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
+.card{background:#1a1f3a;border:1px solid #2b3260;border-radius:14px;padding:16px}.card h2{margin:0;font-size:30px}
+table{width:100%;border-collapse:collapse;background:#1a1f3a;border-radius:12px;overflow:hidden}
+td,th{padding:10px;border-bottom:1px solid #2b3260;text-align:left;font-size:14px}
+input,select,textarea{width:100%;padding:10px;margin:5px 0 12px;border-radius:9px;border:1px solid #39406e;background:#11152a;color:#eef}
+button,.btn{background:#e11d48;color:#fff;border:0;padding:10px 16px;border-radius:9px;cursor:pointer;text-decoration:none;display:inline-block}
+.btn.green{background:#16a34a}.btn.gray{background:#334155}.small{padding:6px 10px;font-size:13px}
+.badge{padding:3px 9px;border-radius:99px;font-size:12px;font-weight:700}
+.red{background:#7f1d1d}.orange{background:#9a3412}.yellow{background:#854d0e}.green{background:#14532d}
+form.inline{display:inline}.err{background:#7f1d1d;padding:10px;border-radius:9px}.ok{background:#14532d;padding:10px;border-radius:9px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}label{font-size:13px;color:#cbd5e1}"""
+
+def page(title, body, user=None):
+    nav = ""
+    if user:
+        nav = """<nav><a href="/">Dashboard</a><a href="/clientes">Clientes</a>
+        <a href="/cliente/novo">+ Novo cliente</a><a href="/mensagens">Mensagens</a><a href="/backup">Backup</a>
+        <a href="/sair">Sair</a></nav>"""
+    return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(title)} — Gerenciador Grupo Play</title>
+<style>{CSS}</style></head><body><header><b><span class="logo">▶</span> Gerenciador Grupo Play</b>{nav}</header>
+<main>{body}</main></body></html>"""
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    # ---------- helpers ----------
+    def send_html(self, body, code=200, headers=None):
+        data = body.encode()
+        self.send_response(code); self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        for k, v in (headers or {}).items(): self.send_header(k, v)
+        self.end_headers(); self.wfile.write(data)
+    def redirect(self, to, headers=None):
+        self.send_response(303); self.send_header("Location", to)
+        for k, v in (headers or {}).items(): self.send_header(k, v)
+        self.end_headers()
+    def form(self):
+        n = int(self.headers.get("Content-Length", 0))
+        raw = self.rfile.read(n).decode()
+        return {k: v[0] for k, v in urllib.parse.parse_qs(raw).items()}
+    def session(self, c):
+        ck = SimpleCookie(self.headers.get("Cookie", ""))
+        if "sess" not in ck: return None
+        row = c.execute("SELECT s.*,u.username FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=?",
+                        (ck["sess"].value,)).fetchone()
+        if not row or row["expires"] < datetime.now().isoformat(): return None
+        return row
+    def csrf_ok(self, sess, f): return sess and hmac.compare_digest(f.get("csrf", ""), sess["csrf"])
+    # ---------- routes ----------
+    def do_GET(self):
+        c = db(); u = urllib.parse.urlparse(self.path); q = dict(urllib.parse.parse_qsl(u.query))
+        path = u.path
+        has_user = c.execute("SELECT 1 FROM users").fetchone()
+        sess = self.session(c)
+        if path == "/setup" and not has_user:
+            return self.send_html(page("Primeiro acesso", """<div class=card style="max-width:420px;margin:auto">
+            <h1>Criar administrador</h1><p>Primeiro acesso: defina seu login do Gerenciador Grupo Play.</p>
+            <form method=post action=/setup><label>Usuário</label><input name=username required>
+            <label>Senha (mín. 8 caracteres)</label><input type=password name=password required minlength=8>
+            <button>Criar e entrar</button></form></div>"""))
+        if path == "/login":
+            if not has_user: return self.redirect("/setup")
+            err = "<p class=err>Usuário ou senha inválidos.</p>" if q.get("e") else ""
+            return self.send_html(page("Login", f"""<div class=card style="max-width:420px;margin:auto">
+            <h1>Entrar</h1>{err}<form method=post action=/login><label>Usuário</label><input name=username required>
+            <label>Senha</label><input type=password name=password required><button>Entrar</button></form></div>"""))
+        m = re.fullmatch(r"/p/([A-Za-z0-9_-]+)", path)
+        if m:
+            pay = c.execute("SELECT p.*,cl.name,cl.plan FROM payments p JOIN clients cl ON cl.id=p.client_id WHERE p.public_token=?", (m.group(1),)).fetchone()
+            if not pay: return self.send_html(page("Pagamento", "<h1>Link inválido</h1>"), 404)
+            img = f'<p><img alt="QR Code Pix" style="max-width:280px;background:#fff;padding:10px;border-radius:12px" src="data:image/png;base64,{esc(pay["qr_base64"])}"></p>' if pay["qr_base64"] else "<p>Use o Pix copia e cola abaixo no app do seu banco.</p>"
+            status = "✅ Pagamento confirmado e plano renovado!" if pay["status"] == "approved" else "Aguardando pagamento…"
+            return self.send_html(page("Pagar com Pix", f"""<div class=card style="max-width:520px;margin:auto;text-align:center">
+            <h1>▶ Grupo Play</h1><p>Olá, {esc(pay['name'])}! Plano {esc(pay['plan'] or '-')}</p>
+            <h2>R$ {brl(pay['amount'])}</h2>{img}<p><b>{status}</b></p>
+            <label>Pix copia e cola</label><textarea id=pix rows=4 readonly>{esc(pay['qr_code'])}</textarea>
+            <button onclick="navigator.clipboard.writeText(document.getElementById('pix').value);this.textContent='Copiado ✅'">Copiar código Pix</button>
+            <p><small>Após pagar, a renovação é automática.</small></p></div>"""))
+        if not sess: return self.redirect("/setup" if not has_user else "/login")
+        if path == "/sair":
+            ck = SimpleCookie(self.headers.get("Cookie", ""))
+            if "sess" in ck: c.execute("DELETE FROM sessions WHERE token=?", (ck["sess"].value,)); c.commit()
+            return self.redirect("/login", {"Set-Cookie": "sess=; Max-Age=0; Path=/"})
+        if path == "/":
+            clients = c.execute("SELECT * FROM clients WHERE active=1 ORDER BY due").fetchall()
+            vencidos = [x for x in clients if days_left(x["due"]) < 0]
+            hoje = [x for x in clients if days_left(x["due"]) == 0]
+            semana = [x for x in clients if 0 < days_left(x["due"]) <= 7]
+            receita = sum(x["value"] or 0 for x in clients)
+            cards = "".join(f"<div class=card><h2>{n}</h2>{t}</div>" for n, t in [
+                (len(clients), "clientes ativos"), (len(vencidos), "vencidos 🔴"),
+                (len(hoje), "vencem hoje 🟠"), (len(semana), "vencem em 7 dias 🟡"),
+                ("R$ " + brl(receita), "valor mensal dos planos")])
+            urgent = vencidos + hoje + semana
+            rows = "".join(self.client_row(x, sess) for x in urgent) or "<tr><td colspan=7>Ninguém vencendo nos próximos 7 dias 🎉</td></tr>"
+            notifs = c.execute("SELECT n.*,cl.name FROM notifications n JOIN clients cl ON cl.id=n.client_id WHERE n.sent=0 ORDER BY n.id DESC").fetchall()
+            notif_html = ""
+            if notifs:
+                items = "".join(f"""<div class=card><b>✅ {esc(n['name'])} pagou e renovou</b><p>{esc(n['message'])}</p>
+                <a class="btn green" target=_blank rel=noopener href="{esc(n['wa_url'])}">Avisar no WhatsApp ↗</a>
+                <form class=inline method=post action=/notificacao/{n['id']}/enviada><input type=hidden name=csrf value={sess['csrf']}>
+                <button class="btn gray">Marcar avisado</button></form></div>""" for n in notifs)
+                notif_html = f"<h2>Pagamentos confirmados — avisar no WhatsApp</h2><div class=grid>{items}</div>"
+            return self.send_html(page("Dashboard", f"""<h1>Olá, {esc(sess['username'])} 👋</h1>{notif_html}
+            <div class=cards>{cards}</div><h2>Precisam de atenção</h2>
+            <table><tr><th>Cliente</th><th>Plano</th><th>Valor</th><th>Vencimento</th><th>Status</th><th>WhatsApp</th><th></th></tr>{rows}</table>""", sess))
+        if path == "/clientes":
+            busca = q.get("q", ""); filtro = q.get("f", "todos")
+            clients = c.execute("SELECT * FROM clients WHERE active=1 ORDER BY due").fetchall()
+            if busca: clients = [x for x in clients if busca.lower() in (x["name"] + x["whatsapp"] + (x["plan"] or "")).lower()]
+            if filtro == "vencidos": clients = [x for x in clients if days_left(x["due"]) < 0]
+            elif filtro == "vencendo": clients = [x for x in clients if 0 <= days_left(x["due"]) <= 7]
+            rows = "".join(self.client_row(x, sess) for x in clients) or "<tr><td colspan=7>Nenhum cliente.</td></tr>"
+            return self.send_html(page("Clientes", f"""<h1>Clientes</h1>
+            <form method=get style="display:flex;gap:8px"><input name=q placeholder="Buscar nome, WhatsApp ou plano" value="{esc(busca)}">
+            <select name=f style="max-width:200px">{''.join(f'<option value={v} {"selected" if filtro==v else ""}>{t}</option>' for v,t in [('todos','Todos'),('vencendo','Vencendo em 7d'),('vencidos','Vencidos')])}</select>
+            <button>Buscar</button></form>
+            <table><tr><th>Cliente</th><th>Plano</th><th>Valor</th><th>Vencimento</th><th>Status</th><th>WhatsApp</th><th></th></tr>{rows}</table>""", sess))
+        if path in ("/cliente/novo",) or re.fullmatch(r"/cliente/\d+", path):
+            cl = None
+            if path != "/cliente/novo":
+                cl = c.execute("SELECT * FROM clients WHERE id=?", (path.split("/")[-1],)).fetchone()
+                if not cl: return self.send_html(page("404", "<h1>Cliente não encontrado</h1>", sess), 404)
+            v = lambda k, d="": esc(cl[k]) if cl else d
+            action = f"/cliente/{cl['id']}" if cl else "/cliente/novo"
+            due = v("due", (date.today() + timedelta(days=30)).isoformat())
+            extra = ""
+            if cl:
+                extra = f"""<form class=inline method=post action=/cliente/{cl['id']}/renovar>
+                <input type=hidden name=csrf value={sess['csrf']}><label>Dias</label>
+                <input name=dias value=30 style="width:80px;display:inline"> <button class="btn green">Renovar (pago)</button></form>
+                <form class=inline method=post action=/cliente/{cl['id']}/excluir onsubmit="return confirm('Excluir cliente?')">
+                <input type=hidden name=csrf value={sess['csrf']}><button class="btn gray">Excluir</button></form>"""
+            return self.send_html(page("Cliente", f"""<div class=card style="max-width:560px"><h1>{'Editar' if cl else 'Novo'} cliente</h1>
+            <form method=post action={action}><input type=hidden name=csrf value={sess['csrf']}>
+            <label>Nome*</label><input name=name required value="{v('name')}">
+            <label>WhatsApp (com DDD)*</label><input name=whatsapp required placeholder="35 99999-9999" value="{v('whatsapp')}">
+            <label>Plano</label><input name=plan placeholder="Ex.: Mensal 1 tela" value="{v('plan')}">
+            <label>Valor (R$)</label><input name=value inputmode=decimal placeholder="29,90" value="{v('value')}">
+            <label>Vencimento*</label><input type=date name=due required value="{due}">
+            <label>E-mail (p/ Mercado Pago)</label><input type=email name=email value="{v('email')}">
+            <label>Dias de renovação ao pagar</label><input name=renewal_days value="{v('renewal_days','30')}">
+            <label>Observações</label><textarea name=notes>{v('notes')}</textarea>
+            <button>Salvar</button></form><p>{extra}</p></div>""", sess))
+        if path == "/mensagens":
+            tpls = c.execute("SELECT * FROM templates ORDER BY id").fetchall()
+            blocks = ""
+            for t in tpls:
+                blocks += f"""<div class=card><form method=post action=/mensagens/{t['id']}>
+                <input type=hidden name=csrf value={sess['csrf']}><label>Nome da mensagem</label>
+                <input name=name value="{esc(t['name'])}"><label>Texto</label>
+                <textarea name=body rows=5>{esc(t['body'])}</textarea><button>Salvar</button></form></div>"""
+            return self.send_html(page("Mensagens", f"""<h1>Mensagens personalizáveis</h1>
+            <p>Variáveis: <code>{{nome}} {{plano}} {{valor}} {{vencimento}} {{dias}}</code> — trocadas automaticamente ao enviar.</p>
+            <div class=grid>{blocks}</div>""", sess))
+        m = re.fullmatch(r"/enviar/(\d+)", path)
+        if m:
+            cl = c.execute("SELECT * FROM clients WHERE id=?", (m.group(1),)).fetchone()
+            if not cl: return self.send_html(page("404", "<h1>Cliente não encontrado</h1>", sess), 404)
+            tpls = c.execute("SELECT * FROM templates ORDER BY id").fetchall()
+            links = ""
+            for t in tpls:
+                msg = render_template(t["body"], cl)
+                url = f"https://wa.me/{wa_number(cl['whatsapp'])}?text={urllib.parse.quote(msg)}"
+                links += f"""<div class=card><h3>{esc(t['name'])}</h3><p>{esc(msg)}</p>
+                <a class="btn green" target=_blank rel=noopener href="{esc(url)}">Enviar no WhatsApp ↗</a></div>"""
+            return self.send_html(page("Enviar", f"<h1>Lembrar {esc(cl['name'])}</h1><div class=grid>{links}</div>", sess))
+        if path == "/backup":
+            mp = "MOCK (teste, sem cobrança real)" if MP_MOCK else "Mercado Pago conectado"
+            return self.send_html(page("Backup", f"""<h1>Backup e pagamentos</h1>
+            <div class=card><h3>Gateway: {mp}</h3><p>Token/segredo só por variáveis de ambiente
+            (<code>MP_ACCESS_TOKEN</code>, <code>MP_WEBHOOK_SECRET</code>, <code>PUBLIC_BASE_URL</code>) — nunca no código/banco.
+            Webhook: <code>POST /webhook/mercadopago</code></p></div>
+            <div class=grid><div class=card><h3>Exportar</h3><p>Clientes, mensagens e pagamentos (sem senha/sessões).</p>
+            <a class=btn href=/backup/export.json>Baixar backup JSON</a></div>
+            <div class=card><h3>Importar</h3><form method=post action=/backup/import>
+            <input type=hidden name=csrf value={sess['csrf']}><label>Cole o JSON do backup</label>
+            <textarea name=data rows=8 required></textarea>
+            <label><input type=checkbox name=replace value=1 style="width:auto"> Substituir clientes/mensagens atuais</label>
+            <button>Importar</button></form></div></div>""", sess))
+        if path == "/backup/export.json":
+            data = {"app": "gerenciador-grupo-play", "version": 2, "exported_at": datetime.now().isoformat(),
+                "clients": [dict(r) for r in c.execute("SELECT * FROM clients")],
+                "templates": [dict(r) for r in c.execute("SELECT * FROM templates")],
+                "payments": [dict(r) for r in c.execute("SELECT * FROM payments")]}
+            body = json.dumps(data, ensure_ascii=False, indent=2).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Disposition", "attachment; filename=gerenciador-grupo-play-backup.json")
+            self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
+        m = re.fullmatch(r"/pagamento/(\d+)", path)
+        if m:
+            pay = c.execute("SELECT p.*,cl.name,cl.whatsapp,cl.plan,cl.due,cl.value FROM payments p JOIN clients cl ON cl.id=p.client_id WHERE p.id=?", (m.group(1),)).fetchone()
+            if not pay: return self.send_html(page("404", "<h1>Pagamento não encontrado</h1>", sess), 404)
+            link = (PUBLIC_BASE_URL or f"http://{self.headers.get('Host','127.0.0.1')}") + "/p/" + pay["public_token"]
+            cl = c.execute("SELECT * FROM clients WHERE id=?", (pay["client_id"],)).fetchone()
+            tpl = c.execute("SELECT body FROM templates WHERE name='Cobrança Pix (vencimento)'").fetchone()
+            msg = render_template(tpl["body"], cl, {"pix": pay["qr_code"], "link_pagamento": link}) if tpl else pay["qr_code"]
+            wa = f"https://wa.me/{wa_number(cl['whatsapp'])}?text={urllib.parse.quote(msg)}"
+            img = f'<p><img alt="QR Code Pix" style="max-width:260px;background:#fff;padding:10px;border-radius:12px" src="data:image/png;base64,{esc(pay["qr_base64"])}"></p>' if pay["qr_base64"] else ""
+            return self.send_html(page("Cobrança Pix", f"""<div class=card style="max-width:620px;margin:auto">
+            <h1>Cobrança Pix — {esc(pay['name'])}</h1><p>R$ {brl(pay['amount'])} • status: <b>{esc(pay['status'])}</b>{' (MOCK)' if MP_MOCK else ''}</p>{img}
+            <label>Pix copia e cola</label><textarea rows=4 readonly>{esc(pay['qr_code'])}</textarea>
+            <label>Link público (QR + copia e cola)</label><input readonly value="{esc(link)}">
+            <p><a class="btn green" target=_blank rel=noopener href="{esc(wa)}">Enviar cobrança no WhatsApp ↗</a>
+            <a class="btn gray" href=/clientes>Voltar</a></p>
+            <p><small>A mensagem do WhatsApp já leva o copia-e-cola e o link com QR Code. Ao aprovar, o webhook renova automático e gera o aviso de confirmação no dashboard.</small></p></div>""", sess))
+        return self.send_html(page("404", "<h1>Página não encontrada</h1>", sess), 404)
+
+    def client_row(self, x, sess):
+        d = days_left(x["due"]); label, color = status_of(d)
+        return f"""<tr><td><a href=/cliente/{x['id']}>{esc(x['name'])}</a><br><small>{esc(x['whatsapp'])}</small></td>
+        <td>{esc(x['plan'])}</td><td>R$ {brl(x['value'])}</td><td>{fmt_date(x['due'])}</td>
+        <td><span class="badge {color}">{label}</span></td>
+        <td><a class="btn green small" href=/enviar/{x['id']}>Lembrar 💬</a>
+        <form class=inline method=post action=/cliente/{x['id']}/pix><input type=hidden name=csrf value={sess['csrf']}>
+        <button class="btn small">Cobrar Pix</button></form></td>
+        <td><form class=inline method=post action=/cliente/{x['id']}/renovar>
+        <input type=hidden name=csrf value={sess['csrf']}><input type=hidden name=dias value=30>
+        <button class="btn gray small">Renovar +30d</button></form></td></tr>"""
+
+    def do_POST(self):
+        c = db(); u = urllib.parse.urlparse(self.path); path = u.path
+        if path == "/webhook/mercadopago":
+            n = int(self.headers.get("Content-Length", 0)); raw = self.rfile.read(n)
+            try: payload = json.loads(raw or b"{}")
+            except Exception: payload = {}
+            q = dict(urllib.parse.parse_qsl(u.query))
+            data_id = str((payload.get("data") or {}).get("id") or q.get("data.id") or q.get("id") or "")
+            if not mp_signature_ok(self.headers, data_id):
+                return self.send_html('{"ok":false,"error":"bad signature"}', 401)
+            status, ref = None, None
+            if MP_MOCK:
+                status = payload.get("status") or (payload.get("data") or {}).get("status")
+                ref = payload.get("external_reference") or (payload.get("data") or {}).get("external_reference")
+                pay = None
+                if ref: pay = c.execute("SELECT * FROM payments WHERE external_reference=?", (ref,)).fetchone()
+                if not pay and data_id: pay = c.execute("SELECT * FROM payments WHERE mp_id=?", (data_id,)).fetchone()
+            else:
+                if not data_id: return self.send_html('{"ok":true}', 200)
+                try: remote = mp_get_payment(data_id)
+                except Exception: return self.send_html('{"ok":false}', 502)
+                status, ref = remote.get("status"), remote.get("external_reference")
+                pay = c.execute("SELECT * FROM payments WHERE external_reference=? OR mp_id=?", (ref, str(remote.get("id")))).fetchone()
+            if pay and status:
+                c.execute("UPDATE payments SET status=? WHERE id=?", (status, pay["id"])); c.commit()
+                if status == "approved":
+                    pay = c.execute("SELECT * FROM payments WHERE id=?", (pay["id"],)).fetchone()
+                    approve_payment(c, pay)
+            return self.send_html('{"ok":true}', 200)
+        f = self.form()
+        if path == "/setup":
+            if c.execute("SELECT 1 FROM users").fetchone(): return self.redirect("/login")
+            if len(f.get("password", "")) < 8: return self.redirect("/setup")
+            cur = c.execute("INSERT INTO users(username,pw) VALUES(?,?)",
+                            (f["username"].strip(), hash_pw(f["password"]))); c.commit()
+            return self.start_session(c, cur.lastrowid)
+        if path == "/login":
+            u = c.execute("SELECT * FROM users WHERE username=?", (f.get("username", "").strip(),)).fetchone()
+            if u and check_pw(f.get("password", ""), u["pw"]): return self.start_session(c, u["id"])
+            return self.redirect("/login?e=1")
+        sess = self.session(c)
+        if not sess: return self.redirect("/login")
+        if not self.csrf_ok(sess, f): return self.send_html(page("Erro", "<p class=err>Sessão expirada, recarregue.</p>", sess), 403)
+        if path == "/cliente/novo" or re.fullmatch(r"/cliente/\d+", path):
+            try: value = float(f.get("value", "0").replace(".", "").replace(",", ".") or 0)
+            except ValueError: value = 0
+            try: renewal = max(1, int(f.get("renewal_days", 30) or 30))
+            except ValueError: renewal = 30
+            vals = (f["name"].strip(), f["whatsapp"].strip(), value, f.get("plan", "").strip(),
+                    f["due"], f.get("notes", "").strip(), f.get("email", "").strip(), renewal)
+            if path == "/cliente/novo":
+                c.execute("INSERT INTO clients(name,whatsapp,value,plan,due,notes,email,renewal_days,created) VALUES(?,?,?,?,?,?,?,?,?)",
+                          vals + (datetime.now().isoformat(),))
+            else:
+                c.execute("UPDATE clients SET name=?,whatsapp=?,value=?,plan=?,due=?,notes=?,email=?,renewal_days=? WHERE id=?",
+                          vals + (path.split("/")[-1],))
+            c.commit(); return self.redirect("/clientes")
+        m = re.fullmatch(r"/cliente/(\d+)/(renovar|excluir)", path)
+        if m:
+            cid, act = m.groups()
+            if act == "excluir":
+                c.execute("UPDATE clients SET active=0 WHERE id=?", (cid,))
+            else:
+                cl = c.execute("SELECT due FROM clients WHERE id=?", (cid,)).fetchone()
+                base = max(datetime.strptime(cl["due"], "%Y-%m-%d").date(), date.today())
+                nova = base + timedelta(days=int(f.get("dias", 30) or 30))
+                c.execute("UPDATE clients SET due=? WHERE id=?", (nova.isoformat(), cid))
+            c.commit(); return self.redirect("/clientes")
+        m = re.fullmatch(r"/mensagens/(\d+)", path)
+        if m:
+            c.execute("UPDATE templates SET name=?,body=? WHERE id=?",
+                      (f["name"].strip(), f["body"].strip(), m.group(1))); c.commit()
+            return self.redirect("/mensagens")
+        m = re.fullmatch(r"/cliente/(\d+)/pix", path)
+        if m:
+            cl = c.execute("SELECT * FROM clients WHERE id=?", (m.group(1),)).fetchone()
+            if not cl: return self.send_html(page("404", "<h1>Cliente não encontrado</h1>", sess), 404)
+            if not cl["value"] or cl["value"] <= 0:
+                return self.send_html(page("Erro", "<p class=err>Defina o valor do plano antes de cobrar.</p>", sess), 400)
+            ref = "grupoplay-" + uuid.uuid4().hex
+            try: created = mp_create_pix(cl, ref)
+            except Exception as e:
+                return self.send_html(page("Erro Mercado Pago", f"<p class=err>Falha ao criar Pix: {esc(e)}</p>", sess), 502)
+            cur = c.execute("""INSERT INTO payments(client_id,external_reference,mp_id,amount,status,qr_code,qr_base64,ticket_url,public_token,renewal_days,created)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                (cl["id"], ref, created["mp_id"], cl["value"], created["status"], created["qr_code"],
+                 created["qr_base64"], created["ticket_url"], secrets.token_urlsafe(18),
+                 cl["renewal_days"] or 30, datetime.now().isoformat()))
+            c.commit(); return self.redirect(f"/pagamento/{cur.lastrowid}")
+        if path == "/backup/import":
+            try: data = json.loads(f.get("data", ""))
+            except Exception: return self.send_html(page("Erro", "<p class=err>JSON inválido.</p>", sess), 400)
+            if data.get("app") != "gerenciador-grupo-play":
+                return self.send_html(page("Erro", "<p class=err>Arquivo não é backup do Gerenciador Grupo Play.</p>", sess), 400)
+            if f.get("replace"):
+                c.execute("DELETE FROM payments"); c.execute("DELETE FROM notifications")
+                c.execute("DELETE FROM clients"); c.execute("DELETE FROM templates")
+            for cl in data.get("clients", []):
+                c.execute("""INSERT OR REPLACE INTO clients(id,name,whatsapp,value,plan,due,notes,active,created,email,renewal_days)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                    (cl.get("id"), cl.get("name",""), cl.get("whatsapp",""), cl.get("value",0), cl.get("plan",""),
+                     cl.get("due",""), cl.get("notes",""), cl.get("active",1), cl.get("created",""),
+                     cl.get("email",""), cl.get("renewal_days",30)))
+            for t in data.get("templates", []):
+                c.execute("INSERT OR REPLACE INTO templates(id,name,body) VALUES(?,?,?)",
+                          (t.get("id"), t.get("name",""), t.get("body","")))
+            for pay in data.get("payments", []):
+                c.execute("""INSERT OR IGNORE INTO payments(id,client_id,external_reference,mp_id,amount,status,qr_code,qr_base64,ticket_url,public_token,renewal_days,renewed,created,approved_at)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (pay.get("id"), pay.get("client_id"), pay.get("external_reference"), pay.get("mp_id"),
+                     pay.get("amount",0), pay.get("status","pending"), pay.get("qr_code",""), pay.get("qr_base64",""),
+                     pay.get("ticket_url",""), pay.get("public_token"), pay.get("renewal_days",30),
+                     pay.get("renewed",0), pay.get("created",""), pay.get("approved_at","")))
+            c.commit(); return self.redirect("/backup")
+        m = re.fullmatch(r"/notificacao/(\d+)/enviada", path)
+        if m:
+            c.execute("UPDATE notifications SET sent=1 WHERE id=?", (m.group(1),)); c.commit()
+            return self.redirect("/")
+        return self.send_html(page("404", "<h1>Não encontrado</h1>", sess), 404)
+
+    def start_session(self, c, user_id):
+        token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(16)
+        exp = (datetime.now() + timedelta(days=SESSION_DAYS)).isoformat()
+        c.execute("INSERT INTO sessions VALUES(?,?,?,?)", (token, user_id, csrf, exp)); c.commit()
+        return self.redirect("/", {"Set-Cookie": f"sess={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={SESSION_DAYS*86400}"})
+
+if __name__ == "__main__":
+    db().close()
+    print(f"Gerenciador Grupo Play em http://{HOST}:{PORT}  (Ctrl+C para parar)  Mercado Pago: {'MOCK' if MP_MOCK else 'real'}")
+    ThreadingHTTPServer((HOST, PORT), H).serve_forever()
