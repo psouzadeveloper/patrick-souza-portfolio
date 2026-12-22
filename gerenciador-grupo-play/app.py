@@ -6,7 +6,7 @@ Uso:  python3 app.py            (http://127.0.0.1:8770)
 Primeiro acesso: crie o usuário administrador (senha guardada com hash PBKDF2).
 Dados em gerenciador.db (SQLite) ao lado deste arquivo. Sem dependências.
 """
-import hashlib, hmac, html, json, os, re, secrets, smtplib, sqlite3, urllib.error, urllib.parse, urllib.request, uuid
+import hashlib, hmac, html, json, os, re, secrets, smtplib, sqlite3, time, urllib.error, urllib.parse, urllib.request, uuid
 from email.message import EmailMessage
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -46,6 +46,15 @@ WHATSAPP_API_VERSION = os.environ.get("WHATSAPP_API_VERSION", "v24.0").strip().s
 WHATSAPP_MOCK = os.environ.get(
     "WHATSAPP_MOCK", "1" if not (WHATSAPP_ACCESS_TOKEN and WHATSAPP_PHONE_NUMBER_ID) else "0") == "1"
 WHATSAPP_OUTBOX_FILE = os.environ.get("WHATSAPP_OUTBOX_FILE", "")  # só p/ teste local/mock
+# Marketing em massa: só opt-in explícito, com tetos de segurança (Meta também limita).
+WHATSAPP_MARKETING_TEMPLATE_NAME = os.environ.get(
+    "WHATSAPP_MARKETING_TEMPLATE_NAME", "marketing_grupo_play").strip()
+WHATSAPP_MARKETING_TEMPLATE_PARAMETERS = os.environ.get(
+    "WHATSAPP_MARKETING_TEMPLATE_PARAMETERS", "nome,texto").strip()
+WHATSAPP_MARKETING_DAILY_LIMIT = max(1, int(os.environ.get("WHATSAPP_MARKETING_DAILY_LIMIT", "250")))
+WHATSAPP_MARKETING_BATCH_LIMIT = max(1, int(os.environ.get("WHATSAPP_MARKETING_BATCH_LIMIT", "100")))
+WHATSAPP_MARKETING_FREQUENCY_DAYS = max(0, int(os.environ.get("WHATSAPP_MARKETING_FREQUENCY_DAYS", "7")))
+WHATSAPP_MARKETING_DELAY_SECONDS = max(0.0, float(os.environ.get("WHATSAPP_MARKETING_DELAY_SECONDS", "1")))
 
 def db():
     c = sqlite3.connect(DB); c.row_factory = sqlite3.Row
@@ -70,6 +79,15 @@ def db():
       wamid TEXT UNIQUE, to_number TEXT, template_name TEXT, language TEXT,
       due_snapshot TEXT DEFAULT '', status TEXT DEFAULT 'accepted', error TEXT DEFAULT '',
       created TEXT, updated_at TEXT);
+    CREATE TABLE IF NOT EXISTS marketing_campaigns(id INTEGER PRIMARY KEY, name TEXT,
+      media_type TEXT DEFAULT 'image', media_url TEXT DEFAULT '', media_id TEXT DEFAULT '',
+      template_name TEXT, language TEXT DEFAULT 'pt_BR', body_text TEXT DEFAULT '',
+      audience TEXT DEFAULT 'optin', max_recipients INT DEFAULT 50,
+      status TEXT DEFAULT 'draft', created TEXT, sent_at TEXT DEFAULT '');
+    CREATE TABLE IF NOT EXISTS marketing_recipients(id INTEGER PRIMARY KEY,
+      campaign_id INT, client_id INT, wamid TEXT UNIQUE, to_number TEXT,
+      status TEXT DEFAULT 'accepted', error TEXT DEFAULT '', created TEXT, updated_at TEXT,
+      UNIQUE(campaign_id, client_id));
     """)
     ucols={r[1] for r in c.execute("PRAGMA table_info(users)")}
     if "email" not in ucols: c.execute("ALTER TABLE users ADD COLUMN email TEXT DEFAULT ''")
@@ -77,6 +95,8 @@ def db():
     if "email" not in cols: c.execute("ALTER TABLE clients ADD COLUMN email TEXT DEFAULT ''")
     if "renewal_days" not in cols: c.execute("ALTER TABLE clients ADD COLUMN renewal_days INT DEFAULT 30")
     if "whatsapp_opt_out" not in cols: c.execute("ALTER TABLE clients ADD COLUMN whatsapp_opt_out INT DEFAULT 0")
+    if "whatsapp_opt_in" not in cols: c.execute("ALTER TABLE clients ADD COLUMN whatsapp_opt_in INT DEFAULT 0")
+    if "whatsapp_opt_in_at" not in cols: c.execute("ALTER TABLE clients ADD COLUMN whatsapp_opt_in_at TEXT DEFAULT ''")
     if not c.execute("SELECT 1 FROM templates").fetchone():
         c.executemany("INSERT INTO templates(name,body) VALUES(?,?)", [
             ("Lembrete de vencimento",
@@ -234,6 +254,124 @@ def whatsapp_send_due(c, cl, force=False):
     c.commit()
     return c.execute("SELECT * FROM whatsapp_messages WHERE id=?", (cur.lastrowid,)).fetchone(), True
 
+def whatsapp_api_send(payload):
+    """POST oficial /{phone_number_id}/messages. Retorna wamid (ou mock)."""
+    if WHATSAPP_MOCK:
+        wamid = "wamid.mock-" + uuid.uuid4().hex
+        if WHATSAPP_OUTBOX_FILE:
+            with open(WHATSAPP_OUTBOX_FILE, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"to": payload.get("to", ""), "wamid": wamid,
+                                     "payload": payload}, ensure_ascii=False) + "\n")
+        return wamid
+    if not WHATSAPP_ACCESS_TOKEN or not WHATSAPP_PHONE_NUMBER_ID:
+        raise ValueError("Configure WHATSAPP_ACCESS_TOKEN e WHATSAPP_PHONE_NUMBER_ID no servidor.")
+    url = (f"https://graph.facebook.com/{WHATSAPP_API_VERSION}/"
+           f"{urllib.parse.quote(WHATSAPP_PHONE_NUMBER_ID, safe='')}/messages")
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(), method="POST",
+        headers={"Authorization": "Bearer " + WHATSAPP_ACCESS_TOKEN,
+                 "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            data = json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        detail = ""
+        try:
+            err = (json.loads(e.read() or b"{}").get("error") or {})
+            detail = err.get("message") or err.get("error_user_msg") or ""
+            if err.get("code"): detail += f" (código Meta {err['code']})"
+        except Exception: pass
+        raise RuntimeError(detail or f"Meta recusou o envio (HTTP {e.code}).")
+    except Exception as e:
+        raise RuntimeError(f"Falha de rede ao falar com a Meta: {e}")
+    messages = data.get("messages") or []
+    wamid = str(messages[0].get("id", "")) if messages else ""
+    if not wamid: raise RuntimeError("Meta não retornou o ID da mensagem (wamid).")
+    return wamid
+
+def marketing_audience(c, audience):
+    """Só clientes ativos com opt-in explícito e sem opt-out."""
+    rows = c.execute("""SELECT * FROM clients WHERE active=1
+        AND whatsapp_opt_in=1 AND whatsapp_opt_out=0 ORDER BY due, id""").fetchall()
+    if audience == "vencendo": return [x for x in rows if 0 <= days_left(x["due"]) <= 7]
+    if audience == "vencidos": return [x for x in rows if days_left(x["due"]) < 0]
+    if audience == "em_dia": return [x for x in rows if days_left(x["due"]) > 7]
+    return rows
+
+def marketing_payload(campaign, cl):
+    """Template MARKETING aprovado: header imagem/vídeo + corpo com texto."""
+    media_type = campaign["media_type"] if campaign["media_type"] in ("image", "video") else "image"
+    media = {}
+    if campaign["media_id"]: media["id"] = campaign["media_id"]
+    elif campaign["media_url"]: media["link"] = campaign["media_url"]
+    else: raise ValueError("Informe a URL pública HTTPS da imagem/vídeo (ou o media_id da Meta).")
+    components = [{"type": "header", "parameters": [{"type": media_type, media_type: media}]}]
+    # Parâmetro de template não aceita quebra de linha/tab na Meta: normaliza.
+    texto = re.sub(r"\s+", " ", campaign["body_text"] or "").strip()[:900]
+    values = {**whatsapp_template_values(cl), "texto": texto or "-"}
+    keys = [k.strip().lower() for k in WHATSAPP_MARKETING_TEMPLATE_PARAMETERS.split(",")
+            if k.strip() and k.strip().lower() not in ("none", "nenhum", "-")]
+    if keys:
+        components.append({"type": "body", "parameters": [
+            {"type": "text", "text": str(values.get(k, "-"))} for k in keys]})
+    return {"messaging_product": "whatsapp", "recipient_type": "individual",
+            "to": wa_number(cl["whatsapp"]), "type": "template",
+            "template": {"name": campaign["template_name"],
+                         "language": {"code": campaign["language"] or WHATSAPP_TEMPLATE_LANGUAGE},
+                         "components": components}}
+
+def marketing_sent_today(c):
+    today = date.today().isoformat()
+    row = c.execute("""SELECT COUNT(*) n FROM marketing_recipients
+        WHERE substr(created,1,10)=? AND status IN ('accepted','sent','delivered','read')""",
+        (today,)).fetchone()
+    return int(row["n"] or 0)
+
+def marketing_send_campaign(c, campaign):
+    """Dispara respeitando opt-in, teto diário, teto do lote e frequência por cliente."""
+    audience = marketing_audience(c, campaign["audience"])
+    daily_left = max(0, WHATSAPP_MARKETING_DAILY_LIMIT - marketing_sent_today(c))
+    batch_cap = min(int(campaign["max_recipients"] or 50), WHATSAPP_MARKETING_BATCH_LIMIT, daily_left)
+    sent = skipped = failed = 0; now = datetime.now()
+    freq_since = (now - timedelta(days=WHATSAPP_MARKETING_FREQUENCY_DAYS)).isoformat()
+    for cl in audience:
+        if sent >= batch_cap:
+            skipped += 1; continue
+        if c.execute("SELECT 1 FROM marketing_recipients WHERE campaign_id=? AND client_id=?",
+                     (campaign["id"], cl["id"])).fetchone():
+            skipped += 1; continue  # já recebeu esta campanha
+        if WHATSAPP_MARKETING_FREQUENCY_DAYS > 0 and c.execute(
+                """SELECT 1 FROM marketing_recipients WHERE client_id=? AND created>=?
+                   AND status IN ('accepted','sent','delivered','read')""",
+                (cl["id"], freq_since)).fetchone():
+            skipped += 1; continue  # frequência: já recebeu marketing recente
+        if len(wa_number(cl["whatsapp"])) < 12:
+            skipped += 1; continue
+        stamp = datetime.now().isoformat()
+        try:
+            wamid = whatsapp_api_send(marketing_payload(campaign, cl))
+            c.execute("""INSERT INTO marketing_recipients
+                (campaign_id,client_id,wamid,to_number,status,created,updated_at)
+                VALUES(?,?,?,?,?,?,?)""",
+                (campaign["id"], cl["id"], wamid, wa_number(cl["whatsapp"]),
+                 "accepted", stamp, stamp))
+            sent += 1
+        except Exception as e:
+            c.execute("""INSERT OR IGNORE INTO marketing_recipients
+                (campaign_id,client_id,wamid,to_number,status,error,created,updated_at)
+                VALUES(?,?,NULL,?,?,?,?,?)""",
+                (campaign["id"], cl["id"], wa_number(cl["whatsapp"]), "failed",
+                 str(e)[:500], stamp, stamp))
+            failed += 1
+        c.commit()
+        if WHATSAPP_MARKETING_DELAY_SECONDS and not WHATSAPP_MOCK:
+            time.sleep(WHATSAPP_MARKETING_DELAY_SECONDS)
+    status = "sent" if sent else ("failed" if failed else "draft")
+    c.execute("UPDATE marketing_campaigns SET status=?,sent_at=? WHERE id=?",
+              (status, datetime.now().isoformat() if sent else campaign["sent_at"], campaign["id"]))
+    c.commit()
+    return {"sent": sent, "skipped": skipped, "failed": failed,
+            "audience": len(audience), "daily_left_before": daily_left, "batch_cap": batch_cap}
+
 def whatsapp_signature_ok(headers, raw):
     """Valida X-Hub-Signature-256 (HMAC do corpo bruto com o App Secret)."""
     if not WHATSAPP_APP_SECRET:
@@ -256,7 +394,9 @@ def whatsapp_process_webhook(c, payload):
                                    for e in errors)[:500]
                 cur = c.execute("""UPDATE whatsapp_messages SET status=?,error=?,updated_at=?
                     WHERE wamid=?""", (status, error, now, wamid))
-                if cur.rowcount == 0:
+                cur2 = c.execute("""UPDATE marketing_recipients SET status=?,error=?,updated_at=?
+                    WHERE wamid=?""", (status, error, now, wamid))
+                if cur.rowcount == 0 and cur2.rowcount == 0:
                     c.execute("""INSERT OR IGNORE INTO whatsapp_messages
                         (client_id,wamid,to_number,template_name,language,status,error,created,updated_at)
                         VALUES(NULL,?,?, '', '',?,?,?,?)""",
@@ -271,7 +411,10 @@ def whatsapp_process_webhook(c, payload):
                 if opt is not None and sender:
                     for cl in c.execute("SELECT id,whatsapp FROM clients WHERE active=1"):
                         if wa_number(cl["whatsapp"]) == sender:
-                            c.execute("UPDATE clients SET whatsapp_opt_out=? WHERE id=?", (opt, cl["id"]))
+                            c.execute("""UPDATE clients SET whatsapp_opt_out=?,
+                                whatsapp_opt_in=?, whatsapp_opt_in_at=? WHERE id=?""",
+                                (opt, 0 if opt else 1,
+                                 "" if opt else datetime.now().isoformat(), cl["id"]))
                             updated += 1
     c.commit(); return updated
 
@@ -362,7 +505,7 @@ def page(title, body, user=None):
     nav = ""
     if user:
         nav = """<nav><a href="/">Dashboard</a><a href="/clientes">Clientes</a>
-        <a href="/cliente/novo">+ Novo cliente</a><a href="/mensagens">Mensagens</a><a href="/whatsapp">WhatsApp API</a><a href="/conta">Conta</a><a href="/backup">Backup</a>
+        <a href="/cliente/novo">+ Novo cliente</a><a href="/mensagens">Mensagens</a><a href="/whatsapp">WhatsApp API</a><a href="/marketing">Marketing</a><a href="/conta">Conta</a><a href="/backup">Backup</a>
         <a href="/sair">Sair</a></nav>"""
     return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(title)} — Gerenciador Grupo Play</title>
@@ -586,6 +729,77 @@ class H(BaseHTTPRequestHandler):
             <button class="btn green">📲 Notificar vencendo/vencidos agora</button></form></div></div>
             <h2>Últimas notificações</h2>
             <table><tr><th>Cliente</th><th>Número</th><th>Template</th><th>Status</th><th>wamid</th><th>Atualizado</th></tr>{rows}</table>""", sess))
+        if path == "/marketing":
+            counts = {a: len(marketing_audience(c, a)) for a in ("optin", "vencendo", "vencidos", "em_dia")}
+            sem_optin = c.execute("""SELECT COUNT(*) n FROM clients WHERE active=1
+                AND (whatsapp_opt_in=0 OR whatsapp_opt_out=1)""").fetchone()["n"]
+            hoje = marketing_sent_today(c)
+            aviso = ""
+            if q.get("created"): aviso = "<p class=ok>Campanha criada. Confira a prévia e clique em Disparar.</p>"
+            elif q.get("sent") is not None and q.get("sent") != "":
+                aviso = (f"<p class=ok>Disparo: {esc(q.get('sent','0'))} enviado(s), "
+                         f"{esc(q.get('skipped','0'))} pulado(s) (limite/opt-in/frequência/já recebeu), "
+                         f"{esc(q.get('failed','0'))} falha(s).</p>")
+            elif q.get("e"): aviso = f"<p class=err>{esc(q.get('e'))}</p>"
+            camps = c.execute("SELECT * FROM marketing_campaigns ORDER BY id DESC LIMIT 30").fetchall()
+            blocks = ""
+            for camp in camps:
+                stats = {r["status"]: r["n"] for r in c.execute(
+                    "SELECT status,COUNT(*) n FROM marketing_recipients WHERE campaign_id=? GROUP BY status",
+                    (camp["id"],))}
+                preview = esc(camp["media_url"])
+                media_html = ""
+                if camp["media_url"] and camp["media_type"] == "image":
+                    media_html = f'<p><img alt="Imagem da campanha" style="max-width:100%;border-radius:10px" src="{preview}"></p>'
+                elif camp["media_url"] and camp["media_type"] == "video":
+                    media_html = f'<p><video controls style="max-width:100%;border-radius:10px" src="{preview}"></video></p>'
+                blocks += f"""<div class=card><h3>{esc(camp['name'])}</h3>{media_html}
+                <p>{esc(camp['body_text'])}</p>
+                <p><small>{'🖼️ Imagem' if camp['media_type']=='image' else '🎬 Vídeo'} + texto •
+                template <b>{esc(camp['template_name'])}</b> ({esc(camp['language'])}) •
+                público {esc(camp['audience'])} • teto {esc(camp['max_recipients'])} •
+                estado <b>{esc(camp['status'])}</b><br>
+                aceitos {stats.get('accepted',0)} • enviados {stats.get('sent',0)} •
+                entregues {stats.get('delivered',0)} • lidos {stats.get('read',0)} •
+                falhas {stats.get('failed',0)}</small></p>
+                <form method=post action=/marketing/{camp['id']}/enviar
+                  onsubmit="return confirm('Disparar para clientes com opt-in, respeitando os limites?')">
+                <input type=hidden name=csrf value={sess['csrf']}>
+                <button class="btn green">🚀 Disparar{' (MOCK)' if WHATSAPP_MOCK else ''}</button></form></div>"""
+            if not blocks: blocks = "<div class=card>Nenhuma campanha ainda.</div>"
+            return self.send_html(page("Marketing", f"""<h1>Marketing em massa — WhatsApp</h1>{aviso}
+            <div class=cards>
+            <div class=card><h2>{counts['optin']}</h2>clientes com opt-in</div>
+            <div class=card><h2>{sem_optin}</h2>sem opt-in/opt-out (não recebem)</div>
+            <div class=card><h2>{hoje}/{WHATSAPP_MARKETING_DAILY_LIMIT}</h2>enviados hoje (teto diário)</div>
+            <div class=card><h2>{WHATSAPP_MARKETING_BATCH_LIMIT}</h2>teto por disparo</div>
+            <div class=card><h2>{WHATSAPP_MARKETING_FREQUENCY_DAYS}d</h2>frequência mín. por cliente</div></div>
+            <div class=card><h2>Nova campanha (imagem/vídeo + texto)</h2>
+            <form method=post action=/marketing/nova>
+            <input type=hidden name=csrf value={sess['csrf']}>
+            <label>Nome da campanha*</label><input name=name required placeholder="Ex.: Promoção de janeiro">
+            <label>Tipo de mídia</label><select name=media_type>
+              <option value=image>🖼️ Imagem + texto</option><option value=video>🎬 Vídeo + texto</option></select>
+            <label>URL pública HTTPS da mídia*</label>
+            <input name=media_url placeholder="https://seu-dominio.example/promo.jpg (ou .mp4)">
+            <label>Media ID da Meta (opcional, substitui a URL)</label><input name=media_id>
+            <label>Texto da oferta* (vai no corpo do template aprovado)</label>
+            <textarea name=body_text rows=4 required maxlength=900
+              placeholder="Ex.: 20% OFF na renovação esta semana. Responda QUERO para aproveitar."></textarea>
+            <label>Template MARKETING aprovado na Meta</label>
+            <input name=template_name value="{esc(WHATSAPP_MARKETING_TEMPLATE_NAME)}">
+            <label>Público (só opt-in)</label><select name=audience>
+              <option value=optin>Todos com opt-in ({counts['optin']})</option>
+              <option value=vencendo>Vencendo em 7 dias ({counts['vencendo']})</option>
+              <option value=vencidos>Vencidos ({counts['vencidos']})</option>
+              <option value=em_dia>Em dia ({counts['em_dia']})</option></select>
+            <label>Máx. destinatários neste disparo</label>
+            <input name=max_recipients type=number min=1 max={WHATSAPP_MARKETING_BATCH_LIMIT} value=50>
+            <button>Criar campanha</button></form>
+            <p><small>Fora da janela de 24h a Meta só aceita template MARKETING aprovado com header
+            de imagem/vídeo. Parâmetros do corpo: <code>{esc(WHATSAPP_MARKETING_TEMPLATE_PARAMETERS)}</code>.
+            Cliente sem opt-in nunca entra; quem responder PARAR sai da lista.</small></p></div>
+            <h2>Campanhas</h2><div class=grid>{blocks}</div>""", sess))
         if path == "/clientes":
             busca = q.get("q", ""); filtro = q.get("f", "todos")
             clients = c.execute("SELECT * FROM clients WHERE active=1 ORDER BY due").fetchall()
@@ -623,6 +837,9 @@ class H(BaseHTTPRequestHandler):
             <label>E-mail (p/ Mercado Pago)</label><input type=email name=email value="{v('email')}">
             <label>Dias de renovação ao pagar</label><input name=renewal_days value="{v('renewal_days','30')}">
             <label>Observações</label><textarea name=notes>{v('notes')}</textarea>
+            <label><input type=checkbox name=whatsapp_opt_in value=1 style="width:auto"
+              {'checked' if cl and cl['whatsapp_opt_in'] else ''}>
+              Aceitou receber marketing no WhatsApp (opt-in){' em ' + esc((cl['whatsapp_opt_in_at'] or '')[:10]) if cl and cl['whatsapp_opt_in_at'] else ''}</label>
             <label><input type=checkbox name=whatsapp_opt_out value=1 style="width:auto"
               {'checked' if cl and cl['whatsapp_opt_out'] else ''}> Não enviar WhatsApp (opt-out)</label>
             <button>Salvar</button></form><p>{extra}</p></div>""", sess))
@@ -679,7 +896,9 @@ class H(BaseHTTPRequestHandler):
                 "clients": [dict(r) for r in c.execute("SELECT * FROM clients")],
                 "templates": [dict(r) for r in c.execute("SELECT * FROM templates")],
                 "payments": [dict(r) for r in c.execute("SELECT * FROM payments")],
-                "whatsapp_messages": [dict(r) for r in c.execute("SELECT * FROM whatsapp_messages")]}
+                "whatsapp_messages": [dict(r) for r in c.execute("SELECT * FROM whatsapp_messages")],
+                "marketing_campaigns": [dict(r) for r in c.execute("SELECT * FROM marketing_campaigns")],
+                "marketing_recipients": [dict(r) for r in c.execute("SELECT * FROM marketing_recipients")]}
             body = json.dumps(data, ensure_ascii=False, indent=2).encode()
             self.send_response(200); self.send_header("Content-Type", "application/json")
             self.send_header("Content-Disposition", "attachment; filename=gerenciador-grupo-play-backup.json")
@@ -819,14 +1038,22 @@ class H(BaseHTTPRequestHandler):
             except ValueError: value = 0
             try: renewal = max(1, int(f.get("renewal_days", 30) or 30))
             except ValueError: renewal = 30
+            opt_out = 1 if f.get("whatsapp_opt_out") else 0
+            opt_in = 0 if opt_out else (1 if f.get("whatsapp_opt_in") else 0)
+            opt_in_at = ""
+            if opt_in:
+                old = c.execute("SELECT whatsapp_opt_in_at FROM clients WHERE id=?",
+                                (path.split("/")[-1],)).fetchone() if path != "/cliente/novo" else None
+                opt_in_at = (old["whatsapp_opt_in_at"] if old and old["whatsapp_opt_in_at"]
+                             else datetime.now().isoformat())
             vals = (f["name"].strip(), f["whatsapp"].strip(), value, f.get("plan", "").strip(),
                     f["due"], f.get("notes", "").strip(), f.get("email", "").strip(), renewal,
-                    1 if f.get("whatsapp_opt_out") else 0)
+                    opt_out, opt_in, opt_in_at)
             if path == "/cliente/novo":
-                c.execute("INSERT INTO clients(name,whatsapp,value,plan,due,notes,email,renewal_days,whatsapp_opt_out,created) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                c.execute("INSERT INTO clients(name,whatsapp,value,plan,due,notes,email,renewal_days,whatsapp_opt_out,whatsapp_opt_in,whatsapp_opt_in_at,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                           vals + (datetime.now().isoformat(),))
             else:
-                c.execute("UPDATE clients SET name=?,whatsapp=?,value=?,plan=?,due=?,notes=?,email=?,renewal_days=?,whatsapp_opt_out=? WHERE id=?",
+                c.execute("UPDATE clients SET name=?,whatsapp=?,value=?,plan=?,due=?,notes=?,email=?,renewal_days=?,whatsapp_opt_out=?,whatsapp_opt_in=?,whatsapp_opt_in_at=? WHERE id=?",
                           vals + (path.split("/")[-1],))
             c.commit(); return self.redirect("/clientes")
         m = re.fullmatch(r"/cliente/(\d+)/(renovar|excluir)", path)
@@ -881,6 +1108,34 @@ class H(BaseHTTPRequestHandler):
                 except Exception:
                     skipped += 1
             return self.redirect(f"/whatsapp?bulk={sent}&skipped={skipped}")
+        if path == "/marketing/nova":
+            media_type = f.get("media_type", "image")
+            media_url = f.get("media_url", "").strip(); media_id = f.get("media_id", "").strip()
+            body_text = f.get("body_text", "").strip()
+            if media_type not in ("image", "video") or not body_text or not f.get("name", "").strip():
+                return self.redirect("/marketing?e=" + urllib.parse.quote("Preencha nome, mídia e texto."))
+            if not media_id and not media_url.startswith("https://"):
+                return self.redirect("/marketing?e=" + urllib.parse.quote(
+                    "A mídia precisa de URL pública HTTPS (a Meta busca o arquivo) ou media_id."))
+            try: max_rec = max(1, min(int(f.get("max_recipients", 50) or 50),
+                                       WHATSAPP_MARKETING_BATCH_LIMIT))
+            except ValueError: max_rec = 50
+            audience = f.get("audience", "optin")
+            if audience not in ("optin", "vencendo", "vencidos", "em_dia"): audience = "optin"
+            c.execute("""INSERT INTO marketing_campaigns
+                (name,media_type,media_url,media_id,template_name,language,body_text,
+                 audience,max_recipients,status,created) VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                (f["name"].strip(), media_type, media_url, media_id,
+                 f.get("template_name", "").strip() or WHATSAPP_MARKETING_TEMPLATE_NAME,
+                 WHATSAPP_TEMPLATE_LANGUAGE, body_text[:900], audience, max_rec,
+                 "draft", datetime.now().isoformat()))
+            c.commit(); return self.redirect("/marketing?created=1")
+        m = re.fullmatch(r"/marketing/(\d+)/enviar", path)
+        if m:
+            camp = c.execute("SELECT * FROM marketing_campaigns WHERE id=?", (m.group(1),)).fetchone()
+            if not camp: return self.send_html(page("404", "<h1>Campanha não encontrada</h1>", sess), 404)
+            result = marketing_send_campaign(c, camp)
+            return self.redirect("/marketing?sent={sent}&skipped={skipped}&failed={failed}".format(**result))
         if path == "/backup/import":
             try: data = json.loads(f.get("data", ""))
             except Exception: return self.send_html(page("Erro", "<p class=err>JSON inválido.</p>", sess), 400)
@@ -888,14 +1143,16 @@ class H(BaseHTTPRequestHandler):
                 return self.send_html(page("Erro", "<p class=err>Arquivo não é backup do Gerenciador Grupo Play.</p>", sess), 400)
             if f.get("replace"):
                 c.execute("DELETE FROM payments"); c.execute("DELETE FROM notifications")
-                c.execute("DELETE FROM whatsapp_messages")
+                c.execute("DELETE FROM whatsapp_messages"); c.execute("DELETE FROM marketing_recipients")
+                c.execute("DELETE FROM marketing_campaigns")
                 c.execute("DELETE FROM clients"); c.execute("DELETE FROM templates")
             for cl in data.get("clients", []):
-                c.execute("""INSERT OR REPLACE INTO clients(id,name,whatsapp,value,plan,due,notes,active,created,email,renewal_days,whatsapp_opt_out)
-                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                c.execute("""INSERT OR REPLACE INTO clients(id,name,whatsapp,value,plan,due,notes,active,created,email,renewal_days,whatsapp_opt_out,whatsapp_opt_in,whatsapp_opt_in_at)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (cl.get("id"), cl.get("name",""), cl.get("whatsapp",""), cl.get("value",0), cl.get("plan",""),
                      cl.get("due",""), cl.get("notes",""), cl.get("active",1), cl.get("created",""),
-                     cl.get("email",""), cl.get("renewal_days",30), cl.get("whatsapp_opt_out",0)))
+                     cl.get("email",""), cl.get("renewal_days",30), cl.get("whatsapp_opt_out",0),
+                     cl.get("whatsapp_opt_in",0), cl.get("whatsapp_opt_in_at","")))
             for t in data.get("templates", []):
                 c.execute("INSERT OR REPLACE INTO templates(id,name,body) VALUES(?,?,?)",
                           (t.get("id"), t.get("name",""), t.get("body","")))
@@ -914,6 +1171,23 @@ class H(BaseHTTPRequestHandler):
                      wm.get("template_name",""), wm.get("language",""), wm.get("due_snapshot",""),
                      wm.get("status","accepted"), wm.get("error",""), wm.get("created",""),
                      wm.get("updated_at","")))
+            for camp in data.get("marketing_campaigns", []):
+                c.execute("""INSERT OR IGNORE INTO marketing_campaigns
+                    (id,name,media_type,media_url,media_id,template_name,language,body_text,
+                     audience,max_recipients,status,created,sent_at)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (camp.get("id"), camp.get("name",""), camp.get("media_type","image"),
+                     camp.get("media_url",""), camp.get("media_id",""), camp.get("template_name",""),
+                     camp.get("language","pt_BR"), camp.get("body_text",""),
+                     camp.get("audience","optin"), camp.get("max_recipients",50),
+                     camp.get("status","draft"), camp.get("created",""), camp.get("sent_at","")))
+            for mr in data.get("marketing_recipients", []):
+                c.execute("""INSERT OR IGNORE INTO marketing_recipients
+                    (id,campaign_id,client_id,wamid,to_number,status,error,created,updated_at)
+                    VALUES(?,?,?,?,?,?,?,?,?)""",
+                    (mr.get("id"), mr.get("campaign_id"), mr.get("client_id"), mr.get("wamid"),
+                     mr.get("to_number",""), mr.get("status","accepted"), mr.get("error",""),
+                     mr.get("created",""), mr.get("updated_at","")))
             c.commit(); return self.redirect("/backup")
         m = re.fullmatch(r"/notificacao/(\d+)/enviada", path)
         if m:

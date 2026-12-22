@@ -45,6 +45,13 @@ Para parar: Ctrl+C no terminal. Porta diferente: `PORT=9000 python3 app.py`.
 - **Para produção (passos do Patrick na Meta):** criar app com caso de uso WhatsApp + conta WhatsApp Business, registrar número dedicado (não pode estar ativo no app comum), gerar token permanente de system user com `whatsapp_business_messaging`, aprovar o template, hospedar o painel com HTTPS, definir as variáveis acima e cadastrar o webhook `PUBLIC_BASE_URL/webhook/whatsapp` assinando o campo **messages**. A Meta cobra por mensagem de template entregue (categoria/país) e impõe limites de envio por qualidade do número.
 - O piloto estático no GitHub Pages **não** guarda token nem chama a API (seria público/inseguro): o envio real é neste backend hospedado.
 
+## Marketing em massa (imagem/vídeo + texto)
+- **Menu Marketing**: criar campanha **🖼️ imagem + texto** ou **🎬 vídeo + texto** (URL pública HTTPS da mídia ou `media_id` da Meta), texto da oferta, template, público e teto do disparo; prévia da mídia/texto e botão **Disparar** com contadores aceitos/enviados/entregues/lidos/falhas (status pelo mesmo webhook).
+- **Como a Meta recebe**: template categoria **MARKETING** aprovado, header de imagem/vídeo + corpo. Template sugerido (nome padrão `marketing_grupo_play`, pt_BR): header imagem ou vídeo; corpo `Olá, {{1}}! {{2}} Para não receber mais ofertas, responda PARAR.` Parâmetros padrão `nome,texto` (`WHATSAPP_MARKETING_TEMPLATE_PARAMETERS`). Imagem JPG/PNG até 5 MB; vídeo MP4 até 16 MB (limites da Meta) hospedados em URL pública HTTPS.
+- **Opt-in obrigatório**: só entra cliente com **“Aceitou receber marketing”** marcado na ficha (com data do consentimento) e sem opt-out. Sem opt-in nunca recebe, mesmo no público “todos”. Quem responder **PARAR** sai (opt-out + opt-in removido); **VOLTAR** reativa.
+- **Limites de segurança** (variáveis de ambiente): teto diário `WHATSAPP_MARKETING_DAILY_LIMIT` (padrão 250, alinhado ao limite inicial da Meta p/ número não verificado), teto por disparo `WHATSAPP_MARKETING_BATCH_LIMIT` (100), frequência mínima por cliente `WHATSAPP_MARKETING_FREQUENCY_DAYS` (7 dias entre campanhas), pausa entre envios `WHATSAPP_MARKETING_DELAY_SECONDS` (1s) e nunca repetir a mesma campanha p/ o mesmo cliente. Públicos: todos com opt-in, vencendo em 7 dias, vencidos ou em dia.
+- Marketing é cobrado pela Meta por mensagem entregue e excesso de bloqueio/denúncia derruba a qualidade do número (template pode ser pausado) — por isso opt-in + limites. Sem credenciais, o disparo roda em **MOCK** e só registra.
+
 ## Backup
 - Menu **Backup**: exportar JSON (clientes, mensagens, pagamentos e notificações WhatsApp/status — sem senha/sessões/segredos) e importar colando o JSON (opção substituir tudo).
 
@@ -54,4 +61,5 @@ python3 test_mock.py   # Pix mock + webhook + renovação idempotente + backup
 python3 test_login_lock.py  # 8 falhas -> IP bloqueado 30 min
 python3 test_password_reset.py  # cadastro e-mail + Conta + esqueci-senha
 python3 test_whatsapp.py  # template mock + dedupe/lote + webhook status/opt-out
+python3 test_marketing.py  # imagem/vídeo+texto + opt-in + tetos/frequência
 ```
