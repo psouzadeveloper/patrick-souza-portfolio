@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Gerenciador Grupo Play — Demo</title>
+<title>Gerenciador Grupo Play — Piloto Oficial</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0f1220;color:#eef0ff}
 header{background:#171b31;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
-.logo{color:#ff4757}.demo{background:#ffb020;color:#111;padding:3px 9px;border-radius:99px;font-size:12px;font-weight:700}
+.logo{color:#ff4757}.pilot{background:#25d366;color:#062b16;padding:3px 9px;border-radius:99px;font-size:12px;font-weight:700}
 main{max-width:1100px;margin:auto;padding:20px}.card{background:#1a1f3a;border:1px solid #2b3260;border-radius:14px;padding:18px;margin:14px 0}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}.cards .card{margin:0}.cards h2{font-size:30px;margin:4px 0}
 input,select,textarea{width:100%;padding:11px;margin:5px 0 12px;border-radius:9px;border:1px solid #39406e;background:#11152a;color:#fff}
@@ -17,53 +17,60 @@ dialog{background:#1a1f3a;color:#fff;border:1px solid #39406e;border-radius:16px
 canvas{background:#fff;border-radius:10px}
 @media(max-width:700px){table{font-size:13px}td,th{padding:7px}}
 </style></head><body>
-<header><b><span class="logo">▶</span> Gerenciador Grupo Play <span class="demo">DEMO</span></b>
+<header><b><span class="logo">▶</span> Gerenciador Grupo Play <span class="pilot">PILOTO OFICIAL</span></b>
 <span id="top"></span></header>
 <main id="app"></main>
 <dialog id="pixDlg"></dialog>
 <script>
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LOGIN_MAX_FAILURES=8, LOGIN_LOCK_MS=30*60*1000;
-const DEMO_HASH='5dff5a30d2e0da21d28e886e83988de499653865e2c5f1e2f5ca00bc297c9e23'; // senha demo, nao e a senha real
 const today=()=>new Date().toISOString().slice(0,10);
 const addDays=(iso,n)=>{let d=new Date(iso+'T12:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
 const daysLeft=iso=>Math.round((new Date(iso+'T12:00')-new Date(today()+'T12:00'))/864e5);
 const fmt=iso=>iso?iso.split('-').reverse().join('/'):'—';
 const brl=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-let db=JSON.parse(localStorage.getItem('ggp_demo')||'null');
-if(!db){db={clients:[
- {id:1,name:'Cliente Exemplo 1',whats:'35999990001',plan:'Mensal',value:34.9,due:addDays(today(),2),obs:'fictício'},
- {id:2,name:'Cliente Exemplo 2',whats:'35999990002',plan:'Trimestral',value:74.9,due:addDays(today(),-5),obs:'fictício'},
- {id:3,name:'Cliente Exemplo 3',whats:'35999990003',plan:'Mensal',value:34.9,due:addDays(today(),20),obs:'fictício'}],
+let db=JSON.parse(localStorage.getItem('ggp_piloto')||'null');
+if(!db){db={clients:[],
  msgs:{lembrete:'Olá {nome}! Seu plano {plano} vence em {vencimento} ({dias} dias). Valor: {valor}. Quer renovar?',
  vencido:'Olá {nome}, seu plano {plano} venceu em {vencimento}. Valor para renovar: {valor}. Posso te mandar o Pix?',
  pix:'Olá {nome}! Vencimento {vencimento}, valor {valor}. Pix copia e cola: {pix}'}};
  save()}
-function save(){localStorage.setItem('ggp_demo',JSON.stringify(db))}
+function save(){localStorage.setItem('ggp_piloto',JSON.stringify(db))}
 async function sha(t){let b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
-function logged(){return sessionStorage.getItem('ggp_login')==='1'}
+function logged(){return sessionStorage.getItem('ggp_piloto_login')==='1'}
 function render(){ $('#top').innerHTML=logged()?'<span class="muted">Playtvconnect</span> <button class="gray small" onclick="logout()">Sair</button>':'';
  if(!logged())return loginView(); dash()}
-function loginLock(){try{return JSON.parse(localStorage.getItem('ggp_login_lock')||'{"failures":0,"lockedUntil":0}')}catch(e){return{failures:0,lockedUntil:0}}}
-function saveLoginLock(v){localStorage.setItem('ggp_login_lock',JSON.stringify(v))}
+function loginLock(){try{return JSON.parse(localStorage.getItem('ggp_piloto_lock')||'{"failures":0,"lockedUntil":0}')}catch(e){return{failures:0,lockedUntil:0}}}
+function saveLoginLock(v){localStorage.setItem('ggp_piloto_lock',JSON.stringify(v))}
 function lockedMinutes(){let l=loginLock(),ms=l.lockedUntil-Date.now();if(ms<=0){if(l.lockedUntil)saveLoginLock({failures:0,lockedUntil:0});return 0}return Math.max(1,Math.ceil(ms/60000))}
-function loginView(){let mins=lockedMinutes(),dis=mins?'disabled':'';
+function authData(){try{return JSON.parse(localStorage.getItem('ggp_piloto_auth')||'null')}catch(e){return null}}
+function loginView(){let mins=lockedMinutes(),dis=mins?'disabled':'',first=!authData();
  $('#app').innerHTML=`<div class="card" style="max-width:430px;margin:40px auto">
-<h1>${mins?'🔒 Acesso bloqueado':'Entrar'}</h1><p class="muted">Demo pública com dados fictícios, salvos só neste navegador. Não use a senha real aqui.</p>
+<h1>${mins?'🔒 Acesso bloqueado':first?'Primeiro acesso':'Entrar'}</h1>
+<p class="muted">${first?'Defina a senha do piloto oficial neste aparelho. Ela fica guardada só aqui, com hash.':'Piloto oficial do Gerenciador Grupo Play.'}</p>
 <p id="e" class="err">${mins?`Muitas tentativas incorretas. Tente novamente em aproximadamente ${mins} minuto(s).`:''}</p>
 <label>Usuário</label><input id="u" value="Playtvconnect" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" ${dis}>
-<label>Senha demo</label><input id="p" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="play2026" onkeydown="if(event.key==='Enter')doLogin()" ${dis}>
-<button id="loginBtn" style="width:100%" onclick="doLogin()" ${dis}>${mins?'Bloqueado':'Entrar'}</button>
-<p class="muted">Após ${LOGIN_MAX_FAILURES} tentativas erradas, o acesso fica bloqueado por 30 minutos neste navegador. Na versão com servidor, o bloqueio é por IP.</p></div>`}
+<label>${first?'Criar senha (mín. 8 caracteres)':'Senha'}</label><input id="p" type="password" autocomplete="${first?'new-password':'current-password'}" autocapitalize="none" autocorrect="off" spellcheck="false" onkeydown="if(event.key==='Enter')doLogin()" ${dis}>
+${first?'<label>Confirmar senha</label><input id="p2" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" onkeydown="if(event.key===\'Enter\')doLogin()">':''}
+<button id="loginBtn" style="width:100%" onclick="doLogin()" ${dis}>${mins?'Bloqueado':first?'Criar acesso e entrar':'Entrar'}</button>
+<p class="muted">Após ${LOGIN_MAX_FAILURES} tentativas erradas, o acesso fica bloqueado por 30 minutos neste aparelho. Na versão com servidor, o bloqueio é por IP.</p></div>`}
 async function doLogin(){if(lockedMinutes())return loginView();
- let u=$('#u').value.trim().toLowerCase(),pw=$('#p').value.trim();let ok=false;
- try{ok=await sha(pw)===DEMO_HASH}catch(e){ok=pw==='play2026'}
- if(u==='playtvconnect'&&(ok||pw.toLowerCase()==='play2026')){
-  localStorage.removeItem('ggp_login_lock');sessionStorage.setItem('ggp_login','1');render();return}
- let l=loginLock();l.failures=(l.failures||0)+1;
+ let u=$('#u').value.trim().toLowerCase(),pw=$('#p').value;
+ if(u!=='playtvconnect'){registerFailure();return}
+ let auth=authData();
+ if(!auth){
+  if(pw.length<8){$('#e').textContent='A senha precisa ter pelo menos 8 caracteres.';return}
+  if(pw!==$('#p2').value){$('#e').textContent='As senhas não conferem.';return}
+  let salt=[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,'0')).join('');
+  localStorage.setItem('ggp_piloto_auth',JSON.stringify({salt,hash:await sha(salt+':'+pw)}));
+  localStorage.removeItem('ggp_piloto_lock');sessionStorage.setItem('ggp_piloto_login','1');render();return}
+ let ok=false;try{ok=await sha(auth.salt+':'+pw)===auth.hash}catch(e){ok=false}
+ if(ok){localStorage.removeItem('ggp_piloto_lock');sessionStorage.setItem('ggp_piloto_login','1');render();return}
+ registerFailure()}
+function registerFailure(){let l=loginLock();l.failures=(l.failures||0)+1;
  if(l.failures>=LOGIN_MAX_FAILURES){l.lockedUntil=Date.now()+LOGIN_LOCK_MS;saveLoginLock(l);loginView();return}
- saveLoginLock(l);$('#e').textContent=`Usuário ou senha demo inválidos. Restam ${LOGIN_MAX_FAILURES-l.failures} tentativa(s) antes do bloqueio.`}
-function logout(){sessionStorage.removeItem('ggp_login');render()}
+ saveLoginLock(l);$('#e').textContent=`Usuário ou senha inválidos. Restam ${LOGIN_MAX_FAILURES-l.failures} tentativa(s) antes do bloqueio.`}
+function logout(){sessionStorage.removeItem('ggp_piloto_login');render()}
 function badge(c){let d=daysLeft(c.due);return d<0?`<span class="badge red">vencido há ${-d}d</span>`:d<=7?`<span class="badge yellow">vence em ${d}d</span>`:`<span class="badge ok">em dia</span>`}
 function wa(c,msg){let n=c.whats.replace(/\D/g,'');if(n.length<=11)n='55'+n;
  let t=msg.replaceAll('{nome}',c.name).replaceAll('{plano}',c.plan).replaceAll('{valor}',brl(c.value))
@@ -71,7 +78,7 @@ function wa(c,msg){let n=c.whats.replace(/\D/g,'');if(n.length<=11)n='55'+n;
  return 'https://wa.me/'+n+'?text='+encodeURIComponent(t)}
 function dash(){let cs=db.clients, venc=cs.filter(c=>daysLeft(c.due)<0), soon=cs.filter(c=>daysLeft(c.due)>=0&&daysLeft(c.due)<=7);
  $('#app').innerHTML=`
- <p class="muted">⚠️ Demo: dados fictícios no seu navegador (localStorage). Pix é <b>mock</b> — nenhum pagamento real, sem Mercado Pago conectado.</p>
+ <p class="muted">✅ Piloto oficial: cadastre seus clientes reais. Os dados ficam salvos neste aparelho — exporte o backup com frequência. A cobrança Pix real entra quando o servidor/Mercado Pago for conectado.</p>
  <div class="cards">
   <div class="card">Clientes<h2>${cs.length}</h2></div>
   <div class="card">Vencidos<h2>${venc.length}</h2></div>
@@ -81,7 +88,7 @@ function dash(){let cs=db.clients, venc=cs.filter(c=>daysLeft(c.due)<0), soon=cs
  ${cs.map(c=>`<tr><td><b>${esc(c.name)}</b><br><span class="muted">${esc(c.whats)}</span></td><td>${esc(c.plan)}</td><td>${brl(c.value)}</td>
  <td>${fmt(c.due)}<br>${badge(c)}</td><td><div class="row">
  <a class="btn green small" target="_blank" rel="noopener" href="${wa(c,db.msgs[daysLeft(c.due)<0?'vencido':'lembrete'])}">Lembrar 💬</a>
- <button class="small" onclick="pix(${c.id})">Cobrar Pix</button>
+ <button class="small" onclick="pix(${c.id})">Pix</button>
  <button class="green small" onclick="renew(${c.id})">Renovar +30d</button>
  <button class="gray small" onclick="del(${c.id})">Excluir</button></div></td></tr>`).join('')||'<tr><td colspan=5>Nenhum cliente.</td></tr>'}
  </table></div></div>
@@ -96,28 +103,20 @@ function dash(){let cs=db.clients, venc=cs.filter(c=>daysLeft(c.due)<0), soon=cs
  <div class="card"><h2>Backup</h2><div class="row">
  <button class="gray" onclick="exportB()">Exportar JSON</button>
  <label class="btn gray">Importar JSON<input type="file" accept=".json" hidden onchange="importB(event)"></label>
- <button class="gray" onclick="if(confirm('Resetar demo?')){localStorage.removeItem('ggp_demo');location.reload()}">Resetar demo</button></div></div>`}
+ <button class="gray" onclick="if(confirm('Apagar dados e acesso deste aparelho?')){localStorage.removeItem('ggp_piloto');localStorage.removeItem('ggp_piloto_auth');localStorage.removeItem('ggp_piloto_lock');sessionStorage.removeItem('ggp_piloto_login');location.reload()}">Apagar dados do aparelho</button></div></div>`}
 function add(e){e.preventDefault();let f=new FormData(e.target);
  db.clients.push({id:Date.now(),name:f.get('name'),whats:f.get('whats'),plan:f.get('plan'),value:+f.get('value'),due:f.get('due')});save();render()}
 function del(id){if(confirm('Excluir cliente?')){db.clients=db.clients.filter(c=>c.id!==id);save();render()}}
 function renew(id){let c=db.clients.find(x=>x.id===id);c.due=addDays(daysLeft(c.due)<0?today():c.due,30);save();render()}
-function saveMsgs(){for(let k in db.msgs)db.msgs[k]=$('#m_'+k).value;save();alert('Mensagens salvas neste navegador.')}
+function saveMsgs(){for(let k in db.msgs)db.msgs[k]=$('#m_'+k).value;save();alert('Mensagens salvas neste aparelho.')}
 function pix(id){let c=db.clients.find(x=>x.id===id);
- let code='00020126MOCK-GERENCIADOR-GRUPO-PLAY-'+id+'-'+String(c.value).replace('.','')+'5204000053039865802BR6304DEMO';
- let msg=db.msgs.pix.replaceAll('{pix}',code);
- $('#pixDlg').innerHTML=`<h2>Cobrança Pix (MOCK)</h2><p class="muted">${esc(c.name)} • ${brl(c.value)} • vence ${fmt(c.due)}<br>QR ilustrativo, não pagável.</p>
- <canvas id="qr" width="220" height="220"></canvas>
- <label>Pix copia e cola (mock)</label><textarea readonly rows="3">${code}</textarea>
- <div class="row"><button onclick="navigator.clipboard.writeText('${code}');this.textContent='Copiado ✓'">Copiar código</button>
- <a class="btn green" target="_blank" rel="noopener" href="${wa(c,msg)}">Enviar no WhatsApp ↗</a>
+ $('#pixDlg').innerHTML=`<h2>Cobrança Pix</h2><p>${esc(c.name)} • ${brl(c.value)} • vence ${fmt(c.due)}</p>
+ <p class="muted">O Mercado Pago ainda não está conectado neste piloto web, então nenhum código Pix é gerado aqui para não enviar cobrança inválida ao cliente. A geração de Pix copia-e-cola + QR e a renovação automática ficam ativas na versão com servidor.</p>
+ <div class="row"><a class="btn green" target="_blank" rel="noopener" href="${wa(c,db.msgs[daysLeft(c.due)<0?'vencido':'lembrete'])}">Lembrar no WhatsApp ↗</a>
  <button class="gray" onclick="document.querySelector('#pixDlg').close()">Fechar</button></div>`;
- $('#pixDlg').showModal();drawQR(code)}
-function drawQR(seed){let x=$('#qr').getContext('2d'),n=29,s=220/n,h=0;x.fillStyle='#fff';x.fillRect(0,0,220,220);x.fillStyle='#111';
- for(let i=0;i<seed.length;i++)h=(h*31+seed.charCodeAt(i))>>>0;
- for(let r=0;r<n;r++)for(let c=0;c<n;c++){h=(h*1103515245+12345)>>>0;if(h>>16&1)x.fillRect(c*s,r*s,s,s)}
- for(let [r,c] of [[0,0],[0,n-7],[n-7,0]]){x.fillStyle='#111';x.fillRect(c*s,r*s,7*s,7*s);x.fillStyle='#fff';x.fillRect((c+1)*s,(r+1)*s,5*s,5*s);x.fillStyle='#111';x.fillRect((c+2)*s,(r+2)*s,3*s,3*s)}}
+ $('#pixDlg').showModal()}
 function exportB(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));
- a.download='backup-gerenciador-grupo-play-demo.json';a.click()}
+ a.download='backup-gerenciador-grupo-play-piloto.json';a.click()}
 async function importB(e){try{let j=JSON.parse(await e.target.files[0].text());
  if(!Array.isArray(j.clients))throw 0;db=j;save();render()}catch{alert('Arquivo inválido.')}}
 render();
