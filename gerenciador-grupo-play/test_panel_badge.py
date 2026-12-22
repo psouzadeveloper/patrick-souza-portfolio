@@ -16,6 +16,7 @@ try:
         try: login = req("/login"); break
         except Exception: time.sleep(.1)
     # Sem login: DESCONECTADO
+    assert "card auth" in login and "auth-logo" in login and "Grupo" in login
     assert "WHATSAPP DESCONECTADO" in login and "WHATSAPP CONECTADO" not in login.replace("DESCONECTADO", "")
     req("/setup", {"username": "admin", "email": "a@example.com", "password": "senha-forte-123"})
     dash = req("/")

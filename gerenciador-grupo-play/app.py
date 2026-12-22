@@ -622,7 +622,7 @@ button,.btn{background:#e11d48;color:#fff;border:0;padding:10px 16px;border-radi
 .badge{padding:3px 9px;border-radius:99px;font-size:12px;font-weight:700}
 .red{background:#7f1d1d}.orange{background:#9a3412}.yellow{background:#854d0e}.green{background:#14532d}
 form.inline{display:inline}.qrbox{text-align:center}.qrbox svg{max-width:100%;height:auto}.statusdot{display:inline-block;width:11px;height:11px;border-radius:50%;background:#64748b;margin-right:7px}.statusdot.connected{background:#22c55e}.statusdot.awaiting_scan,.statusdot.awaiting_configuration{background:#eab308}.err{background:#7f1d1d;padding:10px;border-radius:9px}.ok{background:#14532d;padding:10px;border-radius:9px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}label{font-size:13px;color:#cbd5e1}.wa-badge{padding:6px 12px;border-radius:99px;font-size:13px;font-weight:800;letter-spacing:.02em;white-space:nowrap}.wa-on{background:#14532d;color:#6ee7a0;border:1px solid #22c55e}.wa-off{background:#7f1d1d;color:#fecaca;border:1px solid #ef4444}nav a.marketing{color:#6ee7a0;font-weight:800}"""
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}label{font-size:13px;color:#cbd5e1}.wa-badge{padding:6px 12px;border-radius:99px;font-size:13px;font-weight:800;letter-spacing:.02em;white-space:nowrap}.wa-on{background:#14532d;color:#6ee7a0;border:1px solid #22c55e}.wa-off{background:#7f1d1d;color:#fecaca;border:1px solid #ef4444}nav a.marketing{color:#6ee7a0;font-weight:800}.auth{max-width:420px;margin:6vh auto;padding:34px 30px;border-radius:20px;background:linear-gradient(160deg,#1e2447,#141830);border:1px solid #39406e;box-shadow:0 24px 60px rgba(0,0,0,.55)}.auth-logo{width:74px;height:74px;margin:0 auto 14px;border-radius:20px;display:flex;align-items:center;justify-content:center;font-size:34px;color:#fff;background:linear-gradient(135deg,#ff4757,#c81e3a);box-shadow:0 10px 26px rgba(255,71,87,.4)}.auth-brand{text-align:center;font-size:24px;font-weight:800;letter-spacing:.01em}.auth-brand span{color:#ff4757}.auth-sub{text-align:center;color:#aab1d6;margin:4px 0 20px;font-size:13px}.auth h1{text-align:center;font-size:20px;margin:0 0 16px}.auth input{padding:13px 14px;border-radius:11px;font-size:15px}.auth input:focus{outline:2px solid #ff4757;border-color:transparent}.auth button{width:100%;padding:13px;font-size:15px;font-weight:700;border-radius:11px;background:linear-gradient(135deg,#ff4757,#d61f3f)}.auth button:hover{filter:brightness(1.08)}.auth p{text-align:center}body{background:radial-gradient(900px 500px at 50% -10%,#26305e,#0f1220 60%)}"""
 
 def backup_data(c):
     return {"app": "gerenciador-grupo-play", "version": 2, "exported_at": datetime.now().isoformat(),
@@ -870,18 +870,18 @@ class H(BaseHTTPRequestHandler):
                 return self.send_text(q.get("hub.challenge", ""), 200)
             return self.send_text("verify token inválido", 403)
         if path == "/setup" and not has_user:
-            return self.send_html(page("Primeiro acesso", """<div class=card style="max-width:420px;margin:auto">
+            return self.send_html(page("Primeiro acesso", """<div class="card auth"><div class=auth-logo>▶</div><div class=auth-brand>Grupo <span>Play</span></div><p class=auth-sub>Gerenciador de clientes</p>
             <h1>Criar administrador</h1><p>Primeiro acesso: defina seu login do Gerenciador Grupo Play.</p>
-            <form method=post action=/setup autocomplete=off><label>Usuário</label><input name=username required autocomplete=off autocapitalize=none>
+            <form method=post action=/setup autocomplete=off><label>👤 Usuário</label><input name=username required autocomplete=off autocapitalize=none>
             <label>E-mail de recuperação</label><input type=email name=email required autocomplete=off>
-            <label>Senha (mín. 8 caracteres)</label><input type=password name=password required minlength=8 autocomplete=new-password>
+            <label>🔒 Senha (mín. 8 caracteres)</label><input type=password name=password required minlength=8 autocomplete=new-password>
             <button>Criar e entrar</button></form></div>"""))
         if path == "/login":
             if not has_user: return self.redirect("/setup")
             locked = self.login_locked_seconds(c, self.client_ip())
             if locked:
                 mins = max(1, (locked + 59) // 60)
-                return self.send_html(page("Login bloqueado", f"""<div class=card style="max-width:420px;margin:auto">
+                return self.send_html(page("Login bloqueado", f"""<div class="card auth"><div class=auth-logo>▶</div><div class=auth-brand>Grupo <span>Play</span></div><p class=auth-sub>Gerenciador de clientes</p>
                 <h1>🔒 Acesso bloqueado</h1><p class=err>Muitas tentativas incorretas deste IP.
                 Tente novamente em aproximadamente {mins} minuto(s).</p></div>"""), 429,
                 {"Retry-After": str(locked)})
@@ -891,13 +891,13 @@ class H(BaseHTTPRequestHandler):
                 extra = f" Restam {esc(left)} tentativa(s) antes do bloqueio." if left.isdigit() else ""
                 err = f"<p class=err>Usuário ou senha inválidos.{extra}</p>"
             ok = "<p class=ok>Senha redefinida. Entre com a nova senha.</p>" if q.get("reset") else ""
-            return self.send_html(page("Login", f"""<div class=card style="max-width:420px;margin:auto">
-            <h1>Entrar</h1>{ok}{err}<form method=post action=/login autocomplete=off><label>Usuário</label><input name=username required autocomplete=off autocapitalize=none>
-            <label>Senha</label><input type=password name=password required autocomplete=off><button>Entrar</button></form>
+            return self.send_html(page("Login", f"""<div class="card auth"><div class=auth-logo>▶</div><div class=auth-brand>Grupo <span>Play</span></div><p class=auth-sub>Gerenciador de clientes</p>
+            <h1>Entrar</h1>{ok}{err}<form method=post action=/login autocomplete=off><label>👤 Usuário</label><input name=username required autocomplete=off autocapitalize=none>
+            <label>🔒 Senha</label><input type=password name=password required autocomplete=off><button>Entrar</button></form>
             <p><a href=/esqueci-senha>Esqueci minha senha</a></p></div>"""))
         if path == "/esqueci-senha":
             sent = "<p class=ok>Se o e-mail estiver cadastrado, você receberá um link para redefinir a senha.</p>" if q.get("sent") else ""
-            return self.send_html(page("Esqueci minha senha", f"""<div class=card style="max-width:420px;margin:auto">
+            return self.send_html(page("Esqueci minha senha", f"""<div class="card auth"><div class=auth-logo>▶</div><div class=auth-brand>Grupo <span>Play</span></div><p class=auth-sub>Gerenciador de clientes</p>
             <h1>Esqueci minha senha</h1>{sent}<form method=post action=/esqueci-senha autocomplete=off>
             <label>E-mail cadastrado</label><input type=email name=email required autocomplete=off>
             <button>Enviar link de redefinição</button></form><p><a href=/login>Voltar ao login</a></p></div>"""))
@@ -906,9 +906,9 @@ class H(BaseHTTPRequestHandler):
             row = c.execute("SELECT * FROM password_resets WHERE token_hash=? AND used=0",
                             (hashlib.sha256(token.encode()).hexdigest(),)).fetchone() if token else None
             if not row or row["expires"] < datetime.now().isoformat():
-                return self.send_html(page("Link inválido", """<div class=card style="max-width:420px;margin:auto">
+                return self.send_html(page("Link inválido", """<div class="card auth"><div class=auth-logo>▶</div><div class=auth-brand>Grupo <span>Play</span></div><p class=auth-sub>Gerenciador de clientes</p>
                 <h1>Link inválido ou expirado</h1><p><a href=/esqueci-senha>Pedir novo link</a></p></div>"""), 400)
-            return self.send_html(page("Redefinir senha", f"""<div class=card style="max-width:420px;margin:auto">
+            return self.send_html(page("Redefinir senha", f"""<div class="card auth"><div class=auth-logo>▶</div><div class=auth-brand>Grupo <span>Play</span></div><p class=auth-sub>Gerenciador de clientes</p>
             <h1>Nova senha</h1><form method=post action=/redefinir-senha autocomplete=off>
             <input type=hidden name=token value="{esc(token)}">
             <label>Nova senha (mín. 8 caracteres)</label><input type=password name=password required minlength=8 autocomplete=new-password>
