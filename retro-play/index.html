@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#08060f">
-<meta name="ptr-version" content="2026-12-22-teste-cliente-sem-adm">
+<meta name="ptr-version" content="2026-12-22-apk-v2-cliente">
 <meta http-equiv="Cache-Control" content="no-cache">
 <title>Play TV Retro — Emulador Web</title>
-<link rel="manifest" href="manifest.webmanifest?v=20261222-teste-cliente-sem-adm">
+<link rel="manifest" href="manifest.webmanifest?v=20261222-apk-v2-cliente">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <style>
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:radial-gradient(900px 500px at 15% -10%,#3b0764 0,transparent 60%),radial-gradient(800px 450px at 100% 0,#082f49 0,transparent 55%),#08060f;color:#f5f3ff;min-height:100vh}
@@ -42,6 +42,13 @@ body.logged-out #entrar input{background:#151619;border:1px solid #ffffff26;bord
 body.logged-out #entrar input:focus{border-color:#e10600;outline:2px solid #e1060055}
 body.logged-out #authBtn{width:100%;background:linear-gradient(90deg,#7a0000,#e10600,#ff241f);border-radius:12px;padding:15px;font-size:17px}
 body.logged-in #entrar{display:none}
+/* APK v2: modo cliente (?modo=cliente) — nunca ADM, sem reset exposto */
+body.client-only #resetWrap{display:none!important}
+#resetWrap{margin-top:18px;text-align:center}
+#resetToggle{background:none;border:0;color:#8b93a3;font-size:12px;text-decoration:underline;padding:6px}
+#resetPanel{margin-top:10px;border:1px solid #e1060055;border-radius:12px;padding:14px;text-align:left}
+#resetPanel p{font-size:13px;line-height:1.5;color:#fda4af;margin:0 0 10px}
+#resetBtn{width:100%;background:#7a0000}
 /* Girar tela do jogo */
 #gameWrap{position:relative;overflow:hidden;background:#000}
 #game{transition:transform .25s ease;transform-origin:center center}
@@ -122,7 +129,16 @@ body:not(.emulating) #padCard{display:none!important}
 <div class="row" style="margin-top:16px"><button class="btn" type="submit" id="authBtn">Entrar</button></div>
 <p id="authMsg" role="status"></p>
 </form>
-<p class="muted" style="font-size:13px">Piloto web: login e jogos ficam salvos localmente neste navegador/aparelho. Para clientes em vários aparelhos, a versão de produção precisa de servidor com contas e armazenamento próprios.</p>
+<p class="muted" style="font-size:13px" id="pilotNote">Piloto web: login e jogos ficam salvos localmente neste navegador/aparelho. Para clientes em vários aparelhos, a versão de produção precisa de servidor com contas e armazenamento próprios.</p>
+<div id="resetWrap">
+<button id="resetToggle" type="button">Limpar dados deste aparelho</button>
+<div id="resetPanel" class="hidden">
+<p>⚠️ Apaga usuários, jogos, capas e sessão salvos <b>neste navegador/aparelho</b>. Depois, o primeiro cadastro volta a ser ADM. Para confirmar, digite <b>LIMPAR</b>:</p>
+<input id="resetConfirm" autocomplete="off" placeholder="Digite LIMPAR">
+<div class="row" style="margin-top:12px"><button class="btn" id="resetBtn" type="button">Apagar tudo deste aparelho</button><button class="btn alt" id="resetCancel" type="button">Cancelar</button></div>
+<p id="resetMsg" role="status"></p>
+</div>
+</div>
 </div>
 </section>
 
@@ -233,6 +249,11 @@ const SYSTEMS=[
 {id:'ps3',name:'PlayStation 3',ico:'🚫',core:null,ext:[],desc:'Não roda nesta versão web'}
 ];
 let selected=SYSTEMS[0], currentUser=sessionStorage.getItem('ptr_user')||'';
+/* APK v2 é SÓ cliente: ?modo=cliente força role cliente para qualquer login
+   local (inclusive "teste" se foi o primeiro cadastro/ADM legado no APK).
+   Sem Painel ADM, sem upload, sem cadastro ADM, sem reset exposto. */
+const CLIENT_ONLY=new URLSearchParams(location.search).get('modo')==='cliente';
+if(CLIENT_ONLY)document.body.classList.add('client-only');
 const $=id=>document.getElementById(id);
 async function sha(text){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 let ptrRepairNotice='';
@@ -254,7 +275,7 @@ admins.slice(1).forEach(([k])=>{raw[k].role='cliente';raw[k].isAdmin=false;raw[k
 ptrRepairNotice='⚠️ Correção aplicada: '+demoted.join(', ')+' estava(m) como ADM indevidamente e foi/foram rebaixado(s) para cliente. ADM mantido: '+keeper+'.'}
 if(changed)saveUsers(raw);return raw}catch{return{}}}
 function adminName(all){all=all||users();const e=Object.entries(all).find(([,u])=>u&&u.role==='admin'&&u.isAdmin===true);return e?e[0]:''}
-function myRole(){const all=users();const u=all[currentUser];if(!u)return'';return(currentUser===adminName(all)&&u.role==='admin'&&u.isAdmin===true)?'admin':'cliente'}
+function myRole(){const all=users();const u=all[currentUser];if(!u)return'';if(CLIENT_ONLY)return'cliente';return(currentUser===adminName(all)&&u.role==='admin'&&u.isAdmin===true)?'admin':'cliente'}
 function isAdmin(){return myRole()==='admin'}
 function isExpired(u){return !!(u&&u.expiresAt&&Date.now()>u.expiresAt)}
 function fmtDate(ts){return ts?new Date(ts).toLocaleDateString('pt-BR'):'sem vencimento'}
@@ -263,13 +284,28 @@ function fmtDate(ts){return ts?new Date(ts).toLocaleDateString('pt-BR'):'sem ven
 const ADMIN_ONLY=['sistemas','uploadCard','adminCard'].map(id=>{const el=$(id);const ph=document.createComment('admin-only:'+id);el.parentNode.insertBefore(ph,el);return{el,ph}});
 function applyRoleDom(admin){ADMIN_ONLY.forEach(({el,ph})=>{if(admin){if(!el.isConnected)ph.parentNode.insertBefore(el,ph.nextSibling)}else if(el.isConnected){el.remove()}})}
 function setSession(u){currentUser=u;if(u)sessionStorage.setItem('ptr_user',u);else sessionStorage.removeItem('ptr_user');renderAuth()}
-function renderAuth(){const _all=users();if(currentUser&&!_all[currentUser]){currentUser='';sessionStorage.removeItem('ptr_user')}if(currentUser&&isExpired(_all[currentUser])){currentUser='';sessionStorage.removeItem('ptr_user')}const logged=!!currentUser;applyRoleDom(logged&&isAdmin());if(!document.body.classList.contains('emulating'))$('padCard').classList.add('hidden');document.body.classList.toggle('logged-out',!logged);document.body.classList.toggle('logged-in',logged);document.body.classList.toggle('role-admin',logged&&isAdmin());document.body.classList.toggle('role-cliente',logged&&!isAdmin());const ll=$('loginLogo');if(ll&&!ll.src)ll.src=$('logoImg').src;$('app').classList.toggle('hidden',!logged);$('logoutBtn').classList.toggle('hidden',!logged);$('userPill').classList.toggle('hidden',!logged);$('userPill').textContent=logged?(isAdmin()?'👑 ADM ':'👤 ')+currentUser+(logged&&!isAdmin()&&users()[currentUser]&&users()[currentUser].expiresAt?' • vence '+fmtDate(users()[currentUser].expiresAt):''):'';ADMIN_ONLY.forEach(({el})=>el.classList.toggle('hidden',!(logged&&isAdmin())));$('libNote').textContent=isAdmin()?'Jogos que você salvar aqui aparecem automaticamente para o cliente, na categoria do sistema. (Piloto local: ficam no IndexedDB deste navegador; limpar os dados do site apaga a biblioteca.)':'Escolha a categoria acima e toque em ▶ Jogar.';$('libTitle').textContent=isAdmin()?'Biblioteca de jogos (ADM)':'Jogos liberados pra você';if(logged&&isAdmin())loadAdmin();$('authTitle').textContent=logged?'Você está dentro':'Entrar';$('authHelp').textContent=logged?'Biblioteca liberada neste aparelho.':'Primeiro cadastro neste aparelho vira ADM (Patrick). Depois, só o ADM cria o usuário do cliente, com vencimento.';if(logged){loadLibrary();renderPad()}}
+function renderAuth(){const _all=users();if(currentUser&&!_all[currentUser]){currentUser='';sessionStorage.removeItem('ptr_user')}if(currentUser&&isExpired(_all[currentUser])){currentUser='';sessionStorage.removeItem('ptr_user')}const logged=!!currentUser;applyRoleDom(logged&&isAdmin());if(!document.body.classList.contains('emulating'))$('padCard').classList.add('hidden');document.body.classList.toggle('logged-out',!logged);document.body.classList.toggle('logged-in',logged);document.body.classList.toggle('role-admin',logged&&isAdmin());document.body.classList.toggle('role-cliente',logged&&!isAdmin());const ll=$('loginLogo');if(ll&&!ll.src)ll.src=$('logoImg').src;$('app').classList.toggle('hidden',!logged);$('logoutBtn').classList.toggle('hidden',!logged);$('userPill').classList.toggle('hidden',!logged);$('userPill').textContent=logged?(isAdmin()?'👑 ADM ':'👤 ')+currentUser+(logged&&!isAdmin()?' • '+(users()[currentUser]&&users()[currentUser].expiresAt?'vence '+fmtDate(users()[currentUser].expiresAt):'sem vencimento'):''):'';ADMIN_ONLY.forEach(({el})=>el.classList.toggle('hidden',!(logged&&isAdmin())));$('libNote').textContent=isAdmin()?'Jogos que você salvar aqui aparecem automaticamente para o cliente, na categoria do sistema. (Piloto local: ficam no IndexedDB deste navegador; limpar os dados do site apaga a biblioteca.)':'Escolha a categoria acima e toque em ▶ Jogar.';$('libTitle').textContent=isAdmin()?'Biblioteca de jogos (ADM)':'Jogos liberados pra você';if(logged&&isAdmin())loadAdmin();$('authTitle').textContent=logged?'Você está dentro':'Entrar';$('authHelp').textContent=logged?'Biblioteca liberada neste aparelho.':(CLIENT_ONLY?'Acesso do cliente: entre com seu usuário. Primeiro acesso neste aparelho cria conta de cliente (nunca ADM).':'Primeiro cadastro neste aparelho vira ADM (Patrick). Depois, só o ADM cria o usuário do cliente, com vencimento.');if(CLIENT_ONLY&&$('pilotNote'))$('pilotNote').textContent='Piloto local: jogos/usuários do ADM no notebook ainda não sincronizam com este aparelho sem servidor/hospedagem aprovada.';if(logged){loadLibrary();renderPad()}}
 $('authForm').addEventListener('submit',async e=>{e.preventDefault();const u=$('username').value.trim().toLowerCase(),p=$('password').value;const all=users();const hash=await sha(u+':'+p);
-if(!all[u]){if(Object.keys(all).length===0){all[u]={hash,role:'admin',isAdmin:true,created:Date.now(),expiresAt:null};localStorage.setItem('ptr_users',JSON.stringify(all));$('authMsg').innerHTML='<span class="ok">Acesso ADM 👑 criado. Bem-vindo!</span>';setSession(u)}else{$('authMsg').innerHTML='<span class="warn">Usuário não encontrado. Peça seu acesso ao ADM.</span>'}}
+if(!all[u]){if(CLIENT_ONLY){all[u]={hash,role:'cliente',isAdmin:false,created:Date.now(),expiresAt:null};localStorage.setItem('ptr_users',JSON.stringify(all));$('authMsg').innerHTML='<span class="ok">Conta de cliente criada. Bem-vindo!</span>';setSession(u)}else if(Object.keys(all).length===0){all[u]={hash,role:'admin',isAdmin:true,created:Date.now(),expiresAt:null};localStorage.setItem('ptr_users',JSON.stringify(all));$('authMsg').innerHTML='<span class="ok">Acesso ADM 👑 criado. Bem-vindo!</span>';setSession(u)}else{$('authMsg').innerHTML='<span class="warn">Usuário não encontrado. Peça seu acesso ao ADM.</span>'}}
 else if(all[u].hash!==hash){$('authMsg').innerHTML='<span class="warn">Senha não confere.</span>'}
 else if(isExpired(all[u])){$('authMsg').innerHTML='<span class="warn">Seu acesso venceu em '+fmtDate(all[u].expiresAt)+'. Fale com o ADM para renovar.</span>'}
-else{const _adm=(u===adminName(all)&&all[u].role==='admin'&&all[u].isAdmin===true);$('authMsg').innerHTML='<span class="ok">Login feito'+(_adm?' (ADM 👑)':' (cliente)')+'.</span>';setSession(u)}});
+else{const _adm=(!CLIENT_ONLY&&u===adminName(all)&&all[u].role==='admin'&&all[u].isAdmin===true);$('authMsg').innerHTML='<span class="ok">Login feito'+(_adm?' (ADM 👑)':' (cliente)')+'.</span>';setSession(u)}});
 $('logoutBtn').onclick=()=>setSession('');
+/* Reset local: SÓ web/notebook (tela de login, fora do modo cliente/APK).
+   Apaga usuários/jogos/capas/sessão deste navegador e volta ao 1º cadastro ADM. */
+if(!CLIENT_ONLY){
+$('resetToggle').onclick=()=>$('resetPanel').classList.toggle('hidden');
+$('resetCancel').onclick=()=>{$('resetPanel').classList.add('hidden');$('resetConfirm').value=''};
+$('resetBtn').onclick=async()=>{
+if($('resetConfirm').value.trim().toUpperCase()!=='LIMPAR'){$('resetMsg').innerHTML='<span class="warn">Digite LIMPAR para confirmar.</span>';return}
+$('resetBtn').disabled=true;$('resetMsg').textContent='Apagando dados locais…';
+try{const d=await db();await new Promise(res=>{try{const t=d.transaction('games','readwrite');t.objectStore('games').clear();t.oncomplete=()=>res();t.onerror=()=>res()}catch(e){res()}});d.close()}catch(e){}
+await new Promise(res=>{let done=false;const fin=()=>{if(!done){done=true;res()}};try{const r=indexedDB.deleteDatabase('play-tv-retro');r.onsuccess=fin;r.onerror=fin;r.onblocked=()=>setTimeout(fin,1200)}catch(e){fin()}setTimeout(fin,2000)});
+Object.keys(localStorage).filter(k=>k.startsWith('ptr_')).forEach(k=>localStorage.removeItem(k));
+sessionStorage.removeItem('ptr_user');
+location.replace(location.pathname+'?v=20261222-apk-v2-cliente');
+};
+}
 
 function renderSystems(){$('systems').innerHTML='';SYSTEMS.forEach(s=>{const b=document.createElement('button');b.type='button';b.className='sys'+(s.id===selected.id?' active':'')+(s.core?'':' off');b.innerHTML=`<span class="ico">${s.ico}</span><b>${s.name}</b><small>${s.desc}</small>`;b.onclick=()=>{if(!s.core){$('psWarn').textContent='⚠️ '+s.name+' não roda de forma prática no navegador nem em TV Box comum. Precisa de emulador nativo (PC/console forte). Nesta Play TV Retro web, use SNES, Arcade, Game Boy, Sega ou PS1.';return}$('psWarn').textContent='';selected=s;renderSystems()};$('systems').appendChild(b)});$('formats').textContent='Sistema selecionado: '+selected.name+' — formatos: '+selected.ext.map(e=>'.'+e).join(', ');$('romInput').accept=selected.ext.map(e=>'.'+e).join(',')}
 renderSystems();

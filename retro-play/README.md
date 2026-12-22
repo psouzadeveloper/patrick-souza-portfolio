@@ -58,3 +58,12 @@ O primeiro cadastro neste aparelho vira **ADM** (Patrick deve se cadastrar prime
 - Botão "Tornar ADM" removido (evita promoção acidental).
 - Reparo automático de dados antigos: se outro usuário estiver marcado admin/isAdmin, é rebaixado para cliente ao abrir, sem apagar usuário/vencimento/jogos; ADM vê aviso da correção no painel.
 - Sessão antiga de usuário inexistente é limpa. Versão: `2026-12-22-teste-cliente-sem-adm` (fechar/reabrir APK/navegador se mostrar versão antiga).
+
+## APK v2 — só cliente (2026-12-22)
+- Patrick: "Não precisa o APK e só pra cliente". APK abre `?modo=cliente&v=20261222-apk-v2-cliente` e força role **cliente** para qualquer login local, inclusive "Teste" se foi o primeiro cadastro/ADM legado no armazenamento do APK: sem Painel ADM, sem upload, sem cadastro ADM, sem "Tornar ADM", sem limpar dados exposto.
+- Cliente vê console com capas/categorias, vencimento no topo e ▶ Jogar; controle/teclado só durante a emulação.
+- Primeiro acesso no APK (sem usuário local) cria conta **cliente** (nunca ADM) para teste do piloto.
+- Web sem `modo=cliente` continua ADM: Patrick primeiro, ADM cria cliente com vencimento e adiciona jogos.
+- Tela de login web (notebook) tem "Limpar dados deste aparelho" discreto (digitar LIMPAR) que apaga usuários/jogos/capas/sessão locais; escondido no modo cliente/APK e quando logado.
+- Piloto local: jogos/usuários do ADM web/notebook ainda **não sincronizam** com o APK sem backend/hospedagem aprovada.
+- Versão web: `2026-12-22-apk-v2-cliente`.
