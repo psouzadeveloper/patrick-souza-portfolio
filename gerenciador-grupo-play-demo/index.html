@@ -76,6 +76,13 @@ header{padding-left:max(16px,calc((100vw - 760px)/2));padding-right:max(16px,cal
 .support-float{width:58px;height:58px;padding:0;display:grid;place-items:center;border-radius:50%;font-size:25px}.support-float .count{position:absolute;top:-4px;right:-4px;background:#fff;color:#b91c1c;border-radius:99px;min-width:20px;height:20px;font-size:11px;display:grid;place-items:center}
 body.light{background:#eef0f3;color:#111}body.light .card,body.light .shortcut,body.light .catalog-card{background:#fff;color:#111}body.light header{background:#fff}
 @media(max-width:560px){.shortcuts,.catalog-grid{grid-template-columns:repeat(2,1fr)}.shortcut{padding:13px 11px;gap:9px}.shortcut .ico{width:42px;height:42px;flex-basis:42px}.shortcut small{display:block;font-size:11px}.catalog-card{padding:12px 10px;gap:9px}.catalog-card .seal{display:none}header .logo{width:42px;height:38px}}
+
+/* Páginas separadas por abas */
+.tabs{position:sticky;top:64px;z-index:35;display:flex;gap:8px;overflow-x:auto;padding:10px 2px;background:rgba(5,5,5,.92);backdrop-filter:blur(8px);scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
+.tabs a{flex:0 0 auto;padding:9px 14px;border-radius:99px;background:#151619;border:1px solid #34383f;color:#d7dde6;text-decoration:none;font-weight:800;font-size:13px}
+.tabs a.active{background:linear-gradient(180deg,#ff241f,#7a0000);border-color:#ff241f;color:#fff}
+.page{display:none}.page.active{display:block;animation:pagein .18s ease}@keyframes pagein{from{opacity:.4;transform:translateY(4px)}to{opacity:1;transform:none}}
+.page-title{font-size:24px;margin:18px 0 6px}
 </style></head><body>
 <header><b><span class="logo" role="img" aria-label="Logo Gestor Play"></span> Gestor Play <span id="pilotBadge" class="pilot" style="display:none">PILOTO OFICIAL</span></b>
 <span id="waBadge" class="wa-badge wa-off" style="display:none"></span><span id="top"></span></header>
@@ -109,7 +116,7 @@ async function sha(t){let b=await crypto.subtle.digest('SHA-256',new TextEncoder
 function logged(){return sessionStorage.getItem('ggp_piloto_login')==='1'}
 function render(){ updateWaBadge(); let open=db.tickets.filter(t=>t.status==='aberto').length;
  $('#top').innerHTML=logged()?`<span class="icon-actions"><a class="icon-btn" href="#suporte" title="Chamados" aria-label="Chamados">🎧${open?`<span class="count">${open}</span>`:''}</a><a class="icon-btn" href="#marketing" title="Comunidade e marketing" aria-label="Comunidade e marketing">📣</a><button class="icon-btn" title="Alternar tema" aria-label="Alternar tema" onclick="document.body.classList.toggle('light')">◐</button><a class="icon-btn" href="#configuracoes" title="Configurações" aria-label="Configurações">⚙️</a></span>`:'';
- if(!logged())return loginView(); dash(); drawWaQr()}
+ if(!logged())return loginView(); dash(); applyPage(); drawWaQr()}
 function loginLock(){try{return JSON.parse(localStorage.getItem('ggp_piloto_lock')||'{"failures":0,"lockedUntil":0}')}catch(e){return{failures:0,lockedUntil:0}}}
 function saveLoginLock(v){localStorage.setItem('ggp_piloto_lock',JSON.stringify(v))}
 function lockedMinutes(){let l=loginLock(),ms=l.lockedUntil-Date.now();if(ms<=0){if(l.lockedUntil)saveLoginLock({failures:0,lockedUntil:0});return 0}return Math.max(1,Math.ceil(ms/60000))}
@@ -259,13 +266,13 @@ function searchCatalog(cs){let clientCards=cs.map(c=>{let d=daysLeft(c.due),st=d
  return `<h2 class="section-title">Clientes</h2><input id="clientSearch" class="catalog-search" type="search" placeholder="Buscar cliente, WhatsApp ou plano..." oninput="filterClients()"><div class="catalog" role="group" aria-label="Filtros"><button class="active" onclick="catalogFilter('todos',this)">Todos</button><button onclick="catalogFilter('vencidos',this)">Vencidos</button><button onclick="catalogFilter('vencendo',this)">Vencendo</button><button onclick="catalogFilter('emdia',this)">Em dia</button></div><p class="muted" id="searchCount"></p><div class="catalog-grid">${clientCards}</div><h2 class="section-title">Planos e serviços</h2><input class="catalog-search" type="search" placeholder="Buscar plano..." oninput="filterPlans(this.value)"><div class="catalog-grid">${planCards}</div>`}
 function filterPlans(q){q=q.toLowerCase();document.querySelectorAll('[data-plan-search]').forEach(el=>el.style.display=el.dataset.planSearch.includes(q)?'':'none')}
 let catalogMode='todos';
-function catalogFilter(m,btn){catalogMode=m;document.querySelectorAll('.catalog button').forEach(b=>b.classList.remove('active'));if(btn)btn.classList.add('active');filterClients();document.querySelector('#clientes')?.scrollIntoView({behavior:'smooth'})}
+function catalogFilter(m,btn){catalogMode=m;document.querySelectorAll('.catalog button').forEach(b=>b.classList.remove('active'));if(btn)btn.classList.add('active');filterClients();}
 function filterClients(){let q=($('#clientSearch')?.value||'').toLowerCase(),n=0;document.querySelectorAll('#clientes tbody tr[data-search],.catalog-card[data-search]').forEach(r=>{let ok=r.dataset.search.includes(q)&&(catalogMode==='todos'||r.dataset.status===catalogMode);r.style.display=ok?'':'none';if(ok)n++});let el=$('#searchCount');if(el)el.textContent=n+' cliente(s) no catálogo selecionado.'}
 
 function plansCard(){return `<div class="card" id="planos"><h2>📦 Catálogo de planos</h2><div class="shortcuts">${db.plans.map(p=>`<div class="shortcut"><span class="ico">📦</span><span><b>${esc(p.name)} — ${brl(p.value)}</b><small>${p.days} dias • ${esc(p.desc||'')}</small><br><button class="small" onclick="usePlan(${p.id})">Usar no novo cliente</button> <button class="gray small" onclick="delPlan(${p.id})">Excluir</button></span></div>`).join('')||'<p class="muted">Nenhum plano.</p>'}</div><form onsubmit="addPlan(event)"><label>Nome do plano</label><input name="name" required><label>Valor (R$)</label><input name="value" type="number" step="0.01" min="0" required><label>Duração (dias)</label><input name="days" type="number" min="1" value="30" required><label>Descrição</label><input name="desc"><button>Salvar plano</button></form></div>`}
 function addPlan(e){e.preventDefault();let f=new FormData(e.target);db.plans.push({id:Date.now(),name:f.get('name'),value:+f.get('value'),days:+f.get('days'),desc:f.get('desc')});logHist('plano','Plano criado: '+f.get('name'));save();render()}
 function delPlan(id){if(confirm('Excluir plano?')){db.plans=db.plans.filter(p=>p.id!==id);save();render()}}
-function usePlan(id){let p=db.plans.find(x=>x.id===id);if(!p)return;let f=document.querySelector('#novo-cliente form');f.plan.value=p.name;f.value.value=p.value;f.due.value=addDays(today(),p.days);document.querySelector('#novo-cliente').scrollIntoView({behavior:'smooth'})}
+function usePlan(id){let p=db.plans.find(x=>x.id===id);if(!p)return;let f=document.querySelector('#novo-cliente form');f.plan.value=p.name;f.value.value=p.value;f.due.value=addDays(today(),p.days);location.hash='#novo-cliente'}
 function reportsCard(cs,venc,soon){let byPlan={};cs.forEach(c=>{byPlan[c.plan]=(byPlan[c.plan]||0)+ +c.value});let optin=cs.filter(c=>c.optin).length;return `<div class="card" id="relatorios"><h2>📊 Relatórios</h2><div class="status-grid"><div><b>${cs.length}</b><span>Clientes ativos</span></div><div><b>${brl(cs.reduce((a,c)=>a+ +c.value,0))}</b><span>Receita mensal prevista</span></div><div><b>${venc.length}</b><span>Vencidos</span></div><div><b>${optin}</b><span>Opt-in marketing</span></div></div><h3>Receita por plano</h3>${Object.entries(byPlan).map(([k,v])=>`<p>${esc(k)}: <b>${brl(v)}</b></p>`).join('')||'<p class="muted">Sem dados ainda.</p>'}<p class="muted">Vencem em 7 dias: ${soon.length}. Use a busca/catálogos para filtrar e agir.</p></div>`}
 function historyCard(){return `<div class="card" id="historico"><h2>🧾 Histórico</h2>${db.history.slice(0,30).map(h=>`<p><span class="badge ok">${esc(h.type)}</span> ${esc(h.text)}<br><small class="muted">${new Date(h.at).toLocaleString('pt-BR')}</small></p>`).join('')||'<p class="muted">Nenhuma ação registrada ainda. Cadastros, renovações, planos e chamados aparecem aqui.</p>'}</div>`}
 function supportCard(){return `<div class="card" id="suporte"><h2>🎧 Suporte</h2><p class="muted">Abra um chamado interno para organizar atendimentos. ${db.settings.support?'Suporte configurado: '+esc(db.settings.support):'Configure o WhatsApp/e-mail de suporte em Configurações.'}</p><form onsubmit="addTicket(event)"><label>Assunto</label><input name="subject" required><label>Detalhes</label><textarea name="details" rows="3"></textarea><button>Abrir chamado</button></form>${db.tickets.map(t=>`<p><span class="badge ${t.status==='aberto'?'yellow':'ok'}">${esc(t.status)}</span> <b>${esc(t.subject)}</b><br><span class="muted">${esc(t.details||'')}</span><br><button class="gray small" onclick="toggleTicket(${t.id})">${t.status==='aberto'?'Marcar resolvido':'Reabrir'}</button></p>`).join('')||'<p class="muted">Nenhum chamado.</p>'}</div>`}
@@ -292,18 +299,27 @@ function delResource(id){if(confirm('Excluir recurso interno?')){db.resources=db
 function cycleResource(id){let r=db.resources.find(x=>x.id===id);r.status=r.status==='ativo'?'pendente':r.status==='pendente'?'inativo':'ativo';save();render()}
 function settingsCard(){return `<div class="card" id="configuracoes"><h2>⚙️ Configurações</h2><form onsubmit="saveSettings(event)"><label>Nome da empresa/painel</label><input name="company" value="${esc(db.settings.company||'Gestor Play')}"><label>Suporte (WhatsApp ou e-mail)</label><input name="support" value="${esc(db.settings.support||'')}" placeholder="Ex.: 35 99999-9999"><button>Salvar configurações</button></form></div>`}
 function saveSettings(e){e.preventDefault();let f=new FormData(e.target);db.settings={company:f.get('company'),support:f.get('support')};logHist('config','Configurações atualizadas');save();alert('Configurações salvas neste aparelho.');render()}
+
+const PAGES=[['inicio','🏠 Início'],['clientes','👥 Clientes'],['planos','📦 Planos'],['marketing','🚀 Marketing'],['mensagens','💬 Mensagens'],['whatsapp','📷 WhatsApp'],['recursos','🗂️ Recursos'],['relatorios','📊 Relatórios'],['historico','🧾 Histórico'],['suporte','🎧 Suporte'],['conta','👤 Conta'],['configuracoes','⚙️ Configurações'],['backup','💾 Backup'],['informacoes','ℹ️ Informações']];
+function tabs(){return `<nav class="tabs" aria-label="Páginas do painel">${PAGES.map(p=>`<a href="#/${p[0]}" data-tab="${p[0]}">${p[1]}</a>`).join('')}</nav>`}
+function applyPage(){let h=decodeURIComponent(location.hash.replace(/^#\/?/,'')),page='inicio',target=null;
+ if(PAGES.some(p=>p[0]===h))page=h;else if(h){target=document.getElementById(h);let sec=target?.closest('.page');if(sec)page=sec.dataset.page}
+ document.querySelectorAll('.page').forEach(el=>el.classList.toggle('active',el.dataset.page===page));
+ document.querySelectorAll('[data-tab]').forEach(a=>a.classList.toggle('active',a.dataset.tab===page));
+ if(target&&target.id!==page)setTimeout(()=>target.scrollIntoView({behavior:'smooth',block:'start'}),30);else window.scrollTo({top:0})}
+window.addEventListener('hashchange',()=>{if(logged())applyPage()});
 function dash(){let cs=db.clients, venc=cs.filter(c=>daysLeft(c.due)<0), soon=cs.filter(c=>daysLeft(c.due)>=0&&daysLeft(c.due)<=7);
- $('#app').innerHTML=`${infoModal()}
- ${identityBlock()}
+ $('#app').innerHTML=`${infoModal()}${tabs()}
+ <section class="page" data-page="inicio">${identityBlock()}
  ${statusCard(cs,venc,soon)}
  ${shortcuts()}
  ${searchCatalog(cs)}
  <p class="muted">✅ Piloto oficial: cadastre seus clientes reais. Os dados ficam salvos neste aparelho — exporte o backup com frequência. A cobrança Pix real entra quando o servidor/Mercado Pago for conectado.</p>
- ${waConnCard()}
+ </section><section class="page" data-page="whatsapp"><h1 class="page-title">WhatsApp</h1>${waConnCard()}
  <div class="card"><h2>📲 WhatsApp Business API</h2>
  <p class="muted">O envio direto de notificação de vencimento (template aprovado da Meta, status sent/delivered/read/failed e opt-out PARAR) já está implementado no backend do Gerenciador. Neste piloto público o token da Meta <b>não</b> fica no navegador por segurança — ele vai só no servidor. Aqui o botão “Lembrar 💬” continua abrindo o WhatsApp com a mensagem pronta; ao hospedar o backend e conectar o número oficial, o painel passa a notificar sozinho.</p>
  </div>
- <div class="card" id="clientes"><h2>Clientes</h2><div style="overflow:auto"><table><thead><tr><th>Nome</th><th>Plano</th><th>Valor</th><th>Vencimento</th><th>Ações</th></tr></thead><tbody>
+ </section><section class="page" data-page="clientes"><h1 class="page-title">Clientes</h1><div class="card" id="clientes"><h2>Clientes</h2><div style="overflow:auto"><table><thead><tr><th>Nome</th><th>Plano</th><th>Valor</th><th>Vencimento</th><th>Ações</th></tr></thead><tbody>
  ${cs.map(c=>`<tr data-status="${daysLeft(c.due)<0?'vencidos':daysLeft(c.due)<=7?'vencendo':'emdia'}" data-search="${esc((c.name+' '+c.whats+' '+c.plan).toLowerCase())}"><td><b>${esc(c.name)}</b><br><span class="muted">${esc(c.whats)}</span></td><td>${esc(c.plan)}</td><td>${brl(c.value)}</td>
  <td>${fmt(c.due)}<br>${badge(c)}</td><td><div class="row">
  <a class="btn green small" target="_blank" rel="noopener" href="${wa(c,db.msgs[daysLeft(c.due)<0?'vencido':'lembrete'])}">Lembrar 💬</a>
@@ -317,27 +333,27 @@ function dash(){let cs=db.clients, venc=cs.filter(c=>daysLeft(c.due)<0), soon=cs
  <label>Vencimento</label><input name="due" type="date" value="${addDays(today(),30)}" required>
  <label><input type="checkbox" name="optin" value="1" style="width:auto"> Aceitou receber marketing no WhatsApp (opt-in)</label>
  <button>Salvar cliente</button></form></div>
- ${plansCard()}
- ${reportsCard(cs,venc,soon)}
- <div class="card" id="mensagens"><h2>Mensagens personalizáveis</h2><p class="muted">Variáveis: {nome} {plano} {valor} {vencimento} {dias} {pix}</p>
+ </section><section class="page" data-page="planos"><h1 class="page-title">Planos</h1>${plansCard()}
+ </section><section class="page" data-page="relatorios"><h1 class="page-title">Relatórios</h1>${reportsCard(cs,venc,soon)}
+ </section><section class="page" data-page="mensagens"><h1 class="page-title">Mensagens</h1><div class="card" id="mensagens"><h2>Mensagens personalizáveis</h2><p class="muted">Variáveis: {nome} {plano} {valor} {vencimento} {dias} {pix}</p>
  ${Object.keys(db.msgs).map(k=>`<label>${k}</label><textarea id="m_${k}" rows="3">${esc(db.msgs[k])}</textarea>`).join('')}
  <button onclick="saveMsgs()">Salvar mensagens</button></div>
- <div class="card" id="conta"><h2>Conta</h2>
+ </section><section class="page" data-page="conta"><h1 class="page-title">Conta</h1><div class="card" id="conta"><h2>Conta</h2>
  <p class="muted">Usuário: <b>${esc((authData()||{}).username||'')}</b></p>
  <label>E-mail de recuperação</label><input id="accEmail" type="email" autocomplete="off" value="${esc((authData()||{}).email||'')}">
  <label>Senha atual (para confirmar)</label><input id="accPw" type="password" autocomplete="off">
  <button onclick="saveAccount()">Salvar e-mail</button></div>
- ${historyCard()}
- ${supportCard()}
- ${resourcesCard()}
- ${settingsCard()}
- ${marketingCard()}
- ${infoCard()}
- <div class="card" id="backup"><h2>Backup</h2>
+ </section><section class="page" data-page="historico"><h1 class="page-title">Histórico</h1>${historyCard()}
+ </section><section class="page" data-page="suporte"><h1 class="page-title">Suporte</h1>${supportCard()}
+ </section><section class="page" data-page="recursos"><h1 class="page-title">Recursos internos</h1>${resourcesCard()}
+ </section><section class="page" data-page="configuracoes"><h1 class="page-title">Configurações</h1>${settingsCard()}
+ </section><section class="page" data-page="marketing"><h1 class="page-title">Marketing</h1>${marketingCard()}
+ </section><section class="page" data-page="informacoes"><h1 class="page-title">Informações</h1>${infoCard()}
+ </section><section class="page" data-page="backup"><h1 class="page-title">Backup</h1><div class="card" id="backup"><h2>Backup</h2>
  <p class="muted">✈️ <b>Backup via bot Telegram</b> (enviar arquivo e restaurar) fica no servidor, com token/chat só nas variáveis de ambiente — por segurança o token não fica neste piloto público. Aqui você exporta/importa o mesmo JSON; no painel hospedado, menu Backup → “Enviar backup para o Telegram” / “Restaurar do Telegram”.</p><div class="row">
  <button class="gray" onclick="exportB()">Exportar JSON</button>
  <label class="btn gray">Importar JSON<input type="file" accept=".json" hidden onchange="importB(event)"></label>
- <button class="gray" onclick="if(confirm('Apagar dados e acesso deste aparelho?')){localStorage.removeItem('ggp_piloto');localStorage.removeItem('ggp_piloto_auth');localStorage.removeItem('ggp_piloto_lock');localStorage.removeItem('ggp_piloto_reset');localStorage.removeItem('ggp_wa_connection');sessionStorage.removeItem('ggp_piloto_login');location.reload()}">Apagar dados do aparelho</button></div></div><a class="support-float" href="#suporte" aria-label="Suporte">💬${db.tickets.filter(t=>t.status==='aberto').length?`<span class="count">${db.tickets.filter(t=>t.status==='aberto').length}</span>`:''}</a>`;filterClients()}
+ <button class="gray" onclick="if(confirm('Apagar dados e acesso deste aparelho?')){localStorage.removeItem('ggp_piloto');localStorage.removeItem('ggp_piloto_auth');localStorage.removeItem('ggp_piloto_lock');localStorage.removeItem('ggp_piloto_reset');localStorage.removeItem('ggp_wa_connection');sessionStorage.removeItem('ggp_piloto_login');location.reload()}">Apagar dados do aparelho</button></div></div></section><a class="support-float" href="#suporte" aria-label="Suporte">💬${db.tickets.filter(t=>t.status==='aberto').length?`<span class="count">${db.tickets.filter(t=>t.status==='aberto').length}</span>`:''}</a>`;filterClients()}
 function add(e){e.preventDefault();let f=new FormData(e.target);
  let _n=f.get('name');db.clients.push({id:Date.now(),name:_n,whats:f.get('whats'),plan:f.get('plan'),value:+f.get('value'),due:f.get('due'),optin:f.get('optin')?1:0});logHist('cliente','Cliente cadastrado: '+_n);save();render()}
 function del(id){if(confirm('Excluir cliente?')){db.clients=db.clients.filter(c=>c.id!==id);save();render()}}
