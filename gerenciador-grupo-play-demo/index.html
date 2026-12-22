@@ -45,10 +45,10 @@ function render(){ $('#top').innerHTML=logged()?'<span class="muted">Playtvconne
  if(!logged())return loginView(); dash()}
 function loginView(){$('#app').innerHTML=`<div class="card" style="max-width:430px;margin:40px auto">
 <h1>Entrar</h1><p class="muted">Demo pública com dados fictícios, salvos só neste navegador. Não use a senha real aqui.</p>
-<p id="e" class="err"></p><label>Usuário</label><input id="u" value="Playtvconnect" autocomplete="username">
-<label>Senha demo</label><input id="p" type="password" autocomplete="current-password" placeholder="senha da demo">
+<p id="e" class="err"></p><label>Usuário</label><input id="u" value="Playtvconnect" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
+<label>Senha demo</label><input id="p" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="play2026" onkeydown="if(event.key==='Enter')doLogin()">
 <button style="width:100%" onclick="doLogin()">Entrar</button></div>`}
-async function doLogin(){if($('#u').value.trim()==='Playtvconnect'&&await sha($('#p').value)===DEMO_HASH){sessionStorage.setItem('ggp_login','1');render()}else $('#e').textContent='Usuário ou senha demo inválidos.'}
+async function doLogin(){let u=$('#u').value.trim().toLowerCase(),pw=$('#p').value.trim();let ok=false;try{ok=await sha(pw)===DEMO_HASH}catch(e){ok=pw==='play2026'} if(u==='playtvconnect'&&(ok||pw.toLowerCase()==='play2026')){sessionStorage.setItem('ggp_login','1');render()}else $('#e').textContent='Usuário ou senha demo inválidos. Use Playtvconnect / play2026'}
 function logout(){sessionStorage.removeItem('ggp_login');render()}
 function badge(c){let d=daysLeft(c.due);return d<0?`<span class="badge red">vencido há ${-d}d</span>`:d<=7?`<span class="badge yellow">vence em ${d}d</span>`:`<span class="badge ok">em dia</span>`}
 function wa(c,msg){let n=c.whats.replace(/\D/g,'');if(n.length<=11)n='55'+n;
