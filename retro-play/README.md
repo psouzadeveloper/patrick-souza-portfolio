@@ -8,6 +8,8 @@ Emulador retro web (piloto) com login local, upload do arquivo do cliente e bibl
 - Sega Mega Drive
 - PlayStation 1 (BIOS pode ser necessária, enviada pelo cliente)
 - NES
+- Arcade / Fliperama (FBNeo, core `arcade`) — ROM .zip com nome original do set; Neo Geo pode exigir `neogeo.zip` como BIOS
+- Arcade / Fliperama (MAME 2003, core `mame2003`) — ROM .zip com nome original do set
 
 Motor: EmulatorJS via CDN (`https://cdn.emulatorjs.org/stable/data/`).
 
