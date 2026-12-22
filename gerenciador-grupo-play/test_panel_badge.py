@@ -16,7 +16,7 @@ try:
         try: login = req("/login"); break
         except Exception: time.sleep(.1)
     # Sem login: badge WhatsApp não aparece na tela de login
-    assert "card auth" in login and "auth-logo" in login and "Logo Gestor Play" in login and "data:image/webp;base64," in login
+    assert "card auth" in login and "auth-logo" in login and "Logo Gestor Play" in login and "data:image/png;base64," in login
     assert "WHATSAPP DESCONECTADO" not in login and "WHATSAPP CONECTADO" not in login and "PILOTO OFICIAL" not in login
     req("/setup", {"username": "admin", "email": "a@example.com", "password": "senha-forte-123"})
     dash = req("/")
