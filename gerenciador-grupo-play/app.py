@@ -806,8 +806,26 @@ body{{background:#050505}}
 header{{background:#101114;border-bottom:1px solid #34383f}}
 .card{{background:#151619;border-color:#34383f;border-radius:12px}}
 .panelnav a,nav a{{border-radius:8px}}
-</style></head><body><header><b><span class="logo" role="img" aria-label="Logo Gestor Play"></span> Gestor Play</b>{whatsapp_badge(user)}{nav}</header>
-<main>{body}</main></body></html>"""
+
+/* Layout interno Gestor Play: header de acoes, status, atalhos, busca/catalogos, suporte */
+header{{position:sticky;top:0;z-index:40;gap:12px}}
+.header-actions{{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto}}
+.header-actions .btn,.header-actions button{{padding:8px 12px;font-size:13px;border-radius:8px}}
+.header-user{{color:var(--gp-silver);font-size:13px;font-weight:700}}
+.status-card{{background:linear-gradient(135deg,#1c1d20,#0b0c0e 65%);border:1px solid #3a3f46;border-left:5px solid var(--gp-red);border-radius:14px;padding:18px;margin:14px 0;box-shadow:0 16px 38px rgba(0,0,0,.5)}}
+.status-card h2{{margin:2px 0 6px;font-size:22px}}.status-grid{{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}}
+.status-grid div{{background:#08090a;border:1px solid #34383f;border-radius:10px;padding:12px}}.status-grid b{{display:block;font-size:22px;color:#fff}}.status-grid span{{color:var(--gp-muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}}
+.shortcuts{{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:14px 0}}
+.shortcut{{display:flex;gap:12px;align-items:center;background:linear-gradient(160deg,#1a1b1e,var(--gp-panel));border:1px solid #34383f;border-radius:12px;padding:16px;text-decoration:none;color:#f2f4f7;box-shadow:0 10px 26px rgba(0,0,0,.4)}}
+.shortcut:hover{{border-color:var(--gp-red-bright)}}.shortcut .ico{{font-size:26px}}.shortcut b{{display:block}}.shortcut small{{color:var(--gp-muted)}}
+.searchbar{{display:flex;gap:8px;flex-wrap:wrap;align-items:center}}.searchbar input{{flex:1;min-width:220px;margin:0}}
+.catalog{{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}}.catalog button,.catalog a{{background:#08090a;border:1px solid #4a5058;color:var(--gp-silver);box-shadow:none;padding:8px 12px;border-radius:99px;font-size:13px;text-decoration:none;font-weight:700}}
+.catalog button.active{{border-color:var(--gp-red-bright);color:#fff;background:linear-gradient(180deg,var(--gp-red-bright),var(--gp-red-dark))}}
+.support-float{{position:fixed;right:18px;bottom:18px;z-index:50;background:linear-gradient(180deg,var(--gp-red-bright),var(--gp-red-dark));color:#fff!important;border:1px solid rgba(255,255,255,.25);border-radius:99px;padding:13px 18px;font-weight:800;text-decoration:none;box-shadow:0 14px 34px rgba(225,6,0,.4)}}
+@media(max-width:700px){{.status-grid{{grid-template-columns:repeat(2,1fr)}}.shortcuts{{grid-template-columns:repeat(2,1fr)}}.shortcut{{padding:13px}}.header-actions .hide-sm{{display:none}}main{{padding:14px 12px 84px}}}}
+
+</style></head><body><header><b><span class="logo" role="img" aria-label="Logo Gestor Play"></span> Gestor Play</b>{whatsapp_badge(user)}{('<span class="header-actions"><a class="btn small hide-sm" href="/cliente/novo">+ Novo cliente</a><a class="btn green small hide-sm" href="/marketing">🚀 Marketing</a><span class="header-user">'+esc(user["username"])+'</span><a class="btn gray small" href="/sair">Sair</a></span>') if user else ""}{nav}</header>
+<main>{body}</main>{'<a class="support-float" href="/informacoes" aria-label="Suporte e informações">💬 Suporte</a>' if user else ""}</body></html>"""
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -982,7 +1000,10 @@ class H(BaseHTTPRequestHandler):
                 <form class=inline method=post action=/notificacao/{n['id']}/enviada><input type=hidden name=csrf value={sess['csrf']}>
                 <button class="btn gray">Marcar avisado</button></form></div>""" for n in notifs)
                 notif_html = f"<h2>Pagamentos confirmados — avisar no WhatsApp</h2><div class=grid>{items}</div>"
-            return self.send_html(page("Dashboard", f"""<h1>Olá, {esc(sess['username'])} 👋</h1>{notif_html}
+            return self.send_html(page("Dashboard", f"""<section class="status-card">{whatsapp_badge(sess)}<h2>Gestor Play</h2><p class="muted">Clientes, vencimentos, cobranças e campanhas em um só painel.</p><div class="status-grid"><div><b>{len(clients)}</b><span>Clientes</span></div><div><b>{len(vencidos)}</b><span>Vencidos</span></div><div><b>{len(semana)}</b><span>Vencem em 7 dias</span></div><div><b>R$ {brl(receita)}</b><span>Valor mensal</span></div></div></section>
+            <nav class="shortcuts" aria-label="Atalhos"><a class="shortcut" href="/clientes"><span class="ico">👥</span><span><b>Clientes</b><small>Buscar e gerenciar</small></span></a><a class="shortcut" href="/cliente/novo"><span class="ico">➕</span><span><b>Novo cliente</b><small>Cadastrar rápido</small></span></a><a class="shortcut" href="/marketing"><span class="ico">🚀</span><span><b>Marketing</b><small>Imagem/vídeo + texto</small></span></a><a class="shortcut" href="/mensagens"><span class="ico">💬</span><span><b>Mensagens</b><small>Modelos de lembrete</small></span></a><a class="shortcut" href="/whatsapp"><span class="ico">📷</span><span><b>WhatsApp</b><small>Conectar e notificar</small></span></a><a class="shortcut" href="/backup"><span class="ico">💾</span><span><b>Backup</b><small>Telegram e arquivo</small></span></a><a class="shortcut" href="/conta"><span class="ico">👤</span><span><b>Conta</b><small>E-mail de recuperação</small></span></a><a class="shortcut" href="/informacoes"><span class="ico">ℹ️</span><span><b>Informações</b><small>Passo a passo</small></span></a></nav>
+            <div class="card"><h2>🔎 Busca e catálogos</h2><form method=get action=/clientes class="searchbar"><input name=q type="search" placeholder="Buscar cliente, WhatsApp ou plano..."><button>Buscar</button></form><div class="catalog"><a href="/clientes?f=todos">Todos</a><a href="/clientes?f=vencidos">Vencidos</a><a href="/clientes?f=vencendo">Vencendo</a><a href="/mensagens">Catálogo de mensagens</a><a href="/marketing">Catálogo de campanhas</a></div></div>
+            <h1>Olá, {esc(sess['username'])} 👋</h1>{notif_html}
             <div class=cards>{cards}</div>
             <form method=post action=/whatsapp/notificar-vencendo style="margin:16px 0">
             <input type=hidden name=csrf value={sess['csrf']}>

@@ -21,7 +21,7 @@ try:
     _,clients,_=req("/clientes"); cid=re.search(r"/cliente/(\d+)",clients).group(1)
     _,pay,url=req(f"/cliente/{cid}/pix",{"csrf":csrf})
     assert "copia e cola" in pay and "wa.me/5535999999999" in pay and "000201" in pay, pay[:500]
-    token=re.search(r"/p/([A-Za-z0-9_-]+)",pay).group(1)
+    token=re.search(r"127\.0\.0\.1:\d+/p/([A-Za-z0-9_-]+)",pay).group(1)
     _,public,_=urllib.request.urlopen(root+"/p/"+token),None,None
     public=urllib.request.urlopen(root+"/p/"+token).read().decode(); assert "Copiar código Pix" in public
     _,exp,_=req("/backup/export.json"); backup=json.loads(exp); ref=backup["payments"][0]["external_reference"]
