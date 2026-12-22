@@ -145,7 +145,7 @@ function waConnCard(){let conn=waConn(),expired=conn&&Date.now()>conn.expires;
 function panelNav(){return `<nav class="panelnav" aria-label="Menu do painel">
  <a href="#clientes">Clientes</a><a href="#novo-cliente">+ Novo cliente</a>
  <a class="marketing" href="#marketing">🚀 Marketing</a><a href="#mensagens">Mensagens</a>
- <a href="#conta">Conta</a><a href="#backup">Backup</a></nav>`}
+ <a href="#conta">Conta</a><a href="#backup">Backup</a><a href="#informacoes">ℹ️ Informações</a></nav>`}
 function marketingCard(){let opt=db.clients.filter(c=>c.optin);
  return `<div class="card" id="marketing"><h2>🚀 Marketing em massa (imagem/vídeo + texto)</h2>
  <p><span class="wa-badge ${waConnected()?'wa-on':'wa-off'}">${waConnected()?'🟢 WHATSAPP CONECTADO':'🔴 WHATSAPP DESCONECTADO'}</span></p>
@@ -165,6 +165,21 @@ function addCampaign(e){e.preventDefault();let f=new FormData(e.target);
  db.campaigns.unshift({id:Date.now(),name:f.get('name'),media_type:f.get('media_type'),media_url:f.get('media_url'),body:f.get('body')});
  save();render();document.querySelector('#marketing')?.scrollIntoView()}
 function delCampaign(id){if(confirm('Excluir campanha?')){db.campaigns=db.campaigns.filter(c=>c.id!==id);save();render()}}
+function infoCard(){return `<div class="card" id="informacoes"><h2>ℹ️ Informações</h2>
+ <h3>✈️ Passo a passo — backup pelo bot Telegram</h3>
+ <ol>
+ <li><b>Crie o bot:</b> no Telegram, abra <b>@BotFather</b>, envie <code>/newbot</code>, escolha nome e um usuário terminando em <code>bot</code>.</li>
+ <li><b>Guarde o token:</b> é uma senha — não envie para ninguém nem cole no chat/GitHub. Se vazar, gere outro no BotFather com <code>/revoke</code>.</li>
+ <li><b>Ative a conversa:</b> abra seu bot e envie <code>/start</code> (ou adicione o bot ao grupo do backup).</li>
+ <li><b>Descubra o chat_id:</b> acesse <code>https://api.telegram.org/bot&lt;SEU_TOKEN&gt;/getUpdates</code> e procure <code>"chat":{"id": ...}</code> — esse número é o chat_id (grupo costuma ser negativo).</li>
+ <li><b>Configure no servidor</b> (variáveis de ambiente — nunca neste piloto/navegador):<br>
+ <code>TELEGRAM_BOT_TOKEN=token-do-botfather</code><br><code>TELEGRAM_CHAT_ID=numero-do-chat</code><br><code>TELEGRAM_MOCK=0</code></li>
+ <li><b>Reinicie o painel hospedado</b> e confira em Informações se o status ficou “configurado”.</li>
+ <li><b>Envie:</b> menu Backup → “✈️ Enviar backup para o Telegram” — chega o arquivo JSON no chat.</li>
+ <li><b>Restaure:</b> menu Backup → “Restaurar do Telegram” — baixa o último JSON do chat (ou informe o file_id) e restaura os clientes.</li>
+ </ol>
+ <p class="muted"><b>Problemas comuns:</b> “chat not found” = chat_id errado ou faltou /start • “Unauthorized” = token errado/revogado • restaurar não acha arquivo = bot com webhook ativo ou JSON fora das mensagens recentes • status MOCK = faltou configurar/reiniciar.</p>
+ </div>`}
 function dash(){let cs=db.clients, venc=cs.filter(c=>daysLeft(c.due)<0), soon=cs.filter(c=>daysLeft(c.due)>=0&&daysLeft(c.due)<=7);
  $('#app').innerHTML=`
  <p class="muted">✅ Piloto oficial: cadastre seus clientes reais. Os dados ficam salvos neste aparelho — exporte o backup com frequência. A cobrança Pix real entra quando o servidor/Mercado Pago for conectado.</p>
@@ -174,6 +189,7 @@ function dash(){let cs=db.clients, venc=cs.filter(c=>daysLeft(c.due)<0), soon=cs
  </div>
  ${panelNav()}
  ${marketingCard()}
+ ${infoCard()}
  <div class="cards">
   <div class="card">Clientes<h2>${cs.length}</h2></div>
   <div class="card">Vencidos<h2>${venc.length}</h2></div>
