@@ -22,6 +22,8 @@ try:
     csrf = re.search(r"name=csrf value=([^ >]+)", page).group(1)
     req("/cliente/novo", {"csrf": csrf, "name": "Cliente Telegram", "whatsapp": "35999990000",
                             "plan": "Mensal", "value": "49,90", "due": "2027-01-31", "whatsapp_opt_in": "1"})
+    page, _ = req("/informacoes")
+    assert "Informações" in page and "@BotFather" in page and "TELEGRAM_CHAT_ID" in page and "Restaurar" in page
     page, _ = req("/backup")
     assert "Backup via bot Telegram" in page and "TELEGRAM_BOT_TOKEN" in page and "MOCK" in page
     csrf = re.search(r"name=csrf value=([^ >]+)", page).group(1)

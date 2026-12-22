@@ -787,7 +787,7 @@ def page(title, body, user=None):
     nav = ""
     if user:
         nav = """<nav><a href="/">Dashboard</a><a href="/clientes">Clientes</a>
-        <a href="/cliente/novo">+ Novo cliente</a><a href="/mensagens">Mensagens</a><a href="/whatsapp">WhatsApp API</a><a class="marketing" href="/marketing">🚀 Marketing</a><a href="/conta">Conta</a><a href="/backup">Backup</a>
+        <a href="/cliente/novo">+ Novo cliente</a><a href="/mensagens">Mensagens</a><a href="/whatsapp">WhatsApp API</a><a class="marketing" href="/marketing">🚀 Marketing</a><a href="/conta">Conta</a><a href="/backup">Backup</a><a href="/informacoes">ℹ️ Informações</a>
         <a href="/sair">Sair</a></nav>"""
     return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(title)} — Gerenciador Grupo Play</title>
@@ -1205,6 +1205,54 @@ class H(BaseHTTPRequestHandler):
             <input type=hidden name=csrf value={sess['csrf']}><input type=hidden name=force value=1>
             <button class="btn gray small">Reenviar mesmo já avisado</button></form></div>"""
             return self.send_html(page("Enviar", f"<h1>Lembrar {esc(cl['name'])}</h1><div class=grid>{api_card}{links}</div>", sess))
+        if path == "/informacoes":
+            tg_status = ("MOCK (teste)" if TELEGRAM_MOCK else
+                         f"configurado — chat …{esc(TELEGRAM_CHAT_ID[-4:])}" if telegram_configured() else
+                         "não configurado")
+            return self.send_html(page("Informações", f"""<h1>ℹ️ Informações</h1>
+            <div class=card><h2>✈️ Passo a passo — backup pelo bot Telegram</h2>
+            <p>Status atual: <b>{tg_status}</b></p>
+            <ol>
+            <li><b>Crie o bot:</b> no Telegram, abra <b>@BotFather</b>, envie <code>/newbot</code>,
+            escolha um nome (ex.: <i>Gerenciador Grupo Play Backup</i>) e um usuário terminando em
+            <code>bot</code> (ex.: <code>grupoplay_backup_bot</code>).</li>
+            <li><b>Guarde o token:</b> o BotFather responde com o token do bot. Ele é uma senha —
+            não envie para ninguém, não cole no chat, no código ou no GitHub. Se vazar, volte ao
+            BotFather e gere outro com <code>/revoke</code>.</li>
+            <li><b>Ative a conversa:</b> abra o seu bot pelo link do BotFather e envie <code>/start</code>
+            (bot não pode mandar mensagem para quem nunca falou com ele). Para backup em grupo,
+            adicione o bot ao grupo e envie uma mensagem lá.</li>
+            <li><b>Descubra o chat_id:</b> com o token em mãos, acesse no navegador
+            <code>https://api.telegram.org/bot&lt;SEU_TOKEN&gt;/getUpdates</code> e procure
+            <code>"chat":{{"id": ...}}</code> na resposta — esse número é o <code>chat_id</code>
+            (grupo costuma ser negativo, ex.: <code>-100...</code>). Não compartilhe essa URL com o token.</li>
+            <li><b>Configure no servidor</b> (variáveis de ambiente, nunca no painel/navegador):
+            <pre>TELEGRAM_BOT_TOKEN=token-do-botfather
+TELEGRAM_CHAT_ID=numero-do-chat
+TELEGRAM_MOCK=0</pre></li>
+            <li><b>Reinicie o painel</b> para carregar as variáveis e confira nesta página se o
+            status mudou para <b>configurado</b>.</li>
+            <li><b>Envie o backup:</b> menu <a href=/backup>Backup</a> →
+            <b>“✈️ Enviar backup para o Telegram”</b>. Chega um arquivo
+            <code>gerenciador-grupo-play-backup-AAAAMMDD-HHMMSS.json</code> no chat, com clientes,
+            mensagens, pagamentos e marketing — sem senha, sessões ou segredos.</li>
+            <li><b>Restaure quando precisar:</b> menu <a href=/backup>Backup</a> →
+            <b>“Restaurar do Telegram”</b>. Sem preencher nada, ele baixa o último arquivo JSON do
+            chat configurado; marque <i>Substituir</i> para trocar tudo pelo backup. Se o arquivo
+            for antigo (fora das mensagens recentes), informe o <code>file_id</code> dele.</li>
+            </ol>
+            <h3>Problemas comuns</h3>
+            <ul>
+            <li><b>“chat not found”:</b> chat_id errado ou você ainda não enviou /start ao bot.</li>
+            <li><b>“Unauthorized”:</b> token errado/revogado — gere outro no BotFather (/revoke) e atualize o servidor.</li>
+            <li><b>Restaurar não acha arquivo:</b> o bot está com webhook ativo (getUpdates não funciona
+            junto) ou o JSON não está nas mensagens recentes do chat — envie o arquivo de novo ao
+            chat ou informe o file_id.</li>
+            <li><b>Status continua MOCK:</b> faltou definir token/chat ou reiniciar o painel.</li>
+            </ul>
+            <p><small>Segurança: só o chat configurado é aceito na restauração automática, o envio/restauração
+            exige login + confirmação no painel, e o token nunca aparece nas telas, no backup ou nos erros.</small></p>
+            </div>""", sess))
         if path == "/backup":
             mp = "MOCK (teste, sem cobrança real)" if MP_MOCK else "Mercado Pago conectado"
             aviso = ""
