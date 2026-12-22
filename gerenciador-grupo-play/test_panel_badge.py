@@ -15,9 +15,9 @@ try:
     for _ in range(50):
         try: login = req("/login"); break
         except Exception: time.sleep(.1)
-    # Sem login: DESCONECTADO
+    # Sem login: badge WhatsApp não aparece na tela de login
     assert "card auth" in login and "auth-logo" in login and "Logo Gestor Play" in login and "data:image/webp;base64," in login
-    assert "WHATSAPP DESCONECTADO" in login and "WHATSAPP CONECTADO" not in login.replace("DESCONECTADO", "")
+    assert "WHATSAPP DESCONECTADO" not in login and "WHATSAPP CONECTADO" not in login and "PILOTO OFICIAL" not in login
     req("/setup", {"username": "admin", "email": "a@example.com", "password": "senha-forte-123"})
     dash = req("/")
     # Logado mas WhatsApp desconectado + Marketing visível no menu
@@ -39,6 +39,6 @@ try:
     csrf = re.search(r"name=csrf value=([^ >]+)", page).group(1)
     req("/whatsapp/conectar/desconectar", {"csrf": csrf})
     assert "🔴 WHATSAPP DESCONECTADO" in req("/")
-    print("OK badge: sem login/desconectado=DESCONECTADO, conectado=CONECTADO, Marketing visível")
+    print("OK badge: login sem badge/PILOTO OFICIAL, painel desconectado=DESCONECTADO, conectado=CONECTADO, Marketing visível")
 finally:
     proc.terminate(); proc.wait(timeout=5)

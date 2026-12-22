@@ -771,6 +771,8 @@ def telegram_download_backup(file_id=""):
 
 def whatsapp_badge(user=None):
     """Badge global do painel: só CONECTADO com login + conexão WhatsApp ativa."""
+    if not user:
+        return ""  # login limpo: sem badge WhatsApp antes de entrar
     connected = False
     if user:
         try:
