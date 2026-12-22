@@ -102,12 +102,7 @@ if(!db){db={clients:[],campaigns:[],
  vencido:'Olá {nome}, seu plano {plano} venceu em {vencimento}. Valor para renovar: {valor}. Posso te mandar o Pix?',
  pix:'Olá {nome}! Vencimento {vencimento}, valor {valor}. Pix copia e cola: {pix}'}};
  save()}
-if(!Array.isArray(db.campaigns))db.campaigns=[];
-if(!Array.isArray(db.plans))db.plans=[{id:1,name:'Mensal',value:29.9,days:30,desc:'Plano mensal padrão'}];
-if(!Array.isArray(db.tickets))db.tickets=[];
-if(!Array.isArray(db.resources))db.resources=[];
-if(!Array.isArray(db.history))db.history=[];
-if(!db.settings)db.settings={company:'Gestor Play',support:''};
+normalizeDb();
 function logHist(type,text){db.history.unshift({id:Date.now(),at:new Date().toISOString(),type,text});db.history=db.history.slice(0,200)}
 function save(){localStorage.setItem('ggp_piloto',JSON.stringify(db))}
 function waConnected(){let c=waConn();return logged()&&c&&c.status==='connected'&&Date.now()<=c.expires}
@@ -216,11 +211,140 @@ function waConnCard(){let conn=waConn(),expired=conn&&Date.now()>conn.expires;
  <div class="row" style="justify-content:center"><button class="green" onclick="newWaConn()">${conn?'Gerar novo QR':'Gerar QR de conexão'}</button>
  ${conn?'<button class="gray" onclick="disconnectWa()">Desconectar / limpar sessão</button>':''}</div>
  <p class="muted">Passo a passo: 1) gere o QR da sessão; 2) no backend oficial, abra “Conexão oficial Meta”; 3) escaneie o QR exibido pela Meta com o WhatsApp Business; 4) o status muda para <b>Conectado</b>.</p></div>`}
+let autoPreview=null;
+function defaultAutomation(){return {settings:{enabled:1,welcome_enabled:1,
+ welcome_message:'Olá, {nome}! 👋 Bem-vindo(a) ao Grupo Play. Como posso ajudar?\n\n1️⃣ Planos e valores\n2️⃣ Renovar / Pix\n3️⃣ Suporte\n\nResponda com o número ou uma palavra-chave. Para não receber mensagens, responda PARAR.',
+ fallback_enabled:1,fallback_message:'Não entendi ainda, {nome}. Responda *menu* para ver as opções: 1) Planos 2) Renovar/Pix 3) Suporte. Se preferir, aguarde que uma pessoa continua por aqui.',
+ outside_enabled:1,outside_message:'Olá, {nome}! Agora estamos fora do horário de atendimento. Deixe sua mensagem que respondemos no próximo horário comercial. Para ver opções automáticas no horário, responda *menu*.',
+ business_start:'08:00',business_end:'18:00',business_days:[0,1,2,3,4],cooldown_minutes:5,max_replies_per_day:20},
+ rules:[
+  {id:101,name:'Menu inicial',keywords:'oi,olá,ola,menu,início,inicio,bom dia,boa tarde,boa noite',match_type:'contains',response:'Olá, {nome}! 👋 Como posso ajudar?\n\n1️⃣ Planos e valores\n2️⃣ Renovar / Pix\n3️⃣ Suporte\n\nResponda com o número ou uma palavra-chave.',flow_step:'',next_step:'menu',priority:50,active:1},
+  {id:102,name:'Planos e valores',keywords:'1,planos,plano,preço,preco,valor,valores',match_type:'contains',response:'Temos planos para você escolher sem complicação, {nome}. Me diga qual plano procura ou responda *renovar* para seguir com a renovação. Para voltar, responda *menu*.',flow_step:'',next_step:'planos',priority:40,active:1},
+  {id:103,name:'Renovação e Pix',keywords:'2,renovar,renovação,renovacao,pix,pagamento,pagar',match_type:'contains',response:'Perfeito, {nome}! Para renovar, confirme seu nome/plano por aqui que seguimos com o Pix e a confirmação. Seu vencimento cadastrado é {vencimento}. Para voltar, responda *menu*.',flow_step:'',next_step:'renovacao',priority:40,active:1},
+  {id:104,name:'Vencimento',keywords:'vencimento,vence,validade',match_type:'contains',response:'Olá, {nome}! Seu plano {plano} vence em {vencimento} ({dias}). Valor: {valor}. Para renovar, responda *renovar*.',flow_step:'',next_step:'menu',priority:35,active:1},
+  {id:105,name:'Suporte humano',keywords:'3,suporte,atendente,humano,ajuda,problema',match_type:'contains',response:'Certo, {nome}. Vou deixar você com o suporte humano por aqui. Descreva o problema com detalhes; o robô fica pausado nesta conversa até você responder *menu*.',flow_step:'',next_step:'humano',priority:45,active:1}],
+ contacts:[],events:[]}}
+function normalizeDb(){if(!db||typeof db!=='object')db={};if(!Array.isArray(db.clients))db.clients=[];
+ if(!db.msgs)db.msgs={lembrete:'Olá {nome}! Seu plano {plano} vence em {vencimento}.',vencido:'Olá {nome}, seu plano venceu em {vencimento}.',pix:'Olá {nome}! Pix: {pix}'};
+ if(!Array.isArray(db.campaigns))db.campaigns=[];if(!Array.isArray(db.plans))db.plans=[{id:1,name:'Mensal',value:29.9,days:30,desc:'Plano mensal padrão'}];
+ if(!Array.isArray(db.tickets))db.tickets=[];if(!Array.isArray(db.resources))db.resources=[];if(!Array.isArray(db.history))db.history=[];
+ if(!db.settings)db.settings={company:'Gestor Play',support:''};
+ let d=defaultAutomation();if(!db.automation||typeof db.automation!=='object')db.automation=d;
+ db.automation.settings={...d.settings,...(db.automation.settings||{})};
+ if(!Array.isArray(db.automation.rules))db.automation.rules=d.rules;
+ if(!Array.isArray(db.automation.contacts))db.automation.contacts=[];
+ if(!Array.isArray(db.automation.events))db.automation.events=[]}
+function autoNorm(t){return String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim()}
+function autoPhone(p){let n=String(p||'').replace(/\D/g,'');if(n.length===10||n.length===11)n='55'+n;return n}
+function autoClient(phone){return db.clients.find(c=>autoPhone(c.whats)===phone)||null}
+function autoRender(body,cl){let v={nome:cl?cl.name:'cliente',plano:cl?cl.plan:'-',valor:cl?brl(cl.value):brl(0),vencimento:cl?fmt(cl.due):'-',dias:cl?daysLeft(cl.due):'-'};
+ return String(body||'').replaceAll('{nome}',v.nome).replaceAll('{plano}',v.plano).replaceAll('{valor}',v.valor).replaceAll('{vencimento}',v.vencimento).replaceAll('{dias}',v.dias)}
+function autoBusinessOpen(s,dt){let day=(dt.getDay()+6)%7;if(!s.business_days.includes(day))return false;
+ let mins=t=>{let[a,b]=String(t||'').split(':').map(Number);return isNaN(a)?0:a*60+(b||0)},start=mins(s.business_start),end=mins(s.business_end),cur=dt.getHours()*60+dt.getMinutes();
+ return start===end?true:start<end?cur>=start&&cur<end:cur>=start||cur<end}
+function autoRuleMatch(r,norm){return String(r.keywords||'').split(/[,;\n]+/).map(autoNorm).filter(Boolean).some(k=>
+ r.match_type==='exact'?norm===k:r.match_type==='starts'?(norm===k||norm.startsWith(k+' ')):new RegExp('(^| )'+k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'( |$)').test(norm))}
+function autoFindRule(norm,step){let ms=db.automation.rules.filter(r=>r.active&&(!r.flow_step||r.flow_step===step)&&autoRuleMatch(r,norm));
+ ms.sort((a,b)=>((b.flow_step?1:0)-(a.flow_step?1:0))||(+b.priority-+a.priority)||(+a.id-+b.id));return ms[0]||null}
+function autoOptedOutClient(c){let p=autoPhone(c.whats),ct=db.automation.contacts.find(x=>x.phone===p);return !!(c.optout||(ct&&ct.opt_out))}
+function simulateAutomation(phoneRaw,message,whenValue){normalizeDb();let s=db.automation.settings,phone=autoPhone(phoneRaw),text=String(message||'').trim();
+ let dt=whenValue?new Date(whenValue):new Date(),cl=autoClient(phone),contact=db.automation.contacts.find(x=>x.phone===phone),first=!contact;
+ if(!contact){contact={phone,client_id:cl?cl.id:null,opt_out:0,current_step:'',last_inbound_at:'',last_reply_at:''};db.automation.contacts.push(contact)}
+ contact.client_id=cl?cl.id:contact.client_id;contact.last_inbound_at=dt.toISOString();
+ let norm=autoNorm(text),action='ignored',status='ignored',response='',rule=null,next=contact.current_step||'';
+ const finish=()=>{let ev={id:Date.now()+Math.random(),at:dt.toISOString(),phone,inbound:text,action,rule_id:rule?rule.id:null,response,status};
+  db.automation.events.unshift(ev);db.automation.events=db.automation.events.slice(0,200);
+  logHist('automação','WhatsApp '+phone+': '+action+'/'+status);save();return{action,status,response,phone}};
+ if(phone.length<12||!text){action='invalid';status='invalid';return finish()}
+ if(['parar','stop','sair','cancelar','descadastrar','remover'].includes(norm)){contact.opt_out=1;contact.current_step='';
+  if(cl){cl.optout=1;cl.optin=0}action='opt_out';status='opt_out';next='';return finish()}
+ let opted=!!(contact.opt_out||(cl&&cl.optout));
+ if(['voltar','start','ativar','quero receber','receber'].includes(norm)){contact.opt_out=0;if(cl)cl.optout=0;opted=false;
+  if(!s.enabled){action='opt_in';status='opt_in';next='menu';contact.current_step=next;return finish()}
+  action='opt_in';response=autoRender('Pronto, {nome}! Você voltou a receber nossas mensagens. Responda *menu* para ver as opções.',cl);next='menu'}
+ else if(opted){action='opted_out';status='opted_out';return finish()}
+ else if(!s.enabled){action='disabled';status='disabled';return finish()}
+ else if(contact.current_step==='humano'&&!['menu','inicio'].includes(norm)){action='human_pause';status='human_pause';return finish()}
+ else if(s.outside_enabled&&!autoBusinessOpen(s,dt)){action='outside_hours';response=autoRender(s.outside_message,cl)}
+ else{rule=autoFindRule(norm,contact.current_step||'');
+  if(rule){action='rule';response=autoRender(rule.response,cl);next=rule.next_step||''}
+  else if(first&&s.welcome_enabled){action='welcome';response=autoRender(s.welcome_message,cl);next='menu'}
+  else if(s.fallback_enabled){action='fallback';response=autoRender(s.fallback_message,cl);next=contact.current_step||'menu'}
+  else{action='no_match';status='no_match';return finish()}}
+ let day=dt.toISOString().slice(0,10),sentToday=db.automation.events.filter(e=>e.phone===phone&&e.at.slice(0,10)===day&&e.status==='accepted').length;
+ if(+s.max_replies_per_day&&sentToday>=+s.max_replies_per_day){status='daily_limit';return finish()}
+ if(+s.cooldown_minutes&&action!=='opt_in'&&db.automation.events.some(e=>e.phone===phone&&e.action===action&&(e.rule_id||null)===(rule?rule.id:null)&&e.status==='accepted'&&dt-new Date(e.at)<+s.cooldown_minutes*60000)){status='cooldown';return finish()}
+ status='accepted';contact.current_step=next;contact.last_reply_at=dt.toISOString();return finish()}
+function automationCard(){normalizeDb();let a=db.automation,s=a.settings,optouts=a.contacts.filter(c=>c.opt_out).length;
+ let days=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].map((n,i)=>`<label style="display:inline-block;margin-right:10px"><input type="checkbox" name="day${i}" value="1" style="width:auto" ${s.business_days.includes(i)?'checked':''}> ${n}</label>`).join('');
+ let rules=a.rules.slice().sort((x,y)=>+y.priority-+x.priority).map(r=>`<div class="card"><h3>${r.active?'🟢':'⚪'} ${esc(r.name)}</h3>
+ <form onsubmit="saveAutoRule(event,${r.id})"><label>Nome da regra</label><input name="name" required value="${esc(r.name)}">
+ <label>Palavras-chave (separadas por vírgula)</label><input name="keywords" required value="${esc(r.keywords)}">
+ <label>Tipo de correspondência</label><select name="match_type">${[['contains','Contém a palavra/frase'],['exact','Mensagem exata'],['starts','Começa com']].map(o=>`<option value="${o[0]}" ${r.match_type===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select>
+ <label>Resposta automática</label><textarea name="response" rows="4" required>${esc(r.response)}</textarea>
+ <label>Etapa em que vale (vazio = qualquer etapa)</label><input name="flow_step" value="${esc(r.flow_step||'')}" placeholder="Ex.: menu">
+ <label>Próxima etapa do fluxo</label><input name="next_step" value="${esc(r.next_step||'')}" placeholder="Ex.: planos, renovacao, humano">
+ <label>Prioridade (maior vence)</label><input name="priority" type="number" value="${+r.priority||0}">
+ <label><input type="checkbox" name="active" value="1" style="width:auto" ${r.active?'checked':''}> Regra ativa</label><br>
+ <button>Salvar regra</button> <button type="button" class="gray" onclick="delAutoRule(${r.id})">Excluir</button></form></div>`).join('');
+ let events=a.events.slice(0,30).map(e=>`<p><span class="badge ${e.status==='accepted'?'ok':'yellow'}">${esc(e.status)}</span> <b>${esc(e.phone)}</b> • ${esc(e.action)}<br><span class="muted">Recebido: ${esc(e.inbound)}<br>Resposta: ${esc(e.response||'—')}<br>${new Date(e.at).toLocaleString('pt-BR')}</span></p>`).join('');
+ return `<div class="card" id="automacao"><h2>🤖 Automação WhatsApp</h2>
+ <p><span class="wa-badge ${waConnected()?'wa-on':'wa-off'}">${waConnected()?'🟢 WHATSAPP CONECTADO':'🔴 WHATSAPP DESCONECTADO'}</span></p>
+ <div class="status-grid"><div><b>${s.enabled?'ON':'OFF'}</b><span>Autoresponder 1x1</span></div><div><b>${a.rules.length}</b><span>Regras</span></div><div><b>${a.contacts.length}</b><span>Contatos no fluxo</span></div><div><b>${optouts}</b><span>Opt-outs</span></div></div>
+ <p class="muted">Quem mandar mensagem para o número oficial conectado recebe resposta automática <b>individual (1x1)</b> pela Cloud API no backend hospedado. Neste piloto, configure e simule o fluxo neste aparelho; nenhum token fica no navegador e nada é enviado de verdade aqui. Não lê grupos, não extrai números e não usa biblioteca não oficial. <b>PARAR</b> bloqueia; <b>VOLTAR</b> reativa. Variáveis: {nome} {plano} {valor} {vencimento} {dias}.</p>
+ ${autoPreview?`<div class="card"><h3>Resultado da simulação</h3><p><b>Ação:</b> ${esc(autoPreview.action)} • <b>Status:</b> ${esc(autoPreview.status)}</p><p>${esc(autoPreview.response||'Nenhuma resposta enviada.').replaceAll('\n','<br>')}</p></div>`:''}
+ <h3>Configuração geral e horário</h3><form onsubmit="saveAutomationSettings(event)">
+ <label><input type="checkbox" name="enabled" value="1" style="width:auto" ${s.enabled?'checked':''}> <b>Autoresponder ligado</b></label><br>
+ <label><input type="checkbox" name="welcome_enabled" value="1" style="width:auto" ${s.welcome_enabled?'checked':''}> Boas-vindas no primeiro contato</label>
+ <label>Mensagem de boas-vindas</label><textarea name="welcome_message" rows="5">${esc(s.welcome_message)}</textarea>
+ <label><input type="checkbox" name="fallback_enabled" value="1" style="width:auto" ${s.fallback_enabled?'checked':''}> Resposta quando não entender (fallback)</label>
+ <label>Mensagem de fallback</label><textarea name="fallback_message" rows="4">${esc(s.fallback_message)}</textarea>
+ <label>Horário comercial</label><div>${days}</div><label>Início</label><input type="time" name="business_start" value="${esc(s.business_start)}">
+ <label>Fim</label><input type="time" name="business_end" value="${esc(s.business_end)}">
+ <label><input type="checkbox" name="outside_enabled" value="1" style="width:auto" ${s.outside_enabled?'checked':''}> Responder fora do horário</label>
+ <label>Mensagem fora do horário</label><textarea name="outside_message" rows="4">${esc(s.outside_message)}</textarea>
+ <label>Cooldown da mesma resposta (minutos)</label><input name="cooldown_minutes" type="number" min="0" max="1440" value="${+s.cooldown_minutes||0}">
+ <label>Máx. respostas por contato/dia</label><input name="max_replies_per_day" type="number" min="1" max="100" value="${+s.max_replies_per_day||20}">
+ <button>Salvar automação</button></form></div>
+ <div class="card"><h2>🧪 Simular mensagem recebida</h2><form onsubmit="simulateAuto(event)">
+ <label>Número de teste (DDD + número)</label><input name="phone" required placeholder="35 99999-9999">
+ <label>Mensagem recebida</label><input name="message" required placeholder="Ex.: oi, planos, renovar, PARAR">
+ <label>Data/hora simulada (opcional)</label><input type="datetime-local" name="when">
+ <button class="green">Simular fluxo</button></form><p class="muted">A simulação roda só neste aparelho e registra o evento abaixo.</p></div>
+ <div class="card"><h2>Nova regra de palavra-chave</h2><form onsubmit="addAutoRule(event)">
+ <label>Nome da regra</label><input name="name" required placeholder="Ex.: Promoções">
+ <label>Palavras-chave (separadas por vírgula)</label><input name="keywords" required placeholder="promoção, oferta, desconto">
+ <label>Tipo de correspondência</label><select name="match_type"><option value="contains">Contém a palavra/frase</option><option value="exact">Mensagem exata</option><option value="starts">Começa com</option></select>
+ <label>Resposta automática</label><textarea name="response" rows="4" required placeholder="Olá, {nome}! ..."></textarea>
+ <label>Etapa em que vale (vazio = qualquer etapa)</label><input name="flow_step" placeholder="Ex.: menu">
+ <label>Próxima etapa do fluxo</label><input name="next_step" placeholder="Ex.: menu">
+ <label>Prioridade (maior vence)</label><input name="priority" type="number" value="10"><button>Criar regra</button></form></div>
+ <h2 class="section-title">Regras do fluxo</h2><div class="grid">${rules||'<div class="card">Nenhuma regra cadastrada.</div>'}</div>
+ <div class="card"><h2>Histórico da automação</h2>${events||'<p class="muted">Nenhuma conversa automática simulada ainda.</p>'}
+ ${a.events.length?'<button class="gray" onclick="clearAutoEvents()">Limpar histórico</button>':''}</div>`}
+function saveAutomationSettings(e){e.preventDefault();let f=new FormData(e.target),s=db.automation.settings;
+ s.enabled=f.get('enabled')?1:0;s.welcome_enabled=f.get('welcome_enabled')?1:0;s.welcome_message=f.get('welcome_message');
+ s.fallback_enabled=f.get('fallback_enabled')?1:0;s.fallback_message=f.get('fallback_message');
+ s.outside_enabled=f.get('outside_enabled')?1:0;s.outside_message=f.get('outside_message');
+ s.business_start=f.get('business_start');s.business_end=f.get('business_end');
+ s.business_days=[0,1,2,3,4,5,6].filter(i=>f.get('day'+i));s.cooldown_minutes=+f.get('cooldown_minutes')||0;
+ s.max_replies_per_day=+f.get('max_replies_per_day')||20;logHist('automação','Configuração da automação atualizada');save();alert('Automação salva neste aparelho.');render()}
+function autoRuleFromForm(f,id,active){let step=v=>autoNorm(v).replaceAll(' ','-').replace(/[^a-z0-9_-]/g,'').slice(0,40);
+ return{id,name:f.get('name'),keywords:f.get('keywords'),match_type:f.get('match_type'),response:f.get('response'),
+ flow_step:step(f.get('flow_step')),next_step:step(f.get('next_step')),priority:+f.get('priority')||0,active}}
+function addAutoRule(e){e.preventDefault();let f=new FormData(e.target);db.automation.rules.push(autoRuleFromForm(f,Date.now(),1));
+ logHist('automação','Regra criada: '+f.get('name'));save();render()}
+function saveAutoRule(e,id){e.preventDefault();let f=new FormData(e.target),i=db.automation.rules.findIndex(r=>r.id===id);
+ if(i>=0)db.automation.rules[i]=autoRuleFromForm(f,id,f.get('active')?1:0);save();render()}
+function delAutoRule(id){if(confirm('Excluir esta regra?')){db.automation.rules=db.automation.rules.filter(r=>r.id!==id);save();render()}}
+function simulateAuto(e){e.preventDefault();let f=new FormData(e.target);autoPreview=simulateAutomation(f.get('phone'),f.get('message'),f.get('when'));render()}
+function clearAutoEvents(){if(confirm('Limpar histórico da automação?')){db.automation.events=[];autoPreview=null;save();render()}}
+
 function panelNav(){return `<nav class="panelnav" aria-label="Menu do painel">
  <a href="#clientes">Clientes</a><a href="#novo-cliente">+ Novo cliente</a>
- <a class="marketing" href="#marketing">🚀 Marketing</a><a href="#mensagens">Mensagens</a>
+ <a href="#automacao">🤖 Automação WhatsApp</a><a class="marketing" href="#marketing">🚀 Marketing</a><a href="#mensagens">Mensagens</a>
  <a href="#conta">Conta</a><a href="#backup">Backup</a><a href="#informacoes">ℹ️ Informações</a></nav>`}
-function marketingCard(){let opt=db.clients.filter(c=>c.optin);
+function marketingCard(){let opt=db.clients.filter(c=>c.optin&&!autoOptedOutClient(c));
  return `<div class="card" id="marketing"><h2>🚀 Marketing em massa (imagem/vídeo + texto)</h2>
  <p><span class="wa-badge ${waConnected()?'wa-on':'wa-off'}">${waConnected()?'🟢 WHATSAPP CONECTADO':'🔴 WHATSAPP DESCONECTADO'}</span></p>
  <p class="muted">Campanha só para clientes com <b>opt-in</b> marcado (${opt.length} cliente(s) com opt-in). No servidor, o disparo é pela API oficial com teto diário, teto por disparo e frequência mínima por cliente. Neste piloto, salve a campanha e abra o WhatsApp de cada cliente com o texto + link da mídia prontos.</p>
@@ -252,6 +376,7 @@ function infoCard(){return `<div class="card" id="informacoes"><h2>ℹ️ Inform
  <li><b>Envie:</b> menu Backup → “✈️ Enviar backup para o Telegram” — chega o arquivo JSON no chat.</li>
  <li><b>Restaure:</b> menu Backup → “Restaurar do Telegram” — baixa o último JSON do chat (ou informe o file_id) e restaura os clientes.</li>
  </ol>
+ <h3>🤖 Automação WhatsApp oficial</h3><p class="muted">No backend hospedado, cadastre o webhook <code>PUBLIC_BASE_URL/webhook/whatsapp</code> na Meta assinando <b>messages</b>. Quem chamar o número oficial recebe o fluxo 1x1 configurado na aba Automação; PARAR bloqueia e VOLTAR reativa. Neste piloto, a aba só configura/simula neste aparelho.</p>
  <p class="muted"><b>Problemas comuns:</b> “chat not found” = chat_id errado ou faltou /start • “Unauthorized” = token errado/revogado • restaurar não acha arquivo = bot com webhook ativo ou JSON fora das mensagens recentes • status MOCK = faltou configurar/reiniciar.</p>
  </div>`}
 
@@ -260,7 +385,7 @@ function identityBlock(){let u=(authData()||{}).username||'Administrador';return
 function infoModal(){if(sessionStorage.getItem('ggp_info_seen'))return '';return `<div class="info-backdrop" id="infoModal" role="dialog" aria-modal="true" aria-labelledby="infoTitle"><section class="info-sheet"><header><h2 id="infoTitle">Informativo</h2><button class="info-close" aria-label="Fechar" onclick="closeInfo()">×</button></header><div class="info-body"><p>Bem-vindo ao <b>Gestor Play</b>.</p><p>Aqui você acompanha clientes e vencimentos, conecta o WhatsApp, envia lembretes e campanhas para quem autorizou, gera cobranças e mantém backup dos dados.</p><p>Confira os vencidos e quem vence nos próximos 7 dias no card de status. Antes de disparar marketing, confirme o opt-in de cada cliente.</p></div><a class="btn green info-support" href="#suporte" onclick="closeInfo()">Falar com o suporte</a></section></div>`}
 function closeInfo(){sessionStorage.setItem('ggp_info_seen','1');document.querySelector('#infoModal')?.remove()}
 function statusCard(cs,venc,soon){let on=waConnected();let next=cs.filter(c=>daysLeft(c.due)>=0).sort((a,b)=>a.due.localeCompare(b.due))[0];return `<section class="status-card"><div class="status-top"><span><span class="wa-badge ${on?'wa-on':'wa-off'}">${on?'🟢 WHATSAPP CONECTADO':'🔴 WHATSAPP DESCONECTADO'}</span><h2>Gestor Play</h2><p class="muted">${next?'Próximo vencimento: '+fmt(next.due)+' • '+esc(next.name):'Nenhum vencimento futuro cadastrado.'}</p></span><span class="active-seal">● ATIVO</span></div><div class="status-grid"><div><b>${cs.length}</b><span>Clientes</span></div><div><b>${venc.length}</b><span>Vencidos</span></div><div><b>${soon.length}</b><span>Vencem em 7 dias</span></div><div><b>${brl(cs.reduce((a,c)=>a+ +c.value,0))}</b><span>Valor mensal</span></div></div><a class="status-cta" href="#clientes">Gerenciar vencimentos e renovações</a></section>`}
-function shortcuts(){let items=[['👥','Clientes','Buscar e gerenciar','#clientes'],['➕','Novo cliente','Cadastrar rápido','#novo-cliente'],['📦','Planos','Catálogo de planos','#planos'],['📊','Relatórios','Receita e vencimentos','#relatorios'],['🚀','Marketing','Imagem/vídeo + texto','#marketing'],['💬','Mensagens','Modelos de lembrete','#mensagens'],['📷','WhatsApp','Conectar por QR','#whatsapp'],['🧾','Histórico','Renovações e ações','#historico'],['🎧','Suporte','Chamados internos','#suporte'],['⚙️','Configurações','Empresa e suporte','#configuracoes'],['💾','Backup','Exportar / importar','#backup'],['🖥️','Servidores','Cadastro interno','#recursos'],['🌐','DNS','Cadastro interno','#recursos'],['🔋','Recargas','Controle interno','#recursos'],['🎧','Suporte interno','Contatos e registros','#recursos'],['ℹ️','Informações','Passo a passo','#informacoes']];let colors=['#7a0000','#14532d','#713f12','#1e3a5f','#581c87','#7c2d12','#164e63','#3f3f46'];return `<nav class="shortcuts" aria-label="Atalhos">${items.map((i,n)=>`<a class="shortcut ${n===0?'wide':''}" href="${i[3]}"><span class="ico" style="background:${colors[n%colors.length]}">${i[0]}</span><span><b>${i[1]}</b><small>${i[2]}</small></span><span class="arrow">›</span></a>`).join('')}</nav>`}
+function shortcuts(){let items=[['👥','Clientes','Buscar e gerenciar','#clientes'],['➕','Novo cliente','Cadastrar rápido','#novo-cliente'],['📦','Planos','Catálogo de planos','#planos'],['📊','Relatórios','Receita e vencimentos','#relatorios'],['🚀','Marketing','Imagem/vídeo + texto','#marketing'],['💬','Mensagens','Modelos de lembrete','#mensagens'],['📷','WhatsApp','Conectar por QR','#whatsapp'],['🤖','Automação WhatsApp','Autoresponder e fluxo','#automacao'],['🧾','Histórico','Renovações e ações','#historico'],['🎧','Suporte','Chamados internos','#suporte'],['⚙️','Configurações','Empresa e suporte','#configuracoes'],['💾','Backup','Exportar / importar','#backup'],['🖥️','Servidores','Cadastro interno','#recursos'],['🌐','DNS','Cadastro interno','#recursos'],['🔋','Recargas','Controle interno','#recursos'],['🎧','Suporte interno','Contatos e registros','#recursos'],['ℹ️','Informações','Passo a passo','#informacoes']];let colors=['#7a0000','#14532d','#713f12','#1e3a5f','#581c87','#7c2d12','#164e63','#3f3f46'];return `<nav class="shortcuts" aria-label="Atalhos">${items.map((i,n)=>`<a class="shortcut ${n===0?'wide':''}" href="${i[3]}"><span class="ico" style="background:${colors[n%colors.length]}">${i[0]}</span><span><b>${i[1]}</b><small>${i[2]}</small></span><span class="arrow">›</span></a>`).join('')}</nav>`}
 function searchCatalog(cs){let clientCards=cs.map(c=>{let d=daysLeft(c.due),st=d<0?'vencidos':d<=7?'vencendo':'emdia',seal=d<0?'VENCIDO':d<=7?'VENCENDO':'EM DIA';return `<a class="catalog-card" href="#clientes" data-status="${st}" data-search="${esc((c.name+' '+c.whats+' '+c.plan).toLowerCase())}"><span class="mono">${esc(c.name.trim().slice(0,2).toUpperCase())}</span><span><b>${esc(c.name)}</b><small>${esc(c.plan)} • vence ${fmt(c.due)}</small></span><span class="seal ${d<0?'bad':d<=7?'warn':''}">${seal}</span></a>`}).join('')||'<p class="muted">Nenhum cliente cadastrado.</p>';
  let planCards=db.plans.map(p=>`<a class="catalog-card" href="#planos" data-plan-search="${esc((p.name+' '+(p.desc||'')).toLowerCase())}"><span class="mono">📦</span><span><b>${esc(p.name)}</b><small>${brl(p.value)} • ${p.days} dias</small></span><span class="seal">ATIVO</span></a>`).join('')||'<p class="muted">Nenhum plano cadastrado.</p>';
  return `<h2 class="section-title">Clientes</h2><input id="clientSearch" class="catalog-search" type="search" placeholder="Buscar cliente, WhatsApp ou plano..." oninput="filterClients()"><div class="catalog" role="group" aria-label="Filtros"><button class="active" onclick="catalogFilter('todos',this)">Todos</button><button onclick="catalogFilter('vencidos',this)">Vencidos</button><button onclick="catalogFilter('vencendo',this)">Vencendo</button><button onclick="catalogFilter('emdia',this)">Em dia</button></div><p class="muted" id="searchCount"></p><div class="catalog-grid">${clientCards}</div><h2 class="section-title">Planos e serviços</h2><input class="catalog-search" type="search" placeholder="Buscar plano..." oninput="filterPlans(this.value)"><div class="catalog-grid">${planCards}</div>`}
@@ -300,7 +425,7 @@ function cycleResource(id){let r=db.resources.find(x=>x.id===id);r.status=r.stat
 function settingsCard(){return `<div class="card" id="configuracoes"><h2>⚙️ Configurações</h2><form onsubmit="saveSettings(event)"><label>Nome da empresa/painel</label><input name="company" value="${esc(db.settings.company||'Gestor Play')}"><label>Suporte (WhatsApp ou e-mail)</label><input name="support" value="${esc(db.settings.support||'')}" placeholder="Ex.: 35 99999-9999"><button>Salvar configurações</button></form></div>`}
 function saveSettings(e){e.preventDefault();let f=new FormData(e.target);db.settings={company:f.get('company'),support:f.get('support')};logHist('config','Configurações atualizadas');save();alert('Configurações salvas neste aparelho.');render()}
 
-const PAGES=[['inicio','🏠 Início'],['clientes','👥 Clientes'],['planos','📦 Planos'],['marketing','🚀 Marketing'],['mensagens','💬 Mensagens'],['whatsapp','📷 WhatsApp'],['recursos','🗂️ Recursos'],['relatorios','📊 Relatórios'],['historico','🧾 Histórico'],['suporte','🎧 Suporte'],['conta','👤 Conta'],['configuracoes','⚙️ Configurações'],['backup','💾 Backup'],['informacoes','ℹ️ Informações']];
+const PAGES=[['inicio','🏠 Início'],['clientes','👥 Clientes'],['planos','📦 Planos'],['marketing','🚀 Marketing'],['mensagens','💬 Mensagens'],['whatsapp','📷 WhatsApp'],['automacao','🤖 Automação WhatsApp'],['recursos','🗂️ Recursos'],['relatorios','📊 Relatórios'],['historico','🧾 Histórico'],['suporte','🎧 Suporte'],['conta','👤 Conta'],['configuracoes','⚙️ Configurações'],['backup','💾 Backup'],['informacoes','ℹ️ Informações']];
 function tabs(){return `<nav class="tabs" aria-label="Páginas do painel">${PAGES.map(p=>`<a href="#/${p[0]}" data-tab="${p[0]}">${p[1]}</a>`).join('')}</nav>`}
 function applyPage(){let h=decodeURIComponent(location.hash.replace(/^#\/?/,'')),page='inicio',target=null;
  if(PAGES.some(p=>p[0]===h))page=h;else if(h){target=document.getElementById(h);let sec=target?.closest('.page');if(sec)page=sec.dataset.page}
@@ -317,8 +442,9 @@ function dash(){let cs=db.clients, venc=cs.filter(c=>daysLeft(c.due)<0), soon=cs
  <p class="muted">✅ Piloto oficial: cadastre seus clientes reais. Os dados ficam salvos neste aparelho — exporte o backup com frequência. A cobrança Pix real entra quando o servidor/Mercado Pago for conectado.</p>
  </section><section class="page" data-page="whatsapp"><h1 class="page-title">WhatsApp</h1>${waConnCard()}
  <div class="card"><h2>📲 WhatsApp Business API</h2>
- <p class="muted">O envio direto de notificação de vencimento (template aprovado da Meta, status sent/delivered/read/failed e opt-out PARAR) já está implementado no backend do Gerenciador. Neste piloto público o token da Meta <b>não</b> fica no navegador por segurança — ele vai só no servidor. Aqui o botão “Lembrar 💬” continua abrindo o WhatsApp com a mensagem pronta; ao hospedar o backend e conectar o número oficial, o painel passa a notificar sozinho.</p>
+ <p class="muted">O envio direto de notificação de vencimento (template aprovado da Meta, status sent/delivered/read/failed, opt-out PARAR e autoresponder 1x1 na aba Automação WhatsApp) já está implementado no backend do Gerenciador. Neste piloto público o token da Meta <b>não</b> fica no navegador por segurança — ele vai só no servidor. Aqui o botão “Lembrar 💬” continua abrindo o WhatsApp com a mensagem pronta; ao hospedar o backend e conectar o número oficial, o painel passa a notificar sozinho.</p>
  </div>
+ </section><section class="page" data-page="automacao"><h1 class="page-title">Automação WhatsApp</h1>${automationCard()}
  </section><section class="page" data-page="clientes"><h1 class="page-title">Clientes</h1><div class="card" id="clientes"><h2>Clientes</h2><div style="overflow:auto"><table><thead><tr><th>Nome</th><th>Plano</th><th>Valor</th><th>Vencimento</th><th>Ações</th></tr></thead><tbody>
  ${cs.map(c=>`<tr data-status="${daysLeft(c.due)<0?'vencidos':daysLeft(c.due)<=7?'vencendo':'emdia'}" data-search="${esc((c.name+' '+c.whats+' '+c.plan).toLowerCase())}"><td><b>${esc(c.name)}</b><br><span class="muted">${esc(c.whats)}</span></td><td>${esc(c.plan)}</td><td>${brl(c.value)}</td>
  <td>${fmt(c.due)}<br>${badge(c)}</td><td><div class="row">
@@ -355,7 +481,7 @@ function dash(){let cs=db.clients, venc=cs.filter(c=>daysLeft(c.due)<0), soon=cs
  <label class="btn gray">Importar JSON<input type="file" accept=".json" hidden onchange="importB(event)"></label>
  <button class="gray" onclick="if(confirm('Apagar dados e acesso deste aparelho?')){localStorage.removeItem('ggp_piloto');localStorage.removeItem('ggp_piloto_auth');localStorage.removeItem('ggp_piloto_lock');localStorage.removeItem('ggp_piloto_reset');localStorage.removeItem('ggp_wa_connection');sessionStorage.removeItem('ggp_piloto_login');location.reload()}">Apagar dados do aparelho</button></div></div></section><a class="support-float" href="#suporte" aria-label="Suporte">💬${db.tickets.filter(t=>t.status==='aberto').length?`<span class="count">${db.tickets.filter(t=>t.status==='aberto').length}</span>`:''}</a>`;filterClients()}
 function add(e){e.preventDefault();let f=new FormData(e.target);
- let _n=f.get('name');db.clients.push({id:Date.now(),name:_n,whats:f.get('whats'),plan:f.get('plan'),value:+f.get('value'),due:f.get('due'),optin:f.get('optin')?1:0});logHist('cliente','Cliente cadastrado: '+_n);save();render()}
+ let _n=f.get('name');db.clients.push({id:Date.now(),name:_n,whats:f.get('whats'),plan:f.get('plan'),value:+f.get('value'),due:f.get('due'),optin:f.get('optin')?1:0,optout:0});logHist('cliente','Cliente cadastrado: '+_n);save();render()}
 function del(id){if(confirm('Excluir cliente?')){db.clients=db.clients.filter(c=>c.id!==id);save();render()}}
 function renew(id){let c=db.clients.find(x=>x.id===id);c.due=addDays(daysLeft(c.due)<0?today():c.due,30);logHist('renovação','Cliente renovado +30d: '+c.name+' até '+fmt(c.due));save();render()}
 function saveMsgs(){for(let k in db.msgs)db.msgs[k]=$('#m_'+k).value;save();alert('Mensagens salvas neste aparelho.')}
@@ -368,6 +494,6 @@ function pix(id){let c=db.clients.find(x=>x.id===id);
 function exportB(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));
  a.download='backup-gerenciador-grupo-play-piloto.json';a.click()}
 async function importB(e){try{let j=JSON.parse(await e.target.files[0].text());
- if(!Array.isArray(j.clients))throw 0;db=j;save();render()}catch{alert('Arquivo inválido.')}}
+ if(!Array.isArray(j.clients))throw 0;db=j;normalizeDb();save();render()}catch{alert('Arquivo inválido.')}}
 render();
 </script></body></html>
