@@ -63,6 +63,13 @@ WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID = os.environ.get("WHATSAPP_EMBEDDED_SIGNUP_CO
 WHATSAPP_CONNECTED_DISPLAY_PHONE = os.environ.get("WHATSAPP_CONNECTED_DISPLAY_PHONE", "").strip()
 WHATSAPP_CONNECTION_TTL_MINUTES = max(2, int(os.environ.get("WHATSAPP_CONNECTION_TTL_MINUTES", "10")))
 WHATSAPP_CONNECTION_MOCK = os.environ.get("WHATSAPP_CONNECTION_MOCK", "0") == "1"
+# Backup via bot Telegram: token/chat SOMENTE por ambiente do servidor.
+TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+TELEGRAM_API_BASE = os.environ.get("TELEGRAM_API_BASE", "https://api.telegram.org").rstrip("/")
+TELEGRAM_MOCK = os.environ.get("TELEGRAM_MOCK", "1" if not (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID) else "0") == "1"
+TELEGRAM_OUTBOX_FILE = os.environ.get("TELEGRAM_OUTBOX_FILE", "")  # só p/ teste local/mock
+TELEGRAM_BACKUP_MAX_BYTES = max(1024, int(os.environ.get("TELEGRAM_BACKUP_MAX_BYTES", str(20 * 1024 * 1024))))
 
 def db():
     c = sqlite3.connect(DB); c.row_factory = sqlite3.Row
@@ -617,6 +624,151 @@ button,.btn{background:#e11d48;color:#fff;border:0;padding:10px 16px;border-radi
 form.inline{display:inline}.qrbox{text-align:center}.qrbox svg{max-width:100%;height:auto}.statusdot{display:inline-block;width:11px;height:11px;border-radius:50%;background:#64748b;margin-right:7px}.statusdot.connected{background:#22c55e}.statusdot.awaiting_scan,.statusdot.awaiting_configuration{background:#eab308}.err{background:#7f1d1d;padding:10px;border-radius:9px}.ok{background:#14532d;padding:10px;border-radius:9px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}label{font-size:13px;color:#cbd5e1}.wa-badge{padding:6px 12px;border-radius:99px;font-size:13px;font-weight:800;letter-spacing:.02em;white-space:nowrap}.wa-on{background:#14532d;color:#6ee7a0;border:1px solid #22c55e}.wa-off{background:#7f1d1d;color:#fecaca;border:1px solid #ef4444}nav a.marketing{color:#6ee7a0;font-weight:800}"""
 
+def backup_data(c):
+    return {"app": "gerenciador-grupo-play", "version": 2, "exported_at": datetime.now().isoformat(),
+        "clients": [dict(r) for r in c.execute("SELECT * FROM clients")],
+        "templates": [dict(r) for r in c.execute("SELECT * FROM templates")],
+        "payments": [dict(r) for r in c.execute("SELECT * FROM payments")],
+        "whatsapp_messages": [dict(r) for r in c.execute("SELECT * FROM whatsapp_messages")],
+        "marketing_campaigns": [dict(r) for r in c.execute("SELECT * FROM marketing_campaigns")],
+        "marketing_recipients": [dict(r) for r in c.execute("SELECT * FROM marketing_recipients")]}
+
+def import_backup(c, data, replace=False):
+    if not isinstance(data, dict) or data.get("app") != "gerenciador-grupo-play":
+        raise ValueError("Arquivo não é backup do Gerenciador Grupo Play.")
+    if replace:
+        for tbl in ("payments","notifications","whatsapp_messages","marketing_recipients",
+                    "marketing_campaigns","whatsapp_connection_sessions","clients","templates"):
+            c.execute(f"DELETE FROM {tbl}")
+    for cl in data.get("clients", []):
+        c.execute("""INSERT OR REPLACE INTO clients(id,name,whatsapp,value,plan,due,notes,active,created,email,renewal_days,whatsapp_opt_out,whatsapp_opt_in,whatsapp_opt_in_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (cl.get("id"), cl.get("name",""), cl.get("whatsapp",""), cl.get("value",0), cl.get("plan",""),
+             cl.get("due",""), cl.get("notes",""), cl.get("active",1), cl.get("created",""),
+             cl.get("email",""), cl.get("renewal_days",30), cl.get("whatsapp_opt_out",0),
+             cl.get("whatsapp_opt_in",0), cl.get("whatsapp_opt_in_at","")))
+    for t in data.get("templates", []):
+        c.execute("INSERT OR REPLACE INTO templates(id,name,body) VALUES(?,?,?)",
+                  (t.get("id"), t.get("name",""), t.get("body","")))
+    for pay in data.get("payments", []):
+        c.execute("""INSERT OR IGNORE INTO payments(id,client_id,external_reference,mp_id,amount,status,qr_code,qr_base64,ticket_url,public_token,renewal_days,renewed,created,approved_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (pay.get("id"), pay.get("client_id"), pay.get("external_reference"), pay.get("mp_id"),
+             pay.get("amount",0), pay.get("status","pending"), pay.get("qr_code",""), pay.get("qr_base64",""),
+             pay.get("ticket_url",""), pay.get("public_token"), pay.get("renewal_days",30),
+             pay.get("renewed",0), pay.get("created",""), pay.get("approved_at","")))
+    for wm in data.get("whatsapp_messages", []):
+        c.execute("""INSERT OR IGNORE INTO whatsapp_messages
+            (id,client_id,wamid,to_number,template_name,language,due_snapshot,status,error,created,updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+            (wm.get("id"), wm.get("client_id"), wm.get("wamid"), wm.get("to_number",""),
+             wm.get("template_name",""), wm.get("language",""), wm.get("due_snapshot",""),
+             wm.get("status","accepted"), wm.get("error",""), wm.get("created",""), wm.get("updated_at","")))
+    for camp in data.get("marketing_campaigns", []):
+        c.execute("""INSERT OR IGNORE INTO marketing_campaigns
+            (id,name,media_type,media_url,media_id,template_name,language,body_text,
+             audience,max_recipients,status,created,sent_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (camp.get("id"), camp.get("name",""), camp.get("media_type","image"),
+             camp.get("media_url",""), camp.get("media_id",""), camp.get("template_name",""),
+             camp.get("language","pt_BR"), camp.get("body_text",""), camp.get("audience","optin"),
+             camp.get("max_recipients",50), camp.get("status","draft"), camp.get("created",""), camp.get("sent_at","")))
+    for mr in data.get("marketing_recipients", []):
+        c.execute("""INSERT OR IGNORE INTO marketing_recipients
+            (id,campaign_id,client_id,wamid,to_number,status,error,created,updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?)""",
+            (mr.get("id"), mr.get("campaign_id"), mr.get("client_id"), mr.get("wamid"),
+             mr.get("to_number",""), mr.get("status","accepted"), mr.get("error",""),
+             mr.get("created",""), mr.get("updated_at","")))
+    c.commit()
+    return len(data.get("clients", []))
+
+def telegram_configured():
+    return bool(TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID)
+
+def _telegram_error(e):
+    msg = str(e)
+    if TELEGRAM_BOT_TOKEN: msg = msg.replace(TELEGRAM_BOT_TOKEN, "***")
+    return msg[:300]
+
+def _telegram_call(method, params=None, timeout=30):
+    url = f"{TELEGRAM_API_BASE}/bot{TELEGRAM_BOT_TOKEN}/{method}"
+    body = urllib.parse.urlencode(params or {}).encode()
+    req = urllib.request.Request(url, data=body, method="POST")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read().decode())
+    if not data.get("ok"):
+        raise RuntimeError(f"Telegram {method}: {data.get('description','erro')}")
+    return data.get("result")
+
+def telegram_send_backup(c):
+    """Envia o JSON de backup como documento ao chat configurado. Retorna dict seguro."""
+    data = backup_data(c)
+    content = json.dumps(data, ensure_ascii=False, indent=2).encode()
+    if len(content) > TELEGRAM_BACKUP_MAX_BYTES:
+        raise ValueError("Backup maior que o limite configurado para envio ao Telegram.")
+    filename = "gerenciador-grupo-play-backup-" + datetime.now().strftime("%Y%m%d-%H%M%S") + ".json"
+    caption = (f"💾 Backup Gerenciador Grupo Play\n{len(data['clients'])} cliente(s) • "
+               f"{datetime.now().strftime('%d/%m/%Y %H:%M')}\nGuarde este arquivo para restaurar no painel.")
+    if TELEGRAM_MOCK:
+        if TELEGRAM_OUTBOX_FILE:
+            with open(TELEGRAM_OUTBOX_FILE, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"chat_id": TELEGRAM_CHAT_ID or "mock", "filename": filename,
+                    "caption": caption, "clients": len(data["clients"])}, ensure_ascii=False) + "\n")
+            with open(TELEGRAM_OUTBOX_FILE + ".last.json", "wb") as fh: fh.write(content)
+        return {"mock": True, "filename": filename, "clients": len(data["clients"]), "file_id": "mock-file-id"}
+    if not telegram_configured():
+        raise ValueError("Configure TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID no servidor.")
+    boundary = "----ggp" + secrets.token_hex(12)
+    parts = []
+    for name, value in (("chat_id", TELEGRAM_CHAT_ID), ("caption", caption)):
+        parts.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n".encode())
+    parts.append((f"--{boundary}\r\nContent-Disposition: form-data; name=\"document\"; "
+                  f"filename=\"{filename}\"\r\nContent-Type: application/json\r\n\r\n").encode())
+    parts.append(content); parts.append(f"\r\n--{boundary}--\r\n".encode())
+    req = urllib.request.Request(f"{TELEGRAM_API_BASE}/bot{TELEGRAM_BOT_TOKEN}/sendDocument",
+        data=b"".join(parts), method="POST",
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        result = json.loads(resp.read().decode())
+    if not result.get("ok"):
+        raise RuntimeError(f"Telegram sendDocument: {result.get('description','erro')}")
+    msg = result.get("result") or {}
+    return {"mock": False, "filename": filename, "clients": len(data["clients"]),
+            "message_id": msg.get("message_id"), "file_id": (msg.get("document") or {}).get("file_id","")}
+
+def telegram_download_backup(file_id=""):
+    """Baixa backup do Telegram: file_id informado ou último documento JSON do chat configurado."""
+    if TELEGRAM_MOCK:
+        if TELEGRAM_OUTBOX_FILE and os.path.exists(TELEGRAM_OUTBOX_FILE + ".last.json"):
+            with open(TELEGRAM_OUTBOX_FILE + ".last.json", "rb") as fh: return fh.read()
+        raise ValueError("Nenhum backup mock enviado ainda.")
+    if not telegram_configured():
+        raise ValueError("Configure TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID no servidor.")
+    if not file_id:
+        updates = _telegram_call("getUpdates", {"limit": 100, "timeout": 0,
+            "allowed_updates": json.dumps(["message", "channel_post"])}) or []
+        for upd in reversed(updates):
+            msg = upd.get("message") or upd.get("channel_post") or {}
+            if str((msg.get("chat") or {}).get("id", "")) != str(TELEGRAM_CHAT_ID): continue
+            doc = msg.get("document") or {}
+            name = (doc.get("file_name") or "").lower()
+            if doc.get("file_id") and (name.endswith(".json") or doc.get("mime_type") == "application/json"):
+                file_id = doc["file_id"]; break
+        if not file_id:
+            raise ValueError("Nenhum arquivo JSON encontrado nas mensagens recentes do chat configurado. "
+                             "Envie o backup ao bot/chat ou informe o file_id.")
+    info = _telegram_call("getFile", {"file_id": file_id}) or {}
+    if int(info.get("file_size") or 0) > TELEGRAM_BACKUP_MAX_BYTES:
+        raise ValueError("Arquivo do Telegram maior que o limite de restauração.")
+    file_path = info.get("file_path") or ""
+    if not file_path: raise ValueError("Telegram não devolveu o caminho do arquivo.")
+    url = f"{TELEGRAM_API_BASE}/file/bot{TELEGRAM_BOT_TOKEN}/" + urllib.parse.quote(file_path)
+    with urllib.request.urlopen(url, timeout=60) as resp:
+        content = resp.read(TELEGRAM_BACKUP_MAX_BYTES + 1)
+    if len(content) > TELEGRAM_BACKUP_MAX_BYTES:
+        raise ValueError("Arquivo do Telegram maior que o limite de restauração.")
+    return content
+
 def whatsapp_badge(user=None):
     """Badge global do painel: só CONECTADO com login + conexão WhatsApp ativa."""
     connected = False
@@ -1055,13 +1207,46 @@ class H(BaseHTTPRequestHandler):
             return self.send_html(page("Enviar", f"<h1>Lembrar {esc(cl['name'])}</h1><div class=grid>{api_card}{links}</div>", sess))
         if path == "/backup":
             mp = "MOCK (teste, sem cobrança real)" if MP_MOCK else "Mercado Pago conectado"
-            return self.send_html(page("Backup", f"""<h1>Backup e pagamentos</h1>
+            aviso = ""
+            if q.get("ok"): aviso = f"<p class=ok>{esc(q['ok'])}</p>"
+            if q.get("e"): aviso = f"<p class=err>{esc(q['e'])}</p>"
+            tg_status = ("MOCK (teste, nada é enviado de verdade)" if TELEGRAM_MOCK else
+                         f"configurado — chat …{esc(TELEGRAM_CHAT_ID[-4:])}" if telegram_configured() else
+                         "não configurado")
+            return self.send_html(page("Backup", f"""<h1>Backup e pagamentos</h1>{aviso}
             <div class=card><h3>Gateway: {mp}</h3><p>Token/segredo só por variáveis de ambiente
             (<code>MP_ACCESS_TOKEN</code>, <code>MP_WEBHOOK_SECRET</code>, <code>PUBLIC_BASE_URL</code>) — nunca no código/banco.
             Webhook: <code>POST /webhook/mercadopago</code></p>
             <p>WhatsApp API: <b>{'MOCK' if WHATSAPP_MOCK else 'conectada'}</b> — template
             <code>{esc(WHATSAPP_TEMPLATE_NAME)}</code>, webhook <code>/webhook/whatsapp</code>.
             Detalhes em <a href=/whatsapp>WhatsApp API</a>.</p></div>
+            <div class=card><h3>✈️ Backup via bot Telegram</h3>
+            <p>Status: <b>{tg_status}</b>. O token do bot e o chat ficam <b>só nas variáveis de ambiente
+            do servidor</b> (<code>TELEGRAM_BOT_TOKEN</code>, <code>TELEGRAM_CHAT_ID</code>) — nunca no
+            código, no banco, no backup ou no navegador.</p>
+            <p><small>Como configurar: 1) crie o bot no <b>@BotFather</b> (/newbot) e guarde o token;
+            2) abra conversa com o bot e envie /start (ou adicione o bot ao grupo);
+            3) descubra o <code>chat_id</code> (ex.: pelo getUpdates do bot) e defina as duas variáveis
+            no servidor; 4) reinicie o painel. Para “restaurar o último”, o bot não pode ter webhook
+            ativo (o painel lê as mensagens recentes do chat configurado).</small></p>
+            <div class=grid>
+            <div><h4>Enviar backup agora</h4>
+            <p>Envia o arquivo JSON (clientes, mensagens, pagamentos, marketing — sem senha/sessões/segredos)
+            como documento para o chat configurado.</p>
+            <form method=post action=/backup/telegram/enviar>
+            <input type=hidden name=csrf value={sess['csrf']}>
+            <button class="btn green">✈️ Enviar backup para o Telegram</button></form></div>
+            <div><h4>Restaurar do Telegram</h4>
+            <p>Baixa o último arquivo JSON do chat configurado (ou o <code>file_id</code> informado)
+            e restaura clientes/sistema.</p>
+            <form method=post action=/backup/telegram/restaurar
+            onsubmit="return confirm('Restaurar backup do Telegram? Confira a opção substituir.')">
+            <input type=hidden name=csrf value={sess['csrf']}>
+            <label>file_id (opcional — vazio = último JSON do chat)</label>
+            <input name=file_id autocomplete=off>
+            <label><input type=checkbox name=replace value=1 style="width:auto">
+            Substituir clientes/mensagens atuais</label>
+            <button>Restaurar do Telegram</button></form></div></div></div>
             <div class=grid><div class=card><h3>Exportar</h3><p>Clientes, mensagens e pagamentos (sem senha/sessões).</p>
             <a class=btn href=/backup/export.json>Baixar backup JSON</a></div>
             <div class=card><h3>Importar</h3><form method=post action=/backup/import>
@@ -1070,13 +1255,7 @@ class H(BaseHTTPRequestHandler):
             <label><input type=checkbox name=replace value=1 style="width:auto"> Substituir clientes/mensagens atuais</label>
             <button>Importar</button></form></div></div>""", sess))
         if path == "/backup/export.json":
-            data = {"app": "gerenciador-grupo-play", "version": 2, "exported_at": datetime.now().isoformat(),
-                "clients": [dict(r) for r in c.execute("SELECT * FROM clients")],
-                "templates": [dict(r) for r in c.execute("SELECT * FROM templates")],
-                "payments": [dict(r) for r in c.execute("SELECT * FROM payments")],
-                "whatsapp_messages": [dict(r) for r in c.execute("SELECT * FROM whatsapp_messages")],
-                "marketing_campaigns": [dict(r) for r in c.execute("SELECT * FROM marketing_campaigns")],
-                "marketing_recipients": [dict(r) for r in c.execute("SELECT * FROM marketing_recipients")]}
+            data = backup_data(c)
             body = json.dumps(data, ensure_ascii=False, indent=2).encode()
             self.send_response(200); self.send_header("Content-Type", "application/json")
             self.send_header("Content-Disposition", "attachment; filename=gerenciador-grupo-play-backup.json")
@@ -1328,59 +1507,30 @@ class H(BaseHTTPRequestHandler):
             if not camp: return self.send_html(page("404", "<h1>Campanha não encontrada</h1>", sess), 404)
             result = marketing_send_campaign(c, camp)
             return self.redirect("/marketing?sent={sent}&skipped={skipped}&failed={failed}".format(**result))
+        if path == "/backup/telegram/enviar":
+            try:
+                r = telegram_send_backup(c)
+                msg = (f"Backup {'MOCK ' if r['mock'] else ''}enviado ao Telegram: {r['filename']} "
+                       f"({r['clients']} cliente(s)).")
+                return self.redirect("/backup?ok=" + urllib.parse.quote(msg))
+            except Exception as e:
+                return self.redirect("/backup?e=" + urllib.parse.quote("Telegram: " + _telegram_error(e)))
+        if path == "/backup/telegram/restaurar":
+            try:
+                content = telegram_download_backup(f.get("file_id", "").strip())
+                data = json.loads(content.decode("utf-8"))
+                n = import_backup(c, data, replace=bool(f.get("replace")))
+                return self.redirect("/backup?ok=" + urllib.parse.quote(
+                    f"Backup restaurado do Telegram: {n} cliente(s)."))
+            except Exception as e:
+                return self.redirect("/backup?e=" + urllib.parse.quote("Telegram: " + _telegram_error(e)))
         if path == "/backup/import":
             try: data = json.loads(f.get("data", ""))
             except Exception: return self.send_html(page("Erro", "<p class=err>JSON inválido.</p>", sess), 400)
-            if data.get("app") != "gerenciador-grupo-play":
-                return self.send_html(page("Erro", "<p class=err>Arquivo não é backup do Gerenciador Grupo Play.</p>", sess), 400)
-            if f.get("replace"):
-                c.execute("DELETE FROM payments"); c.execute("DELETE FROM notifications")
-                c.execute("DELETE FROM whatsapp_messages"); c.execute("DELETE FROM marketing_recipients")
-                c.execute("DELETE FROM marketing_campaigns"); c.execute("DELETE FROM whatsapp_connection_sessions")
-                c.execute("DELETE FROM clients"); c.execute("DELETE FROM templates")
-            for cl in data.get("clients", []):
-                c.execute("""INSERT OR REPLACE INTO clients(id,name,whatsapp,value,plan,due,notes,active,created,email,renewal_days,whatsapp_opt_out,whatsapp_opt_in,whatsapp_opt_in_at)
-                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                    (cl.get("id"), cl.get("name",""), cl.get("whatsapp",""), cl.get("value",0), cl.get("plan",""),
-                     cl.get("due",""), cl.get("notes",""), cl.get("active",1), cl.get("created",""),
-                     cl.get("email",""), cl.get("renewal_days",30), cl.get("whatsapp_opt_out",0),
-                     cl.get("whatsapp_opt_in",0), cl.get("whatsapp_opt_in_at","")))
-            for t in data.get("templates", []):
-                c.execute("INSERT OR REPLACE INTO templates(id,name,body) VALUES(?,?,?)",
-                          (t.get("id"), t.get("name",""), t.get("body","")))
-            for pay in data.get("payments", []):
-                c.execute("""INSERT OR IGNORE INTO payments(id,client_id,external_reference,mp_id,amount,status,qr_code,qr_base64,ticket_url,public_token,renewal_days,renewed,created,approved_at)
-                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                    (pay.get("id"), pay.get("client_id"), pay.get("external_reference"), pay.get("mp_id"),
-                     pay.get("amount",0), pay.get("status","pending"), pay.get("qr_code",""), pay.get("qr_base64",""),
-                     pay.get("ticket_url",""), pay.get("public_token"), pay.get("renewal_days",30),
-                     pay.get("renewed",0), pay.get("created",""), pay.get("approved_at","")))
-            for wm in data.get("whatsapp_messages", []):
-                c.execute("""INSERT OR IGNORE INTO whatsapp_messages
-                    (id,client_id,wamid,to_number,template_name,language,due_snapshot,status,error,created,updated_at)
-                    VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
-                    (wm.get("id"), wm.get("client_id"), wm.get("wamid"), wm.get("to_number",""),
-                     wm.get("template_name",""), wm.get("language",""), wm.get("due_snapshot",""),
-                     wm.get("status","accepted"), wm.get("error",""), wm.get("created",""),
-                     wm.get("updated_at","")))
-            for camp in data.get("marketing_campaigns", []):
-                c.execute("""INSERT OR IGNORE INTO marketing_campaigns
-                    (id,name,media_type,media_url,media_id,template_name,language,body_text,
-                     audience,max_recipients,status,created,sent_at)
-                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                    (camp.get("id"), camp.get("name",""), camp.get("media_type","image"),
-                     camp.get("media_url",""), camp.get("media_id",""), camp.get("template_name",""),
-                     camp.get("language","pt_BR"), camp.get("body_text",""),
-                     camp.get("audience","optin"), camp.get("max_recipients",50),
-                     camp.get("status","draft"), camp.get("created",""), camp.get("sent_at","")))
-            for mr in data.get("marketing_recipients", []):
-                c.execute("""INSERT OR IGNORE INTO marketing_recipients
-                    (id,campaign_id,client_id,wamid,to_number,status,error,created,updated_at)
-                    VALUES(?,?,?,?,?,?,?,?,?)""",
-                    (mr.get("id"), mr.get("campaign_id"), mr.get("client_id"), mr.get("wamid"),
-                     mr.get("to_number",""), mr.get("status","accepted"), mr.get("error",""),
-                     mr.get("created",""), mr.get("updated_at","")))
-            c.commit(); return self.redirect("/backup")
+            try: import_backup(c, data, replace=bool(f.get("replace")))
+            except ValueError as e:
+                return self.send_html(page("Erro", f"<p class=err>{esc(e)}</p>", sess), 400)
+            return self.redirect("/backup")
         m = re.fullmatch(r"/notificacao/(\d+)/enviada", path)
         if m:
             c.execute("UPDATE notifications SET sent=1 WHERE id=?", (m.group(1),)); c.commit()

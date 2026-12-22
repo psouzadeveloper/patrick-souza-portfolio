@@ -54,10 +54,12 @@ Para parar: Ctrl+C no terminal. Porta diferente: `PORT=9000 python3 app.py`.
 - Marketing é cobrado pela Meta por mensagem entregue e excesso de bloqueio/denúncia derruba a qualidade do número (template pode ser pausado) — por isso opt-in + limites. Sem credenciais, o disparo roda em **MOCK** e só registra.
 
 ## Backup
+- **✈️ Via bot Telegram**: menu **Backup** → **Enviar backup para o Telegram** manda o JSON (clientes/mensagens/pagamentos/marketing, sem senha/sessões/segredos) como documento ao chat configurado; **Restaurar do Telegram** baixa o último JSON desse chat (ou um `file_id` informado) e restaura, com opção substituir tudo. Configuração segura só por ambiente: `TELEGRAM_BOT_TOKEN` (token do @BotFather) + `TELEGRAM_CHAT_ID` — nunca no código/banco/backup/navegador. Passos: criar bot no @BotFather, enviar /start ao bot (ou adicionar ao grupo), descobrir o `chat_id`, definir as variáveis e reiniciar. Para restaurar o último, o bot não pode ter webhook ativo (o painel lê mensagens recentes via getUpdates, só do chat configurado). Sem token/chat roda em **MOCK**.
 - Menu **Backup**: exportar JSON (clientes, mensagens, pagamentos e notificações WhatsApp/status — sem senha/sessões/segredos) e importar colando o JSON (opção substituir tudo).
 
 ## Teste
 ```bash
+python3 test_telegram_backup.py  # backup Telegram mock: enviar + restaurar
 python3 test_panel_badge.py  # badge CONECTADO/DESCONECTADO + menu Marketing
 python3 test_mock.py   # Pix mock + webhook + renovação idempotente + backup
 python3 test_login_lock.py  # 8 falhas -> IP bloqueado 30 min
