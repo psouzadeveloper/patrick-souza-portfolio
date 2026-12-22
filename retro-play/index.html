@@ -41,7 +41,7 @@ footer{padding:28px 0 42px;color:#a78bfa;font-size:13px;line-height:1.6}.check{d
 
 <div class="card" id="entrar">
 <h2 id="authTitle">Entrar</h2>
-<p class="muted" id="authHelp">Primeiro acesso neste aparelho? Crie seu usuário e senha abaixo.</p>
+<p class="muted" id="authHelp">Primeiro cadastro neste aparelho vira ADM (Patrick). Depois, clientes entram como usuário comum.</p>
 <form id="authForm">
 <label for="username">Usuário</label><input id="username" autocomplete="username" required minlength="3" placeholder="Ex.: patrick">
 <label for="password">Senha</label><input id="password" type="password" autocomplete="current-password" required minlength="4" placeholder="Sua senha">
@@ -88,6 +88,15 @@ footer{padding:28px 0 42px;color:#a78bfa;font-size:13px;line-height:1.6}.check{d
 <div id="game"></div>
 </section>
 
+<section class="card hidden" id="adminCard" style="margin-top:18px;border-color:#e11d48">
+<h2>👑 Painel ADM — Play TV Retro</h2>
+<p class="muted">Você é o administrador neste aparelho (primeiro cadastro). Clientes entram como usuário comum. Aqui você gerencia contas locais e bibliotecas deste navegador.</p>
+<div class="grid" id="adminStats"></div>
+<h3>Usuários</h3><div id="adminUsers"></div>
+<h3>Todos os jogos neste aparelho</h3><div class="lib" id="adminGames"></div>
+<p class="muted" style="font-size:13px">Produção multiaparelho: contas/clientes de verdade precisam de servidor (backend) — este piloto guarda tudo localmente.</p>
+</section>
+
 <section class="card" style="margin-top:18px">
 <h2>Controles</h2>
 <p class="muted"><b>Teclado:</b> setas direcionais, Z/X/A/S e Enter/Shift conforme o sistema — ajuste no menu do emulador. <b>Controle:</b> conecte antes de iniciar e aperte um botão. <b>Celular/TV Box:</b> toque/OK para abrir o menu do EmulatorJS, salvar estado e configurar controles.</p>
@@ -111,12 +120,14 @@ const SYSTEMS=[
 let selected=SYSTEMS[0], currentUser=sessionStorage.getItem('ptr_user')||'';
 const $=id=>document.getElementById(id);
 async function sha(text){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
-function users(){try{return JSON.parse(localStorage.getItem('ptr_users')||'{}')}catch{return{}}}
+function users(){try{const raw=JSON.parse(localStorage.getItem('ptr_users')||'{}');let changed=false;Object.keys(raw).forEach((k,i)=>{if(typeof raw[k]==='string'){raw[k]={hash:raw[k],role:i===0?'admin':'cliente',created:0};changed=true}});if(changed)localStorage.setItem('ptr_users',JSON.stringify(raw));return raw}catch{return{}}}
+function myRole(){const u=users()[currentUser];return u?u.role:''}
+function isAdmin(){return myRole()==='admin'}
 function setSession(u){currentUser=u;if(u)sessionStorage.setItem('ptr_user',u);else sessionStorage.removeItem('ptr_user');renderAuth()}
-function renderAuth(){const logged=!!currentUser;$('app').classList.toggle('hidden',!logged);$('logoutBtn').classList.toggle('hidden',!logged);$('userPill').classList.toggle('hidden',!logged);$('userPill').textContent=logged?'👤 '+currentUser:'';$('authTitle').textContent=logged?'Você está dentro':'Entrar';$('authHelp').textContent=logged?'Biblioteca liberada neste aparelho.':'Primeiro acesso neste aparelho? Crie seu usuário e senha abaixo.';if(logged)loadLibrary()}
+function renderAuth(){const logged=!!currentUser;$('app').classList.toggle('hidden',!logged);$('logoutBtn').classList.toggle('hidden',!logged);$('userPill').classList.toggle('hidden',!logged);$('userPill').textContent=logged?(isAdmin()?'👑 ADM ':'👤 ')+currentUser:'';$('adminCard').classList.toggle('hidden',!logged||!isAdmin());if(logged&&isAdmin())loadAdmin();$('authTitle').textContent=logged?'Você está dentro':'Entrar';$('authHelp').textContent=logged?'Biblioteca liberada neste aparelho.':'Primeiro cadastro neste aparelho vira ADM (Patrick). Depois, clientes entram como usuário comum.';if(logged)loadLibrary()}
 $('authForm').addEventListener('submit',async e=>{e.preventDefault();const u=$('username').value.trim().toLowerCase(),p=$('password').value;const all=users();const hash=await sha(u+':'+p);
-if(!all[u]){all[u]=hash;localStorage.setItem('ptr_users',JSON.stringify(all));$('authMsg').innerHTML='<span class="ok">Acesso criado. Bem-vindo!</span>';setSession(u)}
-else if(all[u]===hash){$('authMsg').innerHTML='<span class="ok">Login feito.</span>';setSession(u)}
+if(!all[u]){const first=Object.keys(all).length===0;all[u]={hash,role:first?'admin':'cliente',created:Date.now()};localStorage.setItem('ptr_users',JSON.stringify(all));$('authMsg').innerHTML='<span class="ok">Acesso criado'+(first?' como ADM 👑':' como cliente')+'. Bem-vindo!</span>';setSession(u)}
+else if(all[u].hash===hash){$('authMsg').innerHTML='<span class="ok">Login feito'+(all[u].role==='admin'?' (ADM 👑)':'')+'.</span>';setSession(u)}
 else{$('authMsg').innerHTML='<span class="warn">Usuário já existe e a senha não confere.</span>'}});
 $('logoutBtn').onclick=()=>setSession('');
 
@@ -137,6 +148,17 @@ $('refreshBtn').onclick=loadLibrary;
 function startGame(g){$('playerCard').classList.remove('hidden');$('nowPlaying').textContent='▶ '+g.name+' — '+g.systemName;$('game').innerHTML='';window.EJS_player='#game';window.EJS_core=g.core;window.EJS_gameUrl=URL.createObjectURL(g.blob);window.EJS_gameName=g.name.replace(/\.[^.]+$/,'');window.EJS_pathtodata='https://cdn.emulatorjs.org/stable/data/';window.EJS_language='pt-BR';window.EJS_startOnLoaded=true;if(g.bios)window.EJS_biosUrl=URL.createObjectURL(g.bios);const sc=document.createElement('script');sc.src='https://cdn.emulatorjs.org/stable/data/loader.js';sc.onerror=()=>{$('game').innerHTML='<p style="padding:24px">Não foi possível carregar o EmulatorJS. Verifique a internet e tente de novo.</p>'};document.body.appendChild(sc);$('playerCard').scrollIntoView({behavior:'smooth'})}
 $('stopBtn').onclick=()=>location.reload();
 $('fullscreenBtn').onclick=()=>{const el=$('playerCard');if(el.requestFullscreen)el.requestFullscreen()};
+async function loadAdmin(){if(!isAdmin())return;const all=users();const games=(await tx('readonly',st=>st.getAll()))||[];const mb=(games.reduce((a,g)=>a+(g.size||0),0)/1048576).toFixed(2);
+$('adminStats').innerHTML=[['👥 Usuários',Object.keys(all).length],['🕹️ Jogos',games.length],['💾 Biblioteca',mb+' MB'],['👑 Seu acesso','ADM']].map(x=>`<div class="game"><small>${x[0]}</small><b style="font-size:24px">${x[1]}</b></div>`).join('');
+$('adminUsers').innerHTML='';Object.entries(all).forEach(([name,u])=>{const count=games.filter(g=>g.user===name).length;const d=document.createElement('div');d.className='game';d.style.marginBottom='10px';
+d.innerHTML=`<b>${u.role==='admin'?'👑':'👤'} </b><small>${u.role==='admin'?'ADM':'Cliente'} • ${count} jogo(s)</small><div class="row" style="margin-top:10px"><button class="btn alt" type="button">${u.role==='admin'?'Tornar cliente':'Tornar ADM'}</button><button class="btn alt" type="button">Redefinir senha</button><button class="btn alt" type="button">Excluir usuário</button></div>`;
+d.querySelector('b').append(document.createTextNode(name));const[roleBtn,passBtn,delBtn]=d.querySelectorAll('button');
+roleBtn.onclick=()=>{if(name===currentUser&&u.role==='admin'&&Object.values(all).filter(x=>x.role==='admin').length<2){alert('Não remova o único ADM.');return}const a=users();a[name].role=a[name].role==='admin'?'cliente':'admin';localStorage.setItem('ptr_users',JSON.stringify(a));renderAuth()};
+passBtn.onclick=async()=>{const np=prompt('Nova senha para '+name+':');if(!np||np.length<4){if(np!==null)alert('Senha mínima: 4 caracteres.');return}const a=users();a[name].hash=await sha(name+':'+np);localStorage.setItem('ptr_users',JSON.stringify(a));alert('Senha redefinida para '+name+'.')};
+delBtn.onclick=async()=>{if(name===currentUser){alert('Você não pode excluir o próprio ADM logado.');return}if(!confirm('Excluir usuário '+name+' e os jogos dele neste aparelho?'))return;const a=users();delete a[name];localStorage.setItem('ptr_users',JSON.stringify(a));for(const g of games.filter(g=>g.user===name))await tx('readwrite',st=>st.delete(g.id));loadAdmin();loadLibrary()};
+$('adminUsers').appendChild(d)});
+$('adminGames').innerHTML='';games.sort((a,b)=>b.created-a.created).forEach(g=>{const d=document.createElement('div');d.className='game';d.innerHTML=`<b></b><small>${g.systemName} • dono: ${g.user}</small><div class="row" style="margin-top:10px"><button class="btn" type="button">▶ Jogar</button><button class="btn alt" type="button">Excluir</button></div>`;d.querySelector('b').textContent=g.name;const[play,del]=d.querySelectorAll('button');play.onclick=()=>startGame(g);del.onclick=async()=>{if(confirm('Excluir '+g.name+'?')){await tx('readwrite',st=>st.delete(g.id));loadAdmin();loadLibrary()}};$('adminGames').appendChild(d)})}
+
 renderAuth();
 </script>
 </body>

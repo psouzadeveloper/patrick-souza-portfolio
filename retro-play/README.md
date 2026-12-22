@@ -19,3 +19,6 @@ O sistema não fornece jogos. O cliente envia apenas arquivos que tem direito de
 
 ## Produção
 Este piloto guarda login/jogos localmente no aparelho. Para clientes em vários aparelhos: servidor com contas, armazenamento, HTTPS, limites de upload e moderação.
+
+## Acesso ADM
+O primeiro cadastro neste aparelho vira **ADM** (Patrick deve se cadastrar primeiro). Os próximos cadastros são **clientes (usuário comum)**. O ADM vê painel com usuários/jogos locais, pode promover/rebaixar, redefinir senha e excluir usuário/jogos neste navegador.
