@@ -38,7 +38,7 @@ if(!db){db={clients:[],
 function save(){localStorage.setItem('ggp_piloto',JSON.stringify(db))}
 async function sha(t){let b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 function logged(){return sessionStorage.getItem('ggp_piloto_login')==='1'}
-function render(){ $('#top').innerHTML=logged()?'<span class="muted">Playtvconnect</span> <button class="gray small" onclick="logout()">Sair</button>':'';
+function render(){ $('#top').innerHTML=logged()?'<span class="muted">'+esc((authData()||{}).username||'')+'</span> <button class="gray small" onclick="logout()">Sair</button>':'';
  if(!logged())return loginView(); dash()}
 function loginLock(){try{return JSON.parse(localStorage.getItem('ggp_piloto_lock')||'{"failures":0,"lockedUntil":0}')}catch(e){return{failures:0,lockedUntil:0}}}
 function saveLoginLock(v){localStorage.setItem('ggp_piloto_lock',JSON.stringify(v))}
@@ -46,30 +46,70 @@ function lockedMinutes(){let l=loginLock(),ms=l.lockedUntil-Date.now();if(ms<=0)
 function authData(){try{return JSON.parse(localStorage.getItem('ggp_piloto_auth')||'null')}catch(e){return null}}
 function loginView(){let mins=lockedMinutes(),dis=mins?'disabled':'',first=!authData();
  $('#app').innerHTML=`<div class="card" style="max-width:430px;margin:40px auto">
-<h1>${mins?'🔒 Acesso bloqueado':first?'Primeiro acesso':'Entrar'}</h1>
-<p class="muted">${first?'Defina a senha do piloto oficial neste aparelho. Ela fica guardada só aqui, com hash.':'Piloto oficial do Gerenciador Grupo Play.'}</p>
+<h1>${mins?'🔒 Acesso bloqueado':first?'Cadastro do piloto':'Entrar'}</h1>
+<p class="muted">${first?'Cadastre usuário, e-mail de recuperação e senha neste aparelho.':'Piloto oficial do Gerenciador Grupo Play.'}</p>
 <p id="e" class="err">${mins?`Muitas tentativas incorretas. Tente novamente em aproximadamente ${mins} minuto(s).`:''}</p>
-<label>Usuário</label><input id="u" value="Playtvconnect" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" ${dis}>
-<label>${first?'Criar senha (mín. 8 caracteres)':'Senha'}</label><input id="p" type="password" autocomplete="${first?'new-password':'current-password'}" autocapitalize="none" autocorrect="off" spellcheck="false" onkeydown="if(event.key==='Enter')doLogin()" ${dis}>
-${first?'<label>Confirmar senha</label><input id="p2" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" onkeydown="if(event.key===\'Enter\')doLogin()">':''}
-<button id="loginBtn" style="width:100%" onclick="doLogin()" ${dis}>${mins?'Bloqueado':first?'Criar acesso e entrar':'Entrar'}</button>
+<label>Usuário</label><input id="u" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" ${dis}>
+${first?'<label>E-mail de recuperação</label><input id="em" type="email" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">':''}
+<label>${first?'Criar senha (mín. 8 caracteres)':'Senha'}</label><input id="p" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" onkeydown="if(event.key==='Enter')doLogin()" ${dis}>
+${first?'<label>Confirmar senha</label><input id="p2" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" onkeydown="if(event.key===\'Enter\')doLogin()">':''}
+<button id="loginBtn" style="width:100%" onclick="doLogin()" ${dis}>${mins?'Bloqueado':first?'Cadastrar e entrar':'Entrar'}</button>
+${first?'':'<p><a href="#" onclick="forgotView();return false">Esqueci minha senha</a></p>'}
 <p class="muted">Após ${LOGIN_MAX_FAILURES} tentativas erradas, o acesso fica bloqueado por 30 minutos neste aparelho. Na versão com servidor, o bloqueio é por IP.</p></div>`}
 async function doLogin(){if(lockedMinutes())return loginView();
- let u=$('#u').value.trim().toLowerCase(),pw=$('#p').value;
- if(u!=='playtvconnect'){registerFailure();return}
- let auth=authData();
+ let u=$('#u').value.trim(),pw=$('#p').value,auth=authData();
  if(!auth){
+  let email=$('#em').value.trim().toLowerCase();
+  if(!u){$('#e').textContent='Informe o usuário.';return}
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){$('#e').textContent='Informe um e-mail válido.';return}
   if(pw.length<8){$('#e').textContent='A senha precisa ter pelo menos 8 caracteres.';return}
   if(pw!==$('#p2').value){$('#e').textContent='As senhas não conferem.';return}
   let salt=[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,'0')).join('');
-  localStorage.setItem('ggp_piloto_auth',JSON.stringify({salt,hash:await sha(salt+':'+pw)}));
+  localStorage.setItem('ggp_piloto_auth',JSON.stringify({username:u,email,salt,hash:await sha(salt+':'+pw)}));
   localStorage.removeItem('ggp_piloto_lock');sessionStorage.setItem('ggp_piloto_login','1');render();return}
- let ok=false;try{ok=await sha(auth.salt+':'+pw)===auth.hash}catch(e){ok=false}
+ let okUser=u.toLowerCase()===String(auth.username||'Playtvconnect').toLowerCase();
+ let ok=false;try{ok=okUser&&await sha(auth.salt+':'+pw)===auth.hash}catch(e){ok=false}
  if(ok){localStorage.removeItem('ggp_piloto_lock');sessionStorage.setItem('ggp_piloto_login','1');render();return}
  registerFailure()}
 function registerFailure(){let l=loginLock();l.failures=(l.failures||0)+1;
  if(l.failures>=LOGIN_MAX_FAILURES){l.lockedUntil=Date.now()+LOGIN_LOCK_MS;saveLoginLock(l);loginView();return}
  saveLoginLock(l);$('#e').textContent=`Usuário ou senha inválidos. Restam ${LOGIN_MAX_FAILURES-l.failures} tentativa(s) antes do bloqueio.`}
+function forgotView(){$('#app').innerHTML=`<div class="card" style="max-width:430px;margin:40px auto">
+<h1>Esqueci minha senha</h1><p class="muted">Informe o e-mail cadastrado para gerar um código de redefinição.</p>
+<p id="e" class="err"></p><label>E-mail cadastrado</label>
+<input id="em" type="email" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+<button style="width:100%" onclick="sendResetCode()">Gerar código</button>
+<p><a href="#" onclick="loginView();return false">Voltar ao login</a></p><div id="resetBox"></div></div>`}
+async function sendResetCode(){let auth=authData(),email=$('#em').value.trim().toLowerCase();
+ if(!auth||!auth.email||email!==auth.email.toLowerCase()){$('#e').textContent='E-mail não confere com o cadastro deste aparelho.';return}
+ let code=String(Math.floor(100000+Math.random()*900000));
+ let salt=[...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(16).padStart(2,'0')).join('');
+ localStorage.setItem('ggp_piloto_reset',JSON.stringify({salt,hash:await sha(salt+':'+code),expires:Date.now()+15*60000,attempts:0}));
+ let mail='mailto:'+encodeURIComponent(email)+'?subject='+encodeURIComponent('Gerenciador Grupo Play — código de redefinição')+'&body='+encodeURIComponent('Seu código de redefinição é: '+code+' (válido por 15 minutos)');
+ $('#e').textContent='';
+ $('#resetBox').innerHTML=`<p class="muted">Código gerado. Toque para enviá-lo ao seu e-mail, depois digite o código recebido.</p>
+ <p><a class="btn green" href="${mail}">Enviar código para meu e-mail</a></p>
+ <label>Código recebido</label><input id="code" inputmode="numeric" autocomplete="off">
+ <label>Nova senha (mín. 8 caracteres)</label><input id="np" type="password" autocomplete="off">
+ <label>Confirmar nova senha</label><input id="np2" type="password" autocomplete="off">
+ <button style="width:100%" onclick="resetPassword()">Redefinir senha</button>`}
+async function resetPassword(){let r;try{r=JSON.parse(localStorage.getItem('ggp_piloto_reset')||'null')}catch(e){}
+ if(!r||Date.now()>r.expires){$('#e').textContent='Código expirado. Gere um novo.';return}
+ if($('#np').value.length<8||$('#np').value!==$('#np2').value){$('#e').textContent='Confira a nova senha (mín. 8 caracteres).';return}
+ if(await sha(r.salt+':'+$('#code').value.trim())!==r.hash){
+  r.attempts=(r.attempts||0)+1;
+  if(r.attempts>=5){localStorage.removeItem('ggp_piloto_reset');$('#e').textContent='Código invalidado após 5 tentativas. Gere um novo.'}
+  else{localStorage.setItem('ggp_piloto_reset',JSON.stringify(r));$('#e').textContent='Código incorreto.'}
+  return}
+ let auth=authData(),salt=[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,'0')).join('');
+ auth.salt=salt;auth.hash=await sha(salt+':'+$('#np').value);
+ localStorage.setItem('ggp_piloto_auth',JSON.stringify(auth));
+ localStorage.removeItem('ggp_piloto_reset');localStorage.removeItem('ggp_piloto_lock');
+ loginView();$('#e').textContent='Senha redefinida. Entre com a nova senha.'}
+async function saveAccount(){let auth=authData(),email=$('#accEmail').value.trim().toLowerCase();
+ if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){alert('Informe um e-mail válido.');return}
+ if(await sha(auth.salt+':'+$('#accPw').value)!==auth.hash){alert('Senha atual incorreta.');return}
+ auth.email=email;localStorage.setItem('ggp_piloto_auth',JSON.stringify(auth));alert('E-mail atualizado.');render()}
 function logout(){sessionStorage.removeItem('ggp_piloto_login');render()}
 function badge(c){let d=daysLeft(c.due);return d<0?`<span class="badge red">vencido há ${-d}d</span>`:d<=7?`<span class="badge yellow">vence em ${d}d</span>`:`<span class="badge ok">em dia</span>`}
 function wa(c,msg){let n=c.whats.replace(/\D/g,'');if(n.length<=11)n='55'+n;
@@ -100,10 +140,15 @@ function dash(){let cs=db.clients, venc=cs.filter(c=>daysLeft(c.due)<0), soon=cs
  <div class="card"><h2>Mensagens personalizáveis</h2><p class="muted">Variáveis: {nome} {plano} {valor} {vencimento} {dias} {pix}</p>
  ${Object.keys(db.msgs).map(k=>`<label>${k}</label><textarea id="m_${k}" rows="3">${esc(db.msgs[k])}</textarea>`).join('')}
  <button onclick="saveMsgs()">Salvar mensagens</button></div>
+ <div class="card"><h2>Conta</h2>
+ <p class="muted">Usuário: <b>${esc((authData()||{}).username||'')}</b></p>
+ <label>E-mail de recuperação</label><input id="accEmail" type="email" autocomplete="off" value="${esc((authData()||{}).email||'')}">
+ <label>Senha atual (para confirmar)</label><input id="accPw" type="password" autocomplete="off">
+ <button onclick="saveAccount()">Salvar e-mail</button></div>
  <div class="card"><h2>Backup</h2><div class="row">
  <button class="gray" onclick="exportB()">Exportar JSON</button>
  <label class="btn gray">Importar JSON<input type="file" accept=".json" hidden onchange="importB(event)"></label>
- <button class="gray" onclick="if(confirm('Apagar dados e acesso deste aparelho?')){localStorage.removeItem('ggp_piloto');localStorage.removeItem('ggp_piloto_auth');localStorage.removeItem('ggp_piloto_lock');sessionStorage.removeItem('ggp_piloto_login');location.reload()}">Apagar dados do aparelho</button></div></div>`}
+ <button class="gray" onclick="if(confirm('Apagar dados e acesso deste aparelho?')){localStorage.removeItem('ggp_piloto');localStorage.removeItem('ggp_piloto_auth');localStorage.removeItem('ggp_piloto_lock');localStorage.removeItem('ggp_piloto_reset');sessionStorage.removeItem('ggp_piloto_login');location.reload()}">Apagar dados do aparelho</button></div></div>`}
 function add(e){e.preventDefault();let f=new FormData(e.target);
  db.clients.push({id:Date.now(),name:f.get('name'),whats:f.get('whats'),plan:f.get('plan'),value:+f.get('value'),due:f.get('due')});save();render()}
 function del(id){if(confirm('Excluir cliente?')){db.clients=db.clients.filter(c=>c.id!==id);save();render()}}
