@@ -14,7 +14,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:10px;border-bottom:1px s
 .badge{padding:3px 8px;border-radius:99px;font-size:12px;font-weight:700}.red{background:#5c1a24;color:#ff8b96}.yellow{background:#5c4710;color:#ffd166}.ok{background:#123d27;color:#6ee7a0}
 .err{color:#ff8b96}.muted{color:#aab1d6}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 dialog{background:#1a1f3a;color:#fff;border:1px solid #39406e;border-radius:16px;max-width:520px;width:92%}
-canvas{background:#fff;border-radius:10px}
+canvas{background:#fff;border-radius:10px}.qrwrap{text-align:center}.qrwrap canvas{width:260px;height:260px;max-width:90vw}.statusdot{display:inline-block;width:11px;height:11px;border-radius:50%;background:#64748b;margin-right:7px}.statusdot.connected{background:#22c55e}.statusdot.awaiting{background:#eab308}
 @media(max-width:700px){table{font-size:13px}td,th{padding:7px}}
 </style></head><body>
 <header><b><span class="logo">▶</span> Gerenciador Grupo Play <span class="pilot">PILOTO OFICIAL</span></b>
@@ -39,7 +39,7 @@ function save(){localStorage.setItem('ggp_piloto',JSON.stringify(db))}
 async function sha(t){let b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 function logged(){return sessionStorage.getItem('ggp_piloto_login')==='1'}
 function render(){ $('#top').innerHTML=logged()?'<span class="muted">'+esc((authData()||{}).username||'')+'</span> <button class="gray small" onclick="logout()">Sair</button>':'';
- if(!logged())return loginView(); dash()}
+ if(!logged())return loginView(); dash(); drawWaQr()}
 function loginLock(){try{return JSON.parse(localStorage.getItem('ggp_piloto_lock')||'{"failures":0,"lockedUntil":0}')}catch(e){return{failures:0,lockedUntil:0}}}
 function saveLoginLock(v){localStorage.setItem('ggp_piloto_lock',JSON.stringify(v))}
 function lockedMinutes(){let l=loginLock(),ms=l.lockedUntil-Date.now();if(ms<=0){if(l.lockedUntil)saveLoginLock({failures:0,lockedUntil:0});return 0}return Math.max(1,Math.ceil(ms/60000))}
@@ -98,13 +98,13 @@ async function resetPassword(){let r;try{r=JSON.parse(localStorage.getItem('ggp_
  if($('#np').value.length<8||$('#np').value!==$('#np2').value){$('#e').textContent='Confira a nova senha (mín. 8 caracteres).';return}
  if(await sha(r.salt+':'+$('#code').value.trim())!==r.hash){
   r.attempts=(r.attempts||0)+1;
-  if(r.attempts>=5){localStorage.removeItem('ggp_piloto_reset');$('#e').textContent='Código invalidado após 5 tentativas. Gere um novo.'}
+  if(r.attempts>=5){localStorage.removeItem('ggp_piloto_reset');localStorage.removeItem('ggp_wa_connection');$('#e').textContent='Código invalidado após 5 tentativas. Gere um novo.'}
   else{localStorage.setItem('ggp_piloto_reset',JSON.stringify(r));$('#e').textContent='Código incorreto.'}
   return}
  let auth=authData(),salt=[...crypto.getRandomValues(new Uint8Array(16))].map(x=>x.toString(16).padStart(2,'0')).join('');
  auth.salt=salt;auth.hash=await sha(salt+':'+$('#np').value);
  localStorage.setItem('ggp_piloto_auth',JSON.stringify(auth));
- localStorage.removeItem('ggp_piloto_reset');localStorage.removeItem('ggp_piloto_lock');
+ localStorage.removeItem('ggp_piloto_reset');localStorage.removeItem('ggp_wa_connection');localStorage.removeItem('ggp_piloto_lock');
  loginView();$('#e').textContent='Senha redefinida. Entre com a nova senha.'}
 async function saveAccount(){let auth=authData(),email=$('#accEmail').value.trim().toLowerCase();
  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){alert('Informe um e-mail válido.');return}
@@ -116,9 +116,33 @@ function wa(c,msg){let n=c.whats.replace(/\D/g,'');if(n.length<=11)n='55'+n;
  let t=msg.replaceAll('{nome}',c.name).replaceAll('{plano}',c.plan).replaceAll('{valor}',brl(c.value))
  .replaceAll('{vencimento}',fmt(c.due)).replaceAll('{dias}',daysLeft(c.due));
  return 'https://wa.me/'+n+'?text='+encodeURIComponent(t)}
+
+function waConn(){try{return JSON.parse(localStorage.getItem('ggp_wa_connection')||'null')}catch(e){return null}}
+function newWaConn(){let code=[...crypto.getRandomValues(new Uint8Array(6))].map(x=>x.toString(16).padStart(2,'0')).join('').toUpperCase();
+ let conn={status:'awaiting_configuration',label:'Aguardando configuração Meta',code,expires:Date.now()+10*60000,created:Date.now()};
+ localStorage.setItem('ggp_wa_connection',JSON.stringify(conn));render()}
+function disconnectWa(){localStorage.removeItem('ggp_wa_connection');render()}
+function drawWaQr(){let cv=document.querySelector('#waQr');if(!cv)return;let conn=waConn(),seed=conn?conn.code:'GRUPOPLAY';
+ let ctx=cv.getContext('2d'),n=25,cell=cv.width/n;ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);ctx.fillStyle='#111';
+ let h=2166136261;for(let ch of seed){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)}
+ function rnd(){h^=h<<13;h^=h>>>17;h^=h<<5;return (h>>>0)/4294967296}
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){if((x<8&&y<8)||(x>16&&y<8)||(x<8&&y>16))continue;if(rnd()>.52)ctx.fillRect(x*cell,y*cell,cell,cell)}
+ function finder(x,y){ctx.fillStyle='#111';ctx.fillRect(x*cell,y*cell,7*cell,7*cell);ctx.fillStyle='#fff';ctx.fillRect((x+1)*cell,(y+1)*cell,5*cell,5*cell);ctx.fillStyle='#111';ctx.fillRect((x+2)*cell,(y+2)*cell,3*cell,3*cell)}
+ finder(0,0);finder(18,0);finder(0,18)}
+function waConnCard(){let conn=waConn(),expired=conn&&Date.now()>conn.expires;
+ let label=!conn?'Desconectado':expired?'QR expirado':conn.label;
+ let cls=conn&&!expired?'awaiting':'';
+ return `<div class="card qrwrap"><h2>📷 Conectar WhatsApp por QR</h2>
+ <p><span class="statusdot ${cls}"></span><b>${label}</b>${conn?`<br><span class="muted">Sessão ${esc(conn.code)} • expira ${new Date(conn.expires).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span>`:''}</p>
+ <canvas id="waQr" width="260" height="260" aria-label="QR de integração WhatsApp"></canvas>
+ <p class="muted">Este é o QR/código visual da sessão do painel. O QR escaneável oficial é exibido pela Meta no fluxo de conexão/coexistência do WhatsApp Business — sem biblioteca não oficial de WhatsApp Web. Neste piloto público, a conexão real aguarda o backend hospedado com o app Meta configurado; nenhum token fica no navegador.</p>
+ <div class="row" style="justify-content:center"><button class="green" onclick="newWaConn()">${conn?'Gerar novo QR':'Gerar QR de conexão'}</button>
+ ${conn?'<button class="gray" onclick="disconnectWa()">Desconectar / limpar sessão</button>':''}</div>
+ <p class="muted">Passo a passo: 1) gere o QR da sessão; 2) no backend oficial, abra “Conexão oficial Meta”; 3) escaneie o QR exibido pela Meta com o WhatsApp Business; 4) o status muda para <b>Conectado</b>.</p></div>`}
 function dash(){let cs=db.clients, venc=cs.filter(c=>daysLeft(c.due)<0), soon=cs.filter(c=>daysLeft(c.due)>=0&&daysLeft(c.due)<=7);
  $('#app').innerHTML=`
  <p class="muted">✅ Piloto oficial: cadastre seus clientes reais. Os dados ficam salvos neste aparelho — exporte o backup com frequência. A cobrança Pix real entra quando o servidor/Mercado Pago for conectado.</p>
+ ${waConnCard()}
  <div class="card"><h2>📲 WhatsApp Business API</h2>
  <p class="muted">O envio direto de notificação de vencimento (template aprovado da Meta, status sent/delivered/read/failed e opt-out PARAR) já está implementado no backend do Gerenciador. Neste piloto público o token da Meta <b>não</b> fica no navegador por segurança — ele vai só no servidor. Aqui o botão “Lembrar 💬” continua abrindo o WhatsApp com a mensagem pronta; ao hospedar o backend e conectar o número oficial, o painel passa a notificar sozinho.</p>
  <p class="muted">🚀 <b>Marketing em massa (imagem/vídeo + texto)</b> também está no backend: campanha com mídia + texto, só para clientes com <b>opt-in</b> marcado, com teto diário, teto por disparo e frequência mínima por cliente. Marque o opt-in ao cadastrar quem aceitou receber ofertas.</p></div>
@@ -152,7 +176,7 @@ function dash(){let cs=db.clients, venc=cs.filter(c=>daysLeft(c.due)<0), soon=cs
  <div class="card"><h2>Backup</h2><div class="row">
  <button class="gray" onclick="exportB()">Exportar JSON</button>
  <label class="btn gray">Importar JSON<input type="file" accept=".json" hidden onchange="importB(event)"></label>
- <button class="gray" onclick="if(confirm('Apagar dados e acesso deste aparelho?')){localStorage.removeItem('ggp_piloto');localStorage.removeItem('ggp_piloto_auth');localStorage.removeItem('ggp_piloto_lock');localStorage.removeItem('ggp_piloto_reset');sessionStorage.removeItem('ggp_piloto_login');location.reload()}">Apagar dados do aparelho</button></div></div>`}
+ <button class="gray" onclick="if(confirm('Apagar dados e acesso deste aparelho?')){localStorage.removeItem('ggp_piloto');localStorage.removeItem('ggp_piloto_auth');localStorage.removeItem('ggp_piloto_lock');localStorage.removeItem('ggp_piloto_reset');localStorage.removeItem('ggp_wa_connection');sessionStorage.removeItem('ggp_piloto_login');location.reload()}">Apagar dados do aparelho</button></div></div>`}
 function add(e){e.preventDefault();let f=new FormData(e.target);
  db.clients.push({id:Date.now(),name:f.get('name'),whats:f.get('whats'),plan:f.get('plan'),value:+f.get('value'),due:f.get('due'),optin:f.get('optin')?1:0});save();render()}
 function del(id){if(confirm('Excluir cliente?')){db.clients=db.clients.filter(c=>c.id!==id);save();render()}}
