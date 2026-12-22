@@ -43,6 +43,24 @@ button:hover,.btn:hover{filter:brightness(1.08)}a{color:var(--gp-silver)}a:hover
 .logo{width:52px;height:45px;background-color:#050505;background-size:contain;background-repeat:no-repeat;background-position:center;border:1px solid #34383f}
 .auth-brand{color:#f2f4f7}.auth-brand span{color:var(--gp-red-bright)}
 
+
+/* Layout interno Gestor Play: header de acoes, status, atalhos, busca/catalogos, suporte */
+header{position:sticky;top:0;z-index:40;gap:12px}
+.header-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto}
+.header-actions .btn,.header-actions button{padding:8px 12px;font-size:13px;border-radius:8px}
+.header-user{color:var(--gp-silver);font-size:13px;font-weight:700}
+.status-card{background:linear-gradient(135deg,#1c1d20,#0b0c0e 65%);border:1px solid #3a3f46;border-left:5px solid var(--gp-red);border-radius:14px;padding:18px;margin:14px 0;box-shadow:0 16px 38px rgba(0,0,0,.5)}
+.status-card h2{margin:2px 0 6px;font-size:22px}.status-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+.status-grid div{background:#08090a;border:1px solid #34383f;border-radius:10px;padding:12px}.status-grid b{display:block;font-size:22px;color:#fff}.status-grid span{color:var(--gp-muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.shortcuts{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:14px 0}
+.shortcut{display:flex;gap:12px;align-items:center;background:linear-gradient(160deg,#1a1b1e,var(--gp-panel));border:1px solid #34383f;border-radius:12px;padding:16px;text-decoration:none;color:#f2f4f7;box-shadow:0 10px 26px rgba(0,0,0,.4)}
+.shortcut:hover{border-color:var(--gp-red-bright)}.shortcut .ico{font-size:26px}.shortcut b{display:block}.shortcut small{color:var(--gp-muted)}
+.searchbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.searchbar input{flex:1;min-width:220px;margin:0}
+.catalog{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.catalog button,.catalog a{background:#08090a;border:1px solid #4a5058;color:var(--gp-silver);box-shadow:none;padding:8px 12px;border-radius:99px;font-size:13px;text-decoration:none;font-weight:700}
+.catalog button.active{border-color:var(--gp-red-bright);color:#fff;background:linear-gradient(180deg,var(--gp-red-bright),var(--gp-red-dark))}
+.support-float{position:fixed;right:18px;bottom:18px;z-index:50;background:linear-gradient(180deg,var(--gp-red-bright),var(--gp-red-dark));color:#fff!important;border:1px solid rgba(255,255,255,.25);border-radius:99px;padding:13px 18px;font-weight:800;text-decoration:none;box-shadow:0 14px 34px rgba(225,6,0,.4)}
+@media(max-width:700px){.status-grid{grid-template-columns:repeat(2,1fr)}.shortcuts{grid-template-columns:repeat(2,1fr)}.shortcut{padding:13px}.header-actions .hide-sm{display:none}main{padding:14px 12px 84px}}
+
 </style></head><body>
 <header><b><span class="logo" role="img" aria-label="Logo Gestor Play"></span> Gestor Play <span id="pilotBadge" class="pilot" style="display:none">PILOTO OFICIAL</span></b>
 <span id="waBadge" class="wa-badge wa-off" style="display:none"></span><span id="top"></span></header>
@@ -63,12 +81,17 @@ if(!db){db={clients:[],campaigns:[],
  pix:'Olá {nome}! Vencimento {vencimento}, valor {valor}. Pix copia e cola: {pix}'}};
  save()}
 if(!Array.isArray(db.campaigns))db.campaigns=[];
+if(!Array.isArray(db.plans))db.plans=[{id:1,name:'Mensal',value:29.9,days:30,desc:'Plano mensal padrão'}];
+if(!Array.isArray(db.tickets))db.tickets=[];
+if(!Array.isArray(db.history))db.history=[];
+if(!db.settings)db.settings={company:'Gestor Play',support:''};
+function logHist(type,text){db.history.unshift({id:Date.now(),at:new Date().toISOString(),type,text});db.history=db.history.slice(0,200)}
 function save(){localStorage.setItem('ggp_piloto',JSON.stringify(db))}
 function waConnected(){let c=waConn();return logged()&&c&&c.status==='connected'&&Date.now()<=c.expires}
 function updateWaBadge(){let b=$('#waBadge'),pb=$('#pilotBadge'),show=logged();if(pb)pb.style.display=show?'':'none';if(!b)return;b.style.display=show?'':'none';if(!show){b.textContent='';return}let on=waConnected();b.className='wa-badge '+(on?'wa-on':'wa-off');b.textContent=on?'🟢 WHATSAPP CONECTADO':'🔴 WHATSAPP DESCONECTADO'}
 async function sha(t){let b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 function logged(){return sessionStorage.getItem('ggp_piloto_login')==='1'}
-function render(){ updateWaBadge(); $('#top').innerHTML=logged()?'<span class="muted">'+esc((authData()||{}).username||'')+'</span> <button class="gray small" onclick="logout()">Sair</button>':'';
+function render(){ updateWaBadge(); $('#top').innerHTML=logged()?'<span class="header-actions"><a class="btn small hide-sm" href="#novo-cliente">+ Novo cliente</a><a class="btn green small hide-sm" href="#marketing">🚀 Marketing</a><span class="header-user">'+esc((authData()||{}).username||'')+'</span> <button class="gray small" onclick="logout()">Sair</button></span>':'';
  if(!logged())return loginView(); dash(); drawWaQr()}
 function loginLock(){try{return JSON.parse(localStorage.getItem('ggp_piloto_lock')||'{"failures":0,"lockedUntil":0}')}catch(e){return{failures:0,lockedUntil:0}}}
 function saveLoginLock(v){localStorage.setItem('ggp_piloto_lock',JSON.stringify(v))}
@@ -207,8 +230,30 @@ function infoCard(){return `<div class="card" id="informacoes"><h2>ℹ️ Inform
  </ol>
  <p class="muted"><b>Problemas comuns:</b> “chat not found” = chat_id errado ou faltou /start • “Unauthorized” = token errado/revogado • restaurar não acha arquivo = bot com webhook ativo ou JSON fora das mensagens recentes • status MOCK = faltou configurar/reiniciar.</p>
  </div>`}
+
+function statusCard(cs,venc,soon){let on=waConnected();return `<section class="status-card"><span class="wa-badge ${on?'wa-on':'wa-off'}">${on?'🟢 WHATSAPP CONECTADO':'🔴 WHATSAPP DESCONECTADO'}</span><h2>Gestor Play</h2><p class="muted">Clientes, vencimentos, cobranças e campanhas em um só painel.</p><div class="status-grid"><div><b>${cs.length}</b><span>Clientes</span></div><div><b>${venc.length}</b><span>Vencidos</span></div><div><b>${soon.length}</b><span>Vencem em 7 dias</span></div><div><b>${brl(cs.reduce((a,c)=>a+ +c.value,0))}</b><span>Valor mensal</span></div></div></section>`}
+function shortcuts(){let items=[['👥','Clientes','Buscar e gerenciar','#clientes'],['➕','Novo cliente','Cadastrar rápido','#novo-cliente'],['📦','Planos','Catálogo de planos','#planos'],['📊','Relatórios','Receita e vencimentos','#relatorios'],['🚀','Marketing','Imagem/vídeo + texto','#marketing'],['💬','Mensagens','Modelos de lembrete','#mensagens'],['📷','WhatsApp','Conectar por QR','#whatsapp'],['🧾','Histórico','Renovações e ações','#historico'],['🎧','Suporte','Chamados internos','#suporte'],['⚙️','Configurações','Empresa e suporte','#configuracoes'],['💾','Backup','Exportar / importar','#backup'],['ℹ️','Informações','Passo a passo','#informacoes']];return `<nav class="shortcuts" aria-label="Atalhos">${items.map(i=>`<a class="shortcut" href="${i[3]}"><span class="ico">${i[0]}</span><span><b>${i[1]}</b><small>${i[2]}</small></span></a>`).join('')}</nav>`}
+function searchCatalog(){return `<div class="card"><h2>🔎 Busca e catálogos</h2><div class="searchbar"><input id="clientSearch" type="search" placeholder="Buscar cliente, WhatsApp ou plano..." oninput="filterClients()"><a class="btn gray" href="#clientes">Ver clientes</a></div><div class="catalog" role="group" aria-label="Catálogos"><button class="active" onclick="catalogFilter('todos',this)">Todos</button><button onclick="catalogFilter('vencidos',this)">Vencidos</button><button onclick="catalogFilter('vencendo',this)">Vencendo</button><button onclick="catalogFilter('emdia',this)">Em dia</button><a href="#planos">Catálogo de planos</a><a href="#mensagens">Catálogo de mensagens</a><a href="#marketing">Catálogo de campanhas</a></div><p class="muted" id="searchCount"></p></div>`}
+let catalogMode='todos';
+function catalogFilter(m,btn){catalogMode=m;document.querySelectorAll('.catalog button').forEach(b=>b.classList.remove('active'));if(btn)btn.classList.add('active');filterClients();document.querySelector('#clientes')?.scrollIntoView({behavior:'smooth'})}
+function filterClients(){let q=($('#clientSearch')?.value||'').toLowerCase(),n=0;document.querySelectorAll('#clientes tbody tr[data-search]').forEach(r=>{let ok=r.dataset.search.includes(q)&&(catalogMode==='todos'||r.dataset.status===catalogMode);r.style.display=ok?'':'none';if(ok)n++});let el=$('#searchCount');if(el)el.textContent=n+' cliente(s) no catálogo selecionado.'}
+
+function plansCard(){return `<div class="card" id="planos"><h2>📦 Catálogo de planos</h2><div class="shortcuts">${db.plans.map(p=>`<div class="shortcut"><span class="ico">📦</span><span><b>${esc(p.name)} — ${brl(p.value)}</b><small>${p.days} dias • ${esc(p.desc||'')}</small><br><button class="small" onclick="usePlan(${p.id})">Usar no novo cliente</button> <button class="gray small" onclick="delPlan(${p.id})">Excluir</button></span></div>`).join('')||'<p class="muted">Nenhum plano.</p>'}</div><form onsubmit="addPlan(event)"><label>Nome do plano</label><input name="name" required><label>Valor (R$)</label><input name="value" type="number" step="0.01" min="0" required><label>Duração (dias)</label><input name="days" type="number" min="1" value="30" required><label>Descrição</label><input name="desc"><button>Salvar plano</button></form></div>`}
+function addPlan(e){e.preventDefault();let f=new FormData(e.target);db.plans.push({id:Date.now(),name:f.get('name'),value:+f.get('value'),days:+f.get('days'),desc:f.get('desc')});logHist('plano','Plano criado: '+f.get('name'));save();render()}
+function delPlan(id){if(confirm('Excluir plano?')){db.plans=db.plans.filter(p=>p.id!==id);save();render()}}
+function usePlan(id){let p=db.plans.find(x=>x.id===id);if(!p)return;let f=document.querySelector('#novo-cliente form');f.plan.value=p.name;f.value.value=p.value;f.due.value=addDays(today(),p.days);document.querySelector('#novo-cliente').scrollIntoView({behavior:'smooth'})}
+function reportsCard(cs,venc,soon){let byPlan={};cs.forEach(c=>{byPlan[c.plan]=(byPlan[c.plan]||0)+ +c.value});let optin=cs.filter(c=>c.optin).length;return `<div class="card" id="relatorios"><h2>📊 Relatórios</h2><div class="status-grid"><div><b>${cs.length}</b><span>Clientes ativos</span></div><div><b>${brl(cs.reduce((a,c)=>a+ +c.value,0))}</b><span>Receita mensal prevista</span></div><div><b>${venc.length}</b><span>Vencidos</span></div><div><b>${optin}</b><span>Opt-in marketing</span></div></div><h3>Receita por plano</h3>${Object.entries(byPlan).map(([k,v])=>`<p>${esc(k)}: <b>${brl(v)}</b></p>`).join('')||'<p class="muted">Sem dados ainda.</p>'}<p class="muted">Vencem em 7 dias: ${soon.length}. Use a busca/catálogos para filtrar e agir.</p></div>`}
+function historyCard(){return `<div class="card" id="historico"><h2>🧾 Histórico</h2>${db.history.slice(0,30).map(h=>`<p><span class="badge ok">${esc(h.type)}</span> ${esc(h.text)}<br><small class="muted">${new Date(h.at).toLocaleString('pt-BR')}</small></p>`).join('')||'<p class="muted">Nenhuma ação registrada ainda. Cadastros, renovações, planos e chamados aparecem aqui.</p>'}</div>`}
+function supportCard(){return `<div class="card" id="suporte"><h2>🎧 Suporte</h2><p class="muted">Abra um chamado interno para organizar atendimentos. ${db.settings.support?'Suporte configurado: '+esc(db.settings.support):'Configure o WhatsApp/e-mail de suporte em Configurações.'}</p><form onsubmit="addTicket(event)"><label>Assunto</label><input name="subject" required><label>Detalhes</label><textarea name="details" rows="3"></textarea><button>Abrir chamado</button></form>${db.tickets.map(t=>`<p><span class="badge ${t.status==='aberto'?'yellow':'ok'}">${esc(t.status)}</span> <b>${esc(t.subject)}</b><br><span class="muted">${esc(t.details||'')}</span><br><button class="gray small" onclick="toggleTicket(${t.id})">${t.status==='aberto'?'Marcar resolvido':'Reabrir'}</button></p>`).join('')||'<p class="muted">Nenhum chamado.</p>'}</div>`}
+function addTicket(e){e.preventDefault();let f=new FormData(e.target);db.tickets.unshift({id:Date.now(),subject:f.get('subject'),details:f.get('details'),status:'aberto'});logHist('suporte','Chamado aberto: '+f.get('subject'));save();render()}
+function toggleTicket(id){let t=db.tickets.find(x=>x.id===id);t.status=t.status==='aberto'?'resolvido':'aberto';save();render()}
+function settingsCard(){return `<div class="card" id="configuracoes"><h2>⚙️ Configurações</h2><form onsubmit="saveSettings(event)"><label>Nome da empresa/painel</label><input name="company" value="${esc(db.settings.company||'Gestor Play')}"><label>Suporte (WhatsApp ou e-mail)</label><input name="support" value="${esc(db.settings.support||'')}" placeholder="Ex.: 35 99999-9999"><button>Salvar configurações</button></form></div>`}
+function saveSettings(e){e.preventDefault();let f=new FormData(e.target);db.settings={company:f.get('company'),support:f.get('support')};logHist('config','Configurações atualizadas');save();alert('Configurações salvas neste aparelho.');render()}
 function dash(){let cs=db.clients, venc=cs.filter(c=>daysLeft(c.due)<0), soon=cs.filter(c=>daysLeft(c.due)>=0&&daysLeft(c.due)<=7);
  $('#app').innerHTML=`
+ ${statusCard(cs,venc,soon)}
+ ${shortcuts()}
+ ${searchCatalog()}
  <p class="muted">✅ Piloto oficial: cadastre seus clientes reais. Os dados ficam salvos neste aparelho — exporte o backup com frequência. A cobrança Pix real entra quando o servidor/Mercado Pago for conectado.</p>
  ${waConnCard()}
  <div class="card"><h2>📲 WhatsApp Business API</h2>
@@ -222,20 +267,22 @@ function dash(){let cs=db.clients, venc=cs.filter(c=>daysLeft(c.due)<0), soon=cs
   <div class="card">Vencidos<h2>${venc.length}</h2></div>
   <div class="card">Vencem em 7 dias<h2>${soon.length}</h2></div>
   <div class="card">Valor mensal<h2>${brl(cs.reduce((a,c)=>a+ +c.value,0))}</h2></div></div>
- <div class="card" id="clientes"><h2>Clientes</h2><div style="overflow:auto"><table><tr><th>Nome</th><th>Plano</th><th>Valor</th><th>Vencimento</th><th>Ações</th></tr>
- ${cs.map(c=>`<tr><td><b>${esc(c.name)}</b><br><span class="muted">${esc(c.whats)}</span></td><td>${esc(c.plan)}</td><td>${brl(c.value)}</td>
+ <div class="card" id="clientes"><h2>Clientes</h2><div style="overflow:auto"><table><thead><tr><th>Nome</th><th>Plano</th><th>Valor</th><th>Vencimento</th><th>Ações</th></tr></thead><tbody>
+ ${cs.map(c=>`<tr data-status="${daysLeft(c.due)<0?'vencidos':daysLeft(c.due)<=7?'vencendo':'emdia'}" data-search="${esc((c.name+' '+c.whats+' '+c.plan).toLowerCase())}"><td><b>${esc(c.name)}</b><br><span class="muted">${esc(c.whats)}</span></td><td>${esc(c.plan)}</td><td>${brl(c.value)}</td>
  <td>${fmt(c.due)}<br>${badge(c)}</td><td><div class="row">
  <a class="btn green small" target="_blank" rel="noopener" href="${wa(c,db.msgs[daysLeft(c.due)<0?'vencido':'lembrete'])}">Lembrar 💬</a>
  <button class="small" onclick="pix(${c.id})">Pix</button>
  <button class="green small" onclick="renew(${c.id})">Renovar +30d</button>
  <button class="gray small" onclick="del(${c.id})">Excluir</button></div></td></tr>`).join('')||'<tr><td colspan=5>Nenhum cliente.</td></tr>'}
- </table></div></div>
+ </tbody></table></div></div>
  <div class="card" id="novo-cliente"><h2>Novo cliente</h2><form onsubmit="add(event)">
  <label>Nome</label><input name="name" required><label>WhatsApp (DDD+número)</label><input name="whats" required>
  <label>Plano</label><input name="plan" value="Mensal" required><label>Valor (R$)</label><input name="value" type="number" step="0.01" min="0" required>
  <label>Vencimento</label><input name="due" type="date" value="${addDays(today(),30)}" required>
  <label><input type="checkbox" name="optin" value="1" style="width:auto"> Aceitou receber marketing no WhatsApp (opt-in)</label>
  <button>Salvar cliente</button></form></div>
+ ${plansCard()}
+ ${reportsCard(cs,venc,soon)}
  <div class="card" id="mensagens"><h2>Mensagens personalizáveis</h2><p class="muted">Variáveis: {nome} {plano} {valor} {vencimento} {dias} {pix}</p>
  ${Object.keys(db.msgs).map(k=>`<label>${k}</label><textarea id="m_${k}" rows="3">${esc(db.msgs[k])}</textarea>`).join('')}
  <button onclick="saveMsgs()">Salvar mensagens</button></div>
@@ -244,15 +291,18 @@ function dash(){let cs=db.clients, venc=cs.filter(c=>daysLeft(c.due)<0), soon=cs
  <label>E-mail de recuperação</label><input id="accEmail" type="email" autocomplete="off" value="${esc((authData()||{}).email||'')}">
  <label>Senha atual (para confirmar)</label><input id="accPw" type="password" autocomplete="off">
  <button onclick="saveAccount()">Salvar e-mail</button></div>
+ ${historyCard()}
+ ${supportCard()}
+ ${settingsCard()}
  <div class="card" id="backup"><h2>Backup</h2>
  <p class="muted">✈️ <b>Backup via bot Telegram</b> (enviar arquivo e restaurar) fica no servidor, com token/chat só nas variáveis de ambiente — por segurança o token não fica neste piloto público. Aqui você exporta/importa o mesmo JSON; no painel hospedado, menu Backup → “Enviar backup para o Telegram” / “Restaurar do Telegram”.</p><div class="row">
  <button class="gray" onclick="exportB()">Exportar JSON</button>
  <label class="btn gray">Importar JSON<input type="file" accept=".json" hidden onchange="importB(event)"></label>
- <button class="gray" onclick="if(confirm('Apagar dados e acesso deste aparelho?')){localStorage.removeItem('ggp_piloto');localStorage.removeItem('ggp_piloto_auth');localStorage.removeItem('ggp_piloto_lock');localStorage.removeItem('ggp_piloto_reset');localStorage.removeItem('ggp_wa_connection');sessionStorage.removeItem('ggp_piloto_login');location.reload()}">Apagar dados do aparelho</button></div></div>`}
+ <button class="gray" onclick="if(confirm('Apagar dados e acesso deste aparelho?')){localStorage.removeItem('ggp_piloto');localStorage.removeItem('ggp_piloto_auth');localStorage.removeItem('ggp_piloto_lock');localStorage.removeItem('ggp_piloto_reset');localStorage.removeItem('ggp_wa_connection');sessionStorage.removeItem('ggp_piloto_login');location.reload()}">Apagar dados do aparelho</button></div></div><a class="support-float" href="#suporte" aria-label="Suporte">💬 Suporte</a>`;filterClients()}
 function add(e){e.preventDefault();let f=new FormData(e.target);
- db.clients.push({id:Date.now(),name:f.get('name'),whats:f.get('whats'),plan:f.get('plan'),value:+f.get('value'),due:f.get('due'),optin:f.get('optin')?1:0});save();render()}
+ let _n=f.get('name');db.clients.push({id:Date.now(),name:_n,whats:f.get('whats'),plan:f.get('plan'),value:+f.get('value'),due:f.get('due'),optin:f.get('optin')?1:0});logHist('cliente','Cliente cadastrado: '+_n);save();render()}
 function del(id){if(confirm('Excluir cliente?')){db.clients=db.clients.filter(c=>c.id!==id);save();render()}}
-function renew(id){let c=db.clients.find(x=>x.id===id);c.due=addDays(daysLeft(c.due)<0?today():c.due,30);save();render()}
+function renew(id){let c=db.clients.find(x=>x.id===id);c.due=addDays(daysLeft(c.due)<0?today():c.due,30);logHist('renovação','Cliente renovado +30d: '+c.name+' até '+fmt(c.due));save();render()}
 function saveMsgs(){for(let k in db.msgs)db.msgs[k]=$('#m_'+k).value;save();alert('Mensagens salvas neste aparelho.')}
 function pix(id){let c=db.clients.find(x=>x.id===id);
  $('#pixDlg').innerHTML=`<h2>Cobrança Pix</h2><p>${esc(c.name)} • ${brl(c.value)} • vence ${fmt(c.due)}</p>
