@@ -63,3 +63,10 @@ python3 test_password_reset.py  # cadastro e-mail + Conta + esqueci-senha
 python3 test_whatsapp.py  # template mock + dedupe/lote + webhook status/opt-out
 python3 test_marketing.py  # imagem/vídeo+texto + opt-in + tetos/frequência
 ```
+
+## Conectar WhatsApp por QR
+- Menu **WhatsApp API → Conectar WhatsApp por QR**: mostra status (**Desconectado / Aguardando escaneamento / Conectado / QR expirado**), QR/código visual da sessão segura do painel (expira em `WHATSAPP_CONNECTION_TTL_MINUTES`, padrão 10 min), botão **Gerar novo QR**, polling de status e **Desconectar**.
+- **Como escaneia de verdade:** o QR escaneável oficial é exibido pela **Meta** no fluxo **Embedded Signup/coexistência** do WhatsApp Business. Com `WHATSAPP_EMBEDDED_SIGNUP_APP_ID` + `WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID` configurados no servidor, o painel mostra **“Abrir conexão oficial Meta e escanear QR”**; o callback volta para `POST /whatsapp/conectar/callback`, é validado no servidor e o status vira **Conectado**.
+- **Segurança:** sessão de conexão guardada só como hash, com expiração e invalidação da anterior; login + CSRF em gerar/desconectar/callback; nenhum access token é salvo no banco/backup/navegador. Token permanente + Phone Number ID no ambiente também aparecem como **Conectado (Cloud API)**.
+- **Sem biblioteca não oficial:** não usamos WhatsApp Web/Baileys etc. (risco de banimento e sessão do aparelho). Sem app Meta configurado, o QR do painel é placeholder de integração e o status fica **Aguardando configuração Meta** — ele não conecta o WhatsApp comum. `WHATSAPP_CONNECTION_MOCK=1` só para teste local (botão simular escaneamento).
+- Teste: `python3 test_whatsapp_connection.py` (gerar QR → aguardando → conectado mock → desconectado).

@@ -55,6 +55,14 @@ WHATSAPP_MARKETING_DAILY_LIMIT = max(1, int(os.environ.get("WHATSAPP_MARKETING_D
 WHATSAPP_MARKETING_BATCH_LIMIT = max(1, int(os.environ.get("WHATSAPP_MARKETING_BATCH_LIMIT", "100")))
 WHATSAPP_MARKETING_FREQUENCY_DAYS = max(0, int(os.environ.get("WHATSAPP_MARKETING_FREQUENCY_DAYS", "7")))
 WHATSAPP_MARKETING_DELAY_SECONDS = max(0.0, float(os.environ.get("WHATSAPP_MARKETING_DELAY_SECONDS", "1")))
+# Conectar WhatsApp por QR: fluxo oficial Meta Embedded Signup / coexistência.
+# O QR que o WhatsApp Business escaneia é exibido pela Meta nesse fluxo;
+# não usamos biblioteca não oficial de WhatsApp Web nem guardamos sessão do aparelho.
+WHATSAPP_EMBEDDED_SIGNUP_APP_ID = os.environ.get("WHATSAPP_EMBEDDED_SIGNUP_APP_ID", "").strip()
+WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID = os.environ.get("WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID", "").strip()
+WHATSAPP_CONNECTED_DISPLAY_PHONE = os.environ.get("WHATSAPP_CONNECTED_DISPLAY_PHONE", "").strip()
+WHATSAPP_CONNECTION_TTL_MINUTES = max(2, int(os.environ.get("WHATSAPP_CONNECTION_TTL_MINUTES", "10")))
+WHATSAPP_CONNECTION_MOCK = os.environ.get("WHATSAPP_CONNECTION_MOCK", "0") == "1"
 
 def db():
     c = sqlite3.connect(DB); c.row_factory = sqlite3.Row
@@ -88,6 +96,12 @@ def db():
       campaign_id INT, client_id INT, wamid TEXT UNIQUE, to_number TEXT,
       status TEXT DEFAULT 'accepted', error TEXT DEFAULT '', created TEXT, updated_at TEXT,
       UNIQUE(campaign_id, client_id));
+    CREATE TABLE IF NOT EXISTS whatsapp_connection_sessions(id INTEGER PRIMARY KEY,
+      session_hash TEXT UNIQUE, status TEXT DEFAULT 'awaiting_configuration',
+      provider TEXT DEFAULT 'meta_embedded_signup', waba_id TEXT DEFAULT '',
+      phone_number_id TEXT DEFAULT '', display_phone TEXT DEFAULT '',
+      created_by INT, created TEXT, expires TEXT, connected_at TEXT DEFAULT '',
+      updated_at TEXT);
     """)
     ucols={r[1] for r in c.execute("PRAGMA table_info(users)")}
     if "email" not in ucols: c.execute("ALTER TABLE users ADD COLUMN email TEXT DEFAULT ''")
@@ -151,6 +165,108 @@ def render_template(body, cl, extra=None):
                  "{pix}": (extra or {}).get("pix", ""), "{link_pagamento}": (extra or {}).get("link_pagamento", "")}.items():
         out = out.replace(k, str(v))
     return out
+
+
+def whatsapp_embedded_signup_configured():
+    return bool(WHATSAPP_EMBEDDED_SIGNUP_APP_ID and WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID)
+
+def whatsapp_connection_state(c):
+    """Estado seguro da conexão: nunca devolve token/segredo/sessão bruta."""
+    now = datetime.now()
+    # Token permanente + Phone Number ID no servidor = número oficial conectado.
+    if not WHATSAPP_MOCK and WHATSAPP_ACCESS_TOKEN and WHATSAPP_PHONE_NUMBER_ID:
+        return {"status": "connected", "label": "Conectado", "source": "cloud_api",
+                "phone_number_id": WHATSAPP_PHONE_NUMBER_ID,
+                "display_phone": WHATSAPP_CONNECTED_DISPLAY_PHONE,
+                "expires": "", "session_code": "", "configured": True}
+    row = c.execute("SELECT * FROM whatsapp_connection_sessions ORDER BY id DESC LIMIT 1").fetchone()
+    if not row:
+        return {"status": "disconnected", "label": "Desconectado", "source": "none",
+                "phone_number_id": "", "display_phone": "", "expires": "",
+                "session_code": "", "configured": whatsapp_embedded_signup_configured()}
+    status = row["status"]
+    if status in ("awaiting_scan", "awaiting_configuration") and row["expires"] < now.isoformat():
+        c.execute("UPDATE whatsapp_connection_sessions SET status='expired',updated_at=? WHERE id=?",
+                  (now.isoformat(), row["id"])); c.commit(); status = "expired"
+    labels = {"connected": "Conectado", "awaiting_scan": "Aguardando escaneamento",
+              "awaiting_configuration": "Aguardando configuração Meta",
+              "expired": "QR expirado", "disconnected": "Desconectado", "failed": "Falha na conexão"}
+    return {"status": status, "label": labels.get(status, status), "source": row["provider"],
+            "phone_number_id": row["phone_number_id"] or "", "waba_id": row["waba_id"] or "",
+            "display_phone": row["display_phone"] or "", "expires": row["expires"] or "",
+            "session_code": (row["session_hash"] or "")[:10].upper(),
+            "configured": whatsapp_embedded_signup_configured() or WHATSAPP_CONNECTION_MOCK}
+
+def create_whatsapp_connection_session(c, user_id):
+    now = datetime.now()
+    c.execute("""UPDATE whatsapp_connection_sessions SET status='expired',updated_at=?
+        WHERE status IN ('awaiting_scan','awaiting_configuration')""", (now.isoformat(),))
+    token = secrets.token_urlsafe(32)
+    status = "awaiting_scan" if (whatsapp_embedded_signup_configured() or WHATSAPP_CONNECTION_MOCK) else "awaiting_configuration"
+    cur = c.execute("""INSERT INTO whatsapp_connection_sessions
+        (session_hash,status,created_by,created,expires,updated_at) VALUES(?,?,?,?,?,?)""",
+        (hashlib.sha256(token.encode()).hexdigest(), status, user_id, now.isoformat(),
+         (now + timedelta(minutes=WHATSAPP_CONNECTION_TTL_MINUTES)).isoformat(), now.isoformat()))
+    c.commit()
+    return c.execute("SELECT * FROM whatsapp_connection_sessions WHERE id=?", (cur.lastrowid,)).fetchone()
+
+def whatsapp_qr_placeholder_svg(seed, size=260):
+    """QR visual da sessão do painel (placeholder de integração).
+
+    Não é um QR do WhatsApp Web: o QR escaneável oficial é exibido pela Meta
+    no Embedded Signup/coexistência. O desenho deriva do hash da sessão e
+    serve para identificar visualmente a tentativa, sem expor token.
+    """
+    digest = hashlib.sha256((seed or "grupo-play").encode()).digest()
+    modules, cell = 25, size / 25
+    rects = []
+    def finder(x, y):
+        return (f'<rect x="{x*cell}" y="{y*cell}" width="{7*cell}" height="{7*cell}" fill="#111"/>'
+                f'<rect x="{(x+1)*cell}" y="{(y+1)*cell}" width="{5*cell}" height="{5*cell}" fill="#fff"/>'
+                f'<rect x="{(x+2)*cell}" y="{(y+2)*cell}" width="{3*cell}" height="{3*cell}" fill="#111"/>')
+    for y in range(modules):
+        for x in range(modules):
+            if (x < 8 and y < 8) or (x > 16 and y < 8) or (x < 8 and y > 16):
+                continue
+            bit = digest[(x * 31 + y * 17) % len(digest)] >> ((x + y) % 8) & 1
+            if bit:
+                rects.append(f'<rect x="{x*cell:.1f}" y="{y*cell:.1f}" width="{cell:.1f}" height="{cell:.1f}" fill="#111"/>')
+    return (f'<svg role="img" aria-label="QR de integração WhatsApp" width="{size}" height="{size}" '
+            f'viewBox="0 0 {size} {size}" style="background:#fff;border-radius:14px;padding:0">'
+            + "".join(rects) + finder(0, 0) + finder(18, 0) + finder(0, 18) + "</svg>")
+
+def complete_whatsapp_connection(c, code, waba_id="", phone_number_id="", display_phone=""):
+    """Conclui callback oficial/mock sem persistir access token no banco."""
+    now = datetime.now()
+    row = c.execute("""SELECT * FROM whatsapp_connection_sessions
+        WHERE status IN ('awaiting_scan','awaiting_configuration') ORDER BY id DESC LIMIT 1""").fetchone()
+    if not row or row["expires"] < now.isoformat():
+        raise ValueError("Sessão de conexão expirada. Gere um novo QR.")
+    if WHATSAPP_CONNECTION_MOCK:
+        if code != "mock-connected":
+            raise ValueError("Código de conexão mock inválido.")
+    else:
+        if not whatsapp_embedded_signup_configured():
+            raise ValueError("Configure WHATSAPP_EMBEDDED_SIGNUP_APP_ID e WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID no servidor.")
+        if not code:
+            raise ValueError("A Meta não devolveu o código de autorização.")
+        if WHATSAPP_APP_SECRET:
+            # Troca server-side apenas para validar o callback; o token retornado
+            # é descartado aqui. Envio continua exigindo token permanente no ambiente.
+            qs = urllib.parse.urlencode({"client_id": WHATSAPP_EMBEDDED_SIGNUP_APP_ID,
+                "client_secret": WHATSAPP_APP_SECRET, "code": code})
+            req = urllib.request.Request(
+                f"https://graph.facebook.com/{WHATSAPP_API_VERSION}/oauth/access_token?{qs}")
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                data = json.loads(resp.read() or b"{}")
+            if not data.get("access_token"):
+                raise ValueError("A Meta não confirmou a autorização.")
+    c.execute("""UPDATE whatsapp_connection_sessions SET status='connected',waba_id=?,
+        phone_number_id=?,display_phone=?,connected_at=?,updated_at=? WHERE id=?""",
+        ((waba_id or "")[:64], (phone_number_id or WHATSAPP_PHONE_NUMBER_ID or "")[:64],
+         (display_phone or "")[:32], now.isoformat(), now.isoformat(), row["id"]))
+    c.commit()
+    return whatsapp_connection_state(c)
 
 def whatsapp_template_values(cl):
     d = days_left(cl["due"])
@@ -498,7 +614,7 @@ button,.btn{background:#e11d48;color:#fff;border:0;padding:10px 16px;border-radi
 .btn.green{background:#16a34a}.btn.gray{background:#334155}.small{padding:6px 10px;font-size:13px}
 .badge{padding:3px 9px;border-radius:99px;font-size:12px;font-weight:700}
 .red{background:#7f1d1d}.orange{background:#9a3412}.yellow{background:#854d0e}.green{background:#14532d}
-form.inline{display:inline}.err{background:#7f1d1d;padding:10px;border-radius:9px}.ok{background:#14532d;padding:10px;border-radius:9px}
+form.inline{display:inline}.qrbox{text-align:center}.qrbox svg{max-width:100%;height:auto}.statusdot{display:inline-block;width:11px;height:11px;border-radius:50%;background:#64748b;margin-right:7px}.statusdot.connected{background:#22c55e}.statusdot.awaiting_scan,.statusdot.awaiting_configuration{background:#eab308}.err{background:#7f1d1d;padding:10px;border-radius:9px}.ok{background:#14532d;padding:10px;border-radius:9px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}label{font-size:13px;color:#cbd5e1}"""
 
 def page(title, body, user=None):
@@ -649,6 +765,11 @@ class H(BaseHTTPRequestHandler):
             ck = SimpleCookie(self.headers.get("Cookie", ""))
             if "sess" in ck: c.execute("DELETE FROM sessions WHERE token=?", (ck["sess"].value,)); c.commit()
             return self.redirect("/login", {"Set-Cookie": "sess=; Max-Age=0; Path=/"})
+        if path == "/whatsapp/conectar/status":
+            body = json.dumps(whatsapp_connection_state(c), ensure_ascii=False).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(body)))
+            self.end_headers(); self.wfile.write(body); return
         if path == "/conta":
             user = c.execute("SELECT * FROM users WHERE id=?", (sess["user_id"],)).fetchone()
             ok = "<p class=ok>E-mail atualizado.</p>" if q.get("ok") else ""
@@ -709,7 +830,50 @@ class H(BaseHTTPRequestHandler):
                 {('<br><small>'+esc(m['error'])+'</small>') if m['error'] else ''}</td>
                 <td><small>{esc(m['wamid'] or '-')}</small></td><td>{esc((m['updated_at'] or '')[:16].replace('T',' '))}</td></tr>"""
                 for m in msgs) or "<tr><td colspan=6>Nenhuma notificação enviada ainda.</td></tr>"
+            conn = whatsapp_connection_state(c)
+            conn_row = c.execute("SELECT * FROM whatsapp_connection_sessions ORDER BY id DESC LIMIT 1").fetchone()
+            qr_seed = conn_row["session_hash"] if conn_row else "grupo-play-sem-sessao"
+            expires_txt = ""
+            if conn["expires"]:
+                try: expires_txt = datetime.fromisoformat(conn["expires"]).strftime("%d/%m/%Y %H:%M")
+                except Exception: expires_txt = conn["expires"]
+            official_btn = ""
+            if whatsapp_embedded_signup_configured() and conn["status"] != "connected":
+                official_btn = f"""<button class="btn green" type=button onclick="launchWhatsAppSignup()">Abrir conexão oficial Meta e escanear QR</button>
+                <script>
+                window.fbAsyncInit=function(){{FB.init({{appId:{json.dumps(WHATSAPP_EMBEDDED_SIGNUP_APP_ID)},autoLogAppEvents:true,xfbml:true,version:{json.dumps(WHATSAPP_API_VERSION)}}});}};
+                (function(d,s,id){{var js,fjs=d.getElementsByTagName(s)[0];if(d.getElementById(id))return;js=d.createElement(s);js.id=id;js.src='https://connect.facebook.net/pt_BR/sdk.js';fjs.parentNode.insertBefore(js,fjs);}})(document,'script','facebook-jssdk');
+                let waSignupData={{}};
+                window.addEventListener('message',function(event){{if(!String(event.origin).endsWith('facebook.com'))return;try{{let data=JSON.parse(event.data);if(data.type==='WA_EMBEDDED_SIGNUP')waSignupData=data.data||{{}};}}catch(e){{}}}});
+                function launchWhatsAppSignup(){{FB.login(function(response){{let code=response&&response.authResponse&&response.authResponse.code;if(!code){{alert('Conexão não concluída na Meta.');return;}}
+                let f=document.createElement('form');f.method='post';f.action='/whatsapp/conectar/callback';
+                [['csrf',{json.dumps(sess["csrf"])}],['code',code],['waba_id',waSignupData.waba_id||''],['phone_number_id',waSignupData.phone_number_id||'']].forEach(function(pair){{let i=document.createElement('input');i.type='hidden';i.name=pair[0];i.value=pair[1];f.appendChild(i);}});
+                document.body.appendChild(f);f.submit();}},{{config_id:{json.dumps(WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID)},response_type:'code',override_default_response_type:true,extras:{{setup:{{}},featureType:'whatsapp_business_app_onboarding',sessionInfoVersion:'3'}}}});}}
+                </script>"""
+            mock_btn = ""
+            if WHATSAPP_CONNECTION_MOCK and conn["status"] in ("awaiting_scan", "awaiting_configuration"):
+                mock_btn = f"""<form method=post action=/whatsapp/conectar/callback>
+                <input type=hidden name=csrf value={sess['csrf']}><input type=hidden name=code value=mock-connected>
+                <button class="btn gray small">Simular escaneamento (MOCK)</button></form>"""
+            disconnect_btn = ""
+            if conn["status"] == "connected" and conn["source"] != "cloud_api":
+                disconnect_btn = f"""<form method=post action=/whatsapp/conectar/desconectar
+                onsubmit="return confirm('Desconectar este WhatsApp do painel?')">
+                <input type=hidden name=csrf value={sess['csrf']}><button class="btn gray small">Desconectar</button></form>"""
+            connection_card = f"""<div class="card qrbox"><h2>📷 Conectar WhatsApp por QR</h2>
+            <p><span class="statusdot {esc(conn['status'])}"></span><b id=waConnStatus>{esc(conn['label'])}</b>
+            {('• ' + esc(conn['display_phone'])) if conn['display_phone'] else ''}
+            {('<br><small>Sessão ' + esc(conn['session_code']) + (' • expira ' + esc(expires_txt) if expires_txt else '') + '</small>') if conn['session_code'] else ''}</p>
+            {whatsapp_qr_placeholder_svg(qr_seed)}
+            <p><small>Este é o QR/código visual da sessão segura do painel. O QR escaneável oficial é exibido pela Meta no fluxo de conexão/coexistência — abra pelo botão oficial e escaneie com o WhatsApp Business. Não usamos biblioteca não oficial de WhatsApp Web.</small></p>
+            <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+            <form method=post action=/whatsapp/conectar/iniciar><input type=hidden name=csrf value={sess['csrf']}>
+            <button class="btn green">{'Gerar novo QR' if conn_row else 'Gerar QR de conexão'}</button></form>
+            {official_btn}{mock_btn}{disconnect_btn}</div>
+            <p><small>{'Meta Embedded Signup configurado.' if whatsapp_embedded_signup_configured() else 'Para escanear de verdade, configure WHATSAPP_EMBEDDED_SIGNUP_APP_ID e WHATSAPP_EMBEDDED_SIGNUP_CONFIG_ID no servidor (app Meta aprovado).'} Status atualiza automaticamente.</small></p>
+            <script>setInterval(function(){{fetch('/whatsapp/conectar/status').then(function(r){{return r.json()}}).then(function(d){{let e=document.getElementById('waConnStatus');if(e&&d.label)e.textContent=d.label;if(d.status==='connected')location.reload();}}).catch(function(){{}});}},5000);</script></div>"""
             return self.send_html(page("WhatsApp API", f"""<h1>WhatsApp Business Cloud API</h1>{aviso}
+            {connection_card}
             <div class=grid>
             <div class=card><h3>Estado: {estado}</h3>
             <p>Phone Number ID: <b>{esc(phone_mask)}</b><br>Access token: <b>{token_estado}</b><br>
@@ -1033,6 +1197,20 @@ class H(BaseHTTPRequestHandler):
                 return self.redirect("/conta?e=1")
             c.execute("UPDATE users SET email=? WHERE id=?", (email, user["id"])); c.commit()
             return self.redirect("/conta?ok=1")
+        if path == "/whatsapp/conectar/iniciar":
+            create_whatsapp_connection_session(c, sess["user_id"])
+            return self.redirect("/whatsapp")
+        if path == "/whatsapp/conectar/callback":
+            try:
+                complete_whatsapp_connection(c, f.get("code", ""), f.get("waba_id", ""),
+                    f.get("phone_number_id", ""), f.get("display_phone", ""))
+            except Exception as e:
+                return self.redirect("/whatsapp?e=" + urllib.parse.quote(str(e)[:300]))
+            return self.redirect("/whatsapp")
+        if path == "/whatsapp/conectar/desconectar":
+            c.execute("""UPDATE whatsapp_connection_sessions SET status='disconnected',updated_at=?
+                WHERE status='connected'""", (datetime.now().isoformat(),)); c.commit()
+            return self.redirect("/whatsapp")
         if path == "/cliente/novo" or re.fullmatch(r"/cliente/\d+", path):
             try: value = float(f.get("value", "0").replace(".", "").replace(",", ".") or 0)
             except ValueError: value = 0
@@ -1144,7 +1322,7 @@ class H(BaseHTTPRequestHandler):
             if f.get("replace"):
                 c.execute("DELETE FROM payments"); c.execute("DELETE FROM notifications")
                 c.execute("DELETE FROM whatsapp_messages"); c.execute("DELETE FROM marketing_recipients")
-                c.execute("DELETE FROM marketing_campaigns")
+                c.execute("DELETE FROM marketing_campaigns"); c.execute("DELETE FROM whatsapp_connection_sessions")
                 c.execute("DELETE FROM clients"); c.execute("DELETE FROM templates")
             for cl in data.get("clients", []):
                 c.execute("""INSERT OR REPLACE INTO clients(id,name,whatsapp,value,plan,due,notes,active,created,email,renewal_days,whatsapp_opt_out,whatsapp_opt_in,whatsapp_opt_in_at)
