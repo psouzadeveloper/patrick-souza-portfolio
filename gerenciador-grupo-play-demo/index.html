@@ -119,6 +119,8 @@ function wa(c,msg){let n=c.whats.replace(/\D/g,'');if(n.length<=11)n='55'+n;
 function dash(){let cs=db.clients, venc=cs.filter(c=>daysLeft(c.due)<0), soon=cs.filter(c=>daysLeft(c.due)>=0&&daysLeft(c.due)<=7);
  $('#app').innerHTML=`
  <p class="muted">✅ Piloto oficial: cadastre seus clientes reais. Os dados ficam salvos neste aparelho — exporte o backup com frequência. A cobrança Pix real entra quando o servidor/Mercado Pago for conectado.</p>
+ <div class="card"><h2>📲 WhatsApp Business API</h2>
+ <p class="muted">O envio direto de notificação de vencimento (template aprovado da Meta, status sent/delivered/read/failed e opt-out PARAR) já está implementado no backend do Gerenciador. Neste piloto público o token da Meta <b>não</b> fica no navegador por segurança — ele vai só no servidor. Aqui o botão “Lembrar 💬” continua abrindo o WhatsApp com a mensagem pronta; ao hospedar o backend e conectar o número oficial, o painel passa a notificar sozinho.</p></div>
  <div class="cards">
   <div class="card">Clientes<h2>${cs.length}</h2></div>
   <div class="card">Vencidos<h2>${venc.length}</h2></div>
