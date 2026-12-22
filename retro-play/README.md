@@ -24,3 +24,12 @@ Este piloto guarda login/jogos localmente no aparelho. Para clientes em vários 
 
 ## Acesso ADM
 O primeiro cadastro neste aparelho vira **ADM** (Patrick deve se cadastrar primeiro). Os próximos cadastros são **clientes (usuário comum)**. O ADM vê painel com usuários/jogos locais, pode promover/rebaixar, redefinir senha e excluir usuário/jogos neste navegador.
+
+## Login separado + girar tela
+- Tela de login separada estilo Gestor Play (card central escuro, logo, campos vazios, botão Entrar vermelho em largura total). Sem login, só a tela de acesso aparece.
+- Botão **🔄 Girar tela** no player: gira o jogo 0°/90°/180°/270° e tenta travar a orientação do aparelho; Tela cheia tenta paisagem.
+
+## ADM x cliente
+- Só o **ADM adiciona jogos** (upload visível só para ADM) e **cria usuário do cliente com vencimento** no Painel ADM (também pode alterar o vencimento depois).
+- **Cliente só joga**: vê os jogos liberados pelo ADM, sem upload e sem excluir. Acesso vencido não entra até o ADM renovar.
+- Depois do primeiro cadastro (ADM), não há autocadastro: usuário novo só pelo ADM.
