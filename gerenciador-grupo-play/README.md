@@ -45,6 +45,15 @@ Para parar: Ctrl+C no terminal. Porta diferente: `PORT=9000 python3 app.py`.
 - **Para produção (passos do Patrick na Meta):** criar app com caso de uso WhatsApp + conta WhatsApp Business, registrar número dedicado (não pode estar ativo no app comum), gerar token permanente de system user com `whatsapp_business_messaging`, aprovar o template, hospedar o painel com HTTPS, definir as variáveis acima e cadastrar o webhook `PUBLIC_BASE_URL/webhook/whatsapp` assinando o campo **messages**. A Meta cobra por mensagem de template entregue (categoria/país) e impõe limites de envio por qualidade do número.
 - O piloto estático no GitHub Pages **não** guarda token nem chama a API (seria público/inseguro): o envio real é neste backend hospedado.
 
+## Automação WhatsApp (autoresponder oficial 1x1)
+- **Menu 🤖 Automação WhatsApp**: liga/desliga o autoresponder, edita boas-vindas, fallback, mensagem fora do horário, dias/horário comercial, cooldown e teto diário por contato.
+- **Fluxo por palavras-chave**: regras editáveis com correspondência *contém/exata/começa com*, prioridade, etapa em que vale e próxima etapa. Fluxo padrão: `oi/menu` → `1/planos`, `2/renovar/Pix`, `3/suporte` (pausa o robô para atendimento humano até responder `menu`) e `vencimento`. Variáveis: `{nome} {plano} {valor} {vencimento} {dias}`.
+- **Quem recebe**: qualquer pessoa que mandar mensagem para o número oficial conectado — cliente cadastrado ou contato novo — sempre em conversa **individual 1x1** pela Cloud API, respondendo dentro da janela aberta pela própria pessoa. Não lê grupos, não extrai números de grupos/contatos e não usa WhatsApp Web/biblioteca não oficial.
+- **Opt-out**: `PARAR` (também stop/sair/cancelar/descadastrar) registra opt-out sem responder e bloqueia novas automações/marketing; `VOLTAR` reativa e confirma. Webhook repetido com o mesmo `wamid` não responde de novo.
+- **Anti-spam/custo**: cooldown da mesma ação/regra, teto de respostas por contato/dia, histórico com status sent/delivered/read/failed pelo webhook e simulador no painel. Em **MOCK**, o simulador registra a resposta de teste sem enviar; com API real, ele mostra só prévia.
+- **Horário**: fuso por `WHATSAPP_AUTOMATION_TIMEZONE` (padrão `America/Sao_Paulo`); fora dos dias/horário configurados, responde a mensagem de fora do horário (se ligada).
+- Configuração/regras/contatos/eventos entram no backup JSON/Telegram, sem tokens. Para valer, o backend precisa estar hospedado com HTTPS e o webhook da Meta assinando **messages**.
+
 ## Marketing em massa (imagem/vídeo + texto)
 - **Badge de conexão**: o topo do painel mostra **🟢 WHATSAPP CONECTADO** só com login + WhatsApp conectado; sem login, aguardando escaneamento ou desconectado mostra **🔴 WHATSAPP DESCONECTADO**.
 - **Menu 🚀 Marketing** (opção visível no menu do painel): criar campanha **🖼️ imagem + texto** ou **🎬 vídeo + texto** (URL pública HTTPS da mídia ou `media_id` da Meta), texto da oferta, template, público e teto do disparo; prévia da mídia/texto e botão **Disparar** com contadores aceitos/enviados/entregues/lidos/falhas (status pelo mesmo webhook).
@@ -67,6 +76,7 @@ python3 test_mock.py   # Pix mock + webhook + renovação idempotente + backup
 python3 test_login_lock.py  # 8 falhas -> IP bloqueado 30 min
 python3 test_password_reset.py  # cadastro e-mail + Conta + esqueci-senha
 python3 test_whatsapp.py  # template mock + dedupe/lote + webhook status/opt-out
+python3 test_automation.py  # autoresponder 1x1 + regras/horário/cooldown/opt-out/backup
 python3 test_marketing.py  # imagem/vídeo+texto + opt-in + tetos/frequência
 ```
 
