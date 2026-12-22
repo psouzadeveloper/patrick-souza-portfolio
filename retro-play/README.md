@@ -51,3 +51,10 @@ O primeiro cadastro neste aparelho vira **ADM** (Patrick deve se cadastrar prime
 - **ADM adiciona → cliente vê:** jogo salvo pelo ADM é marcado como liberado e aparece automaticamente para o cliente na categoria do sistema (mesmo aparelho, piloto local).
 - **Capa do jogo:** ADM pode enviar imagem de capa opcional ao adicionar; cliente vê a capa no card. Sem capa, gera capa padrão com ícone do sistema, nome do jogo e Play TV Retro (sem arte de terceiros).
 - **Controle/teclado só na emulação:** seção e botão de configuração só aparecem com o jogo aberto (botão 🎮 Controle / teclado no player). No console do cliente e na biblioteca do ADM, fora do jogo, não aparece.
+
+## Correção 2026-12-22 — usuário Teste entrando como ADM
+- Existe **um único ADM** por aparelho: o cadastro mais antigo (Patrick, cadastrado primeiro). Login só é ADM se for essa conta original com `role:'admin'` + `isAdmin:true`.
+- Usuário criado pelo ADM é sempre **cliente** (`role:'cliente'`, `isAdmin:false`), mesmo chamando "Teste".
+- Botão "Tornar ADM" removido (evita promoção acidental).
+- Reparo automático de dados antigos: se outro usuário estiver marcado admin/isAdmin, é rebaixado para cliente ao abrir, sem apagar usuário/vencimento/jogos; ADM vê aviso da correção no painel.
+- Sessão antiga de usuário inexistente é limpa. Versão: `2026-12-22-teste-cliente-sem-adm` (fechar/reabrir APK/navegador se mostrar versão antiga).
