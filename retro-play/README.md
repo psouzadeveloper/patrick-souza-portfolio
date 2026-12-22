@@ -75,3 +75,11 @@ O primeiro cadastro neste aparelho vira **ADM** (Patrick deve se cadastrar prime
 - Sessão é revalidada a cada load/render a partir do registro reparado. Painel ADM/upload só para ADM válido; Teste vê console com capas/categorias/vencimento, sem input de arquivo.
 - Causa do bug anterior: a trava antiga mantinha o ADM mais antigo; se Teste era o primeiro/único cadastro no link, ele era o "keeper" e o setup só abria com zero usuários.
 - Versão/cache: `2026-12-22-teste-nunca-adm-v2` / `20261222-teste-nunca-adm-v2`. No notebook, fechar/reabrir o link; se vier versão antiga, **Ctrl+F5**. Depois entrar como Teste (cliente) ou sair e criar o ADM Patrick se o setup estiver pendente.
+
+## Capa por link (2026-12-22)
+- Patrick: "a capa do jogo ao inves de subir a imagem coloca para colocar o link da imagem que agente coloca e ja sobe a imagem".
+- ADM **não sobe arquivo de capa**: cola o **link da imagem** (`http://`/`https://`) ao adicionar o jogo e a **prévia aparece automaticamente**; ao salvar, o cliente vê a capa no card e escolhe o jogo por ela.
+- Se o site da imagem permitir (CORS), o sistema baixa e guarda a capa neste aparelho (`dataURL`, até 4 MB) para abrir mesmo offline; se bloquear, salva só o link e exibe direto dele. Link inválido é recusado; link quebrado cai na capa padrão (nome + sistema).
+- Jogos já salvos com capa antiga (arquivo/`dataURL`) continuam exibindo. No Painel ADM, cada jogo tem campo **Link da capa** + **Salvar capa** para trocar/remover a capa depois.
+- Cliente continua sem upload e sem campo de link: só vê a capa escolhida pelo ADM.
+- Versão/cache: `2026-12-22-capa-por-link` / `20261222-capa-por-link`. No notebook, fechar/reabrir o link; se vier versão antiga, **Ctrl+F5**.
