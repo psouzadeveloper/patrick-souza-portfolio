@@ -1,12 +1,12 @@
 # Play TV Retro
 
-Emulador retro web (piloto) com login local, upload do arquivo do cliente e biblioteca salva no navegador (IndexedDB).
+Emulador retro web (piloto) com login local, jogos adicionados pelo ADM e biblioteca salva no navegador (IndexedDB).
 
 ## Sistemas na web
 - Super Nintendo (SNES)
 - Game Boy / Color e Game Boy Advance
 - Sega Mega Drive
-- PlayStation 1 (BIOS pode ser necessária, enviada pelo cliente)
+- PlayStation 1 (BIOS pode ser necessária, enviada pelo ADM)
 - NES
 - Arcade / Fliperama (FBNeo, core `arcade`) — ROM .zip com nome original do set; Neo Geo pode exigir `neogeo.zip` como BIOS
 - Arcade / Fliperama (MAME 2003, core `mame2003`) — ROM .zip com nome original do set
@@ -17,7 +17,7 @@ Motor: EmulatorJS via CDN (`https://cdn.emulatorjs.org/stable/data/`).
 Não rodam de forma prática no navegador/TV Box comum. Exigem emulador nativo e hardware bem mais forte. Não incluídos nesta versão web.
 
 ## Direitos
-O sistema não fornece jogos. O cliente envia apenas arquivos que tem direito de usar.
+O sistema não fornece jogos. O ADM adiciona apenas arquivos que tem direito de usar; o cliente só joga.
 
 ## Produção
 Este piloto guarda login/jogos localmente no aparelho. Para clientes em vários aparelhos: servidor com contas, armazenamento, HTTPS, limites de upload e moderação.
@@ -45,3 +45,9 @@ O primeiro cadastro neste aparelho vira **ADM** (Patrick deve se cadastrar prime
 - **Teclado configurável** do mesmo jeito (toque e aperte a tecla; setas/Espaço/Shift/Ctrl/Alt/Tab/Enter incluídos), com presets setas+Z/X e WASD+J/K.
 - Presets de controle: padrão Xbox/PS, trocar A↔B e X↔Y (Nintendo), direcional no analógico esquerdo, restaurar tudo.
 - Salvo **por usuário** neste aparelho (`localStorage`) e aplicado via `EJS_defaultControls` ao abrir o jogo; se já estiver jogando, trocar de jogo/reabrir para aplicar.
+
+## Correção 2026-12-22 (feedback do Patrick)
+- **Cliente sem upload nenhum:** as seções de sistemas/upload/painel ADM são removidas do DOM para cliente e deslogado (não existe input de arquivo nem texto de upload na tela do cliente). Cliente só vê jogos por categoria, vencimento e ▶ Jogar.
+- **ADM adiciona → cliente vê:** jogo salvo pelo ADM é marcado como liberado e aparece automaticamente para o cliente na categoria do sistema (mesmo aparelho, piloto local).
+- **Capa do jogo:** ADM pode enviar imagem de capa opcional ao adicionar; cliente vê a capa no card. Sem capa, gera capa padrão com ícone do sistema, nome do jogo e Play TV Retro (sem arte de terceiros).
+- **Controle/teclado só na emulação:** seção e botão de configuração só aparecem com o jogo aberto (botão 🎮 Controle / teclado no player). No console do cliente e na biblioteca do ADM, fora do jogo, não aparece.
