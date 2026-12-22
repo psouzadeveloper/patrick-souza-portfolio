@@ -83,3 +83,13 @@ O primeiro cadastro neste aparelho vira **ADM** (Patrick deve se cadastrar prime
 - Jogos já salvos com capa antiga (arquivo/`dataURL`) continuam exibindo. No Painel ADM, cada jogo tem campo **Link da capa** + **Salvar capa** para trocar/remover a capa depois.
 - Cliente continua sem upload e sem campo de link: só vê a capa escolhida pelo ADM.
 - Versão/cache: `2026-12-22-capa-por-link` / `20261222-capa-por-link`. No notebook, fechar/reabrir o link; se vier versão antiga, **Ctrl+F5**.
+
+## Link de emulação (2026-12-22)
+- Patrick: "coloque opoçao de link de emulação aonde ue possa colocar ja o jogo emulado".
+- ADM escolhe o tipo ao adicionar: **📁 Arquivo do jogo** ou **🔗 Link de emulação**. No link, informa nome, categoria/sistema (selecionado acima), link da capa opcional, URL de emulação `http://`/`https://` e confirma direito de uso. Botão **Testar link** mostra prévia incorporada e opção de abrir o teste em nova aba.
+- Cliente vê o mesmo card com capa/categoria e clica **▶ Jogar**: o jogo abre incorporado em iframe (tela cheia/girar/controle-teclado durante a emulação). Se o site bloquear incorporação (X-Frame-Options/CSP), aparece **Abrir jogo em nova aba**.
+- Iframe com `sandbox`, `allow` (fullscreen/gamepad/autoplay) e `referrerpolicy`. URL só `http/https`; `javascript:`, `data:` e `file:` são bloqueados.
+- A Play TV Retro não fornece jogos nem links: só entra link que o ADM Patrick inserir e confirmar direito de uso.
+- Painel ADM edita o link (**Salvar link**) ou remove (**Remover link**, sai da biblioteca do cliente). Jogos por arquivo existentes continuam iguais.
+- Cliente continua sem upload e sem campo de link; **Teste nunca é ADM**.
+- Versão/cache: `2026-12-22-link-de-emulacao` / `20261222-link-de-emulacao`. No notebook, fechar/reabrir o link; se vier versão antiga, **Ctrl+F5**.
