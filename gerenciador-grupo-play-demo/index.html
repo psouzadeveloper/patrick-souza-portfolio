@@ -120,7 +120,8 @@ function dash(){let cs=db.clients, venc=cs.filter(c=>daysLeft(c.due)<0), soon=cs
  $('#app').innerHTML=`
  <p class="muted">✅ Piloto oficial: cadastre seus clientes reais. Os dados ficam salvos neste aparelho — exporte o backup com frequência. A cobrança Pix real entra quando o servidor/Mercado Pago for conectado.</p>
  <div class="card"><h2>📲 WhatsApp Business API</h2>
- <p class="muted">O envio direto de notificação de vencimento (template aprovado da Meta, status sent/delivered/read/failed e opt-out PARAR) já está implementado no backend do Gerenciador. Neste piloto público o token da Meta <b>não</b> fica no navegador por segurança — ele vai só no servidor. Aqui o botão “Lembrar 💬” continua abrindo o WhatsApp com a mensagem pronta; ao hospedar o backend e conectar o número oficial, o painel passa a notificar sozinho.</p></div>
+ <p class="muted">O envio direto de notificação de vencimento (template aprovado da Meta, status sent/delivered/read/failed e opt-out PARAR) já está implementado no backend do Gerenciador. Neste piloto público o token da Meta <b>não</b> fica no navegador por segurança — ele vai só no servidor. Aqui o botão “Lembrar 💬” continua abrindo o WhatsApp com a mensagem pronta; ao hospedar o backend e conectar o número oficial, o painel passa a notificar sozinho.</p>
+ <p class="muted">🚀 <b>Marketing em massa (imagem/vídeo + texto)</b> também está no backend: campanha com mídia + texto, só para clientes com <b>opt-in</b> marcado, com teto diário, teto por disparo e frequência mínima por cliente. Marque o opt-in ao cadastrar quem aceitou receber ofertas.</p></div>
  <div class="cards">
   <div class="card">Clientes<h2>${cs.length}</h2></div>
   <div class="card">Vencidos<h2>${venc.length}</h2></div>
@@ -138,6 +139,7 @@ function dash(){let cs=db.clients, venc=cs.filter(c=>daysLeft(c.due)<0), soon=cs
  <label>Nome</label><input name="name" required><label>WhatsApp (DDD+número)</label><input name="whats" required>
  <label>Plano</label><input name="plan" value="Mensal" required><label>Valor (R$)</label><input name="value" type="number" step="0.01" min="0" required>
  <label>Vencimento</label><input name="due" type="date" value="${addDays(today(),30)}" required>
+ <label><input type="checkbox" name="optin" value="1" style="width:auto"> Aceitou receber marketing no WhatsApp (opt-in)</label>
  <button>Salvar cliente</button></form></div>
  <div class="card"><h2>Mensagens personalizáveis</h2><p class="muted">Variáveis: {nome} {plano} {valor} {vencimento} {dias} {pix}</p>
  ${Object.keys(db.msgs).map(k=>`<label>${k}</label><textarea id="m_${k}" rows="3">${esc(db.msgs[k])}</textarea>`).join('')}
@@ -152,7 +154,7 @@ function dash(){let cs=db.clients, venc=cs.filter(c=>daysLeft(c.due)<0), soon=cs
  <label class="btn gray">Importar JSON<input type="file" accept=".json" hidden onchange="importB(event)"></label>
  <button class="gray" onclick="if(confirm('Apagar dados e acesso deste aparelho?')){localStorage.removeItem('ggp_piloto');localStorage.removeItem('ggp_piloto_auth');localStorage.removeItem('ggp_piloto_lock');localStorage.removeItem('ggp_piloto_reset');sessionStorage.removeItem('ggp_piloto_login');location.reload()}">Apagar dados do aparelho</button></div></div>`}
 function add(e){e.preventDefault();let f=new FormData(e.target);
- db.clients.push({id:Date.now(),name:f.get('name'),whats:f.get('whats'),plan:f.get('plan'),value:+f.get('value'),due:f.get('due')});save();render()}
+ db.clients.push({id:Date.now(),name:f.get('name'),whats:f.get('whats'),plan:f.get('plan'),value:+f.get('value'),due:f.get('due'),optin:f.get('optin')?1:0});save();render()}
 function del(id){if(confirm('Excluir cliente?')){db.clients=db.clients.filter(c=>c.id!==id);save();render()}}
 function renew(id){let c=db.clients.find(x=>x.id===id);c.due=addDays(daysLeft(c.due)<0?today():c.due,30);save();render()}
 function saveMsgs(){for(let k in db.msgs)db.msgs[k]=$('#m_'+k).value;save();alert('Mensagens salvas neste aparelho.')}
