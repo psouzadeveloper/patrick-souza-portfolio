@@ -37,3 +37,11 @@ O primeiro cadastro neste aparelho vira **ADM** (Patrick deve se cadastrar prime
 ## Ambientes separados
 - **Cliente = console:** tela "🎮 Escolha um jogo", categorias por sistema (Todos, SNES, Arcade, Game Boy, Sega, PS1...) com contagem, cards grandes e botão ▶ Jogar em largura total. Sem upload, sem sistemas, sem painel.
 - **ADM = painel diferente:** fundo preto/grafite/vermelho estilo Gestor, sem hero/console; vê escolha de sistema, upload, biblioteca com excluir e Painel ADM (usuários/vencimento).
+
+## Controle USB + teclado configuráveis (cliente)
+- Seção **🎮 Controle USB e teclado** visível para cliente e ADM (atalho no console do cliente e no player).
+- Detecta controle de emulador **USB/Bluetooth** via Gamepad API (PC, celular com OTG, TV Box): mostra nome/botões, teste ao vivo dos botões apertados e teste de vibração quando o controle/navegador expõe.
+- **Configurável por botão do jogo** (direcional, A/B/X/Y, L/R/L2/R2, Select, Start, L3/R3) para **Jogador 1 e Jogador 2** (1º controle conectado = P1, 2º = P2): toque em configurar e aperte o botão/direcional/analógico do controle — inclusive controles genéricos não-padrão (botões extras e eixos). Se o botão já estiver em uso, troca de lugar.
+- **Teclado configurável** do mesmo jeito (toque e aperte a tecla; setas/Espaço/Shift/Ctrl/Alt/Tab/Enter incluídos), com presets setas+Z/X e WASD+J/K.
+- Presets de controle: padrão Xbox/PS, trocar A↔B e X↔Y (Nintendo), direcional no analógico esquerdo, restaurar tudo.
+- Salvo **por usuário** neste aparelho (`localStorage`) e aplicado via `EJS_defaultControls` ao abrir o jogo; se já estiver jogando, trocar de jogo/reabrir para aplicar.

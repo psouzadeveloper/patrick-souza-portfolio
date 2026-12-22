@@ -69,6 +69,20 @@ body.role-admin .card{background:#101114;border-color:#ffffff1f;border-radius:18
 body.role-admin .brand span{color:#ff241f}
 body.role-admin #consoleHome{display:none!important}
 body.role-admin .sys.active{border-color:#e10600;box-shadow:0 0 0 1px #e10600}
+/* Controle USB + teclado configuráveis */
+.pad-head,.pad-row{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:10px;align-items:center}
+.pad-head{font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:#c4b5fd;margin:14px 0 6px}
+.pad-row{padding:8px 0;border-top:1px solid #ffffff14}
+.pad-row b{font-size:16px}
+.padbtn{border:1px solid #ffffff2b;background:#1e1b33;color:#fff;border-radius:12px;padding:11px 10px;font-weight:800;width:100%}
+.padbtn:hover{border-color:#22d3ee}
+.padbtn.listening{background:#e11d48;border-color:#fb7185;animation:padpulse 1s infinite}
+@keyframes padpulse{50%{opacity:.55}}
+.pad-status{border:1px solid #22d3ee55;background:#22d3ee0d;border-radius:16px;padding:14px 16px;line-height:1.55}
+.pad-live{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;color:#86efac;min-height:22px}
+.ptab{border:2px solid #ffffff22;background:#120d24;color:#fff;border-radius:14px;padding:11px 18px;font-weight:900}
+.ptab.active{border-color:#e11d48;box-shadow:0 0 0 1px #e11d48}
+@media(max-width:640px){.pad-head{display:none}.pad-row{grid-template-columns:1fr 1fr}.pad-row b{grid-column:1/-1}}
 </style>
 </head>
 <body class="logged-out">
@@ -107,6 +121,7 @@ body.role-admin .sys.active{border-color:#e10600;box-shadow:0 0 0 1px #e10600}
 <div class="console-title">🎮 Escolha um jogo</div>
 <p class="muted" id="consoleSub">Categorias por sistema. Toque numa categoria e depois em ▶ Jogar.</p>
 <div class="cats" id="consoleCats"></div>
+<div class="row" style="margin-top:16px"><button class="btn alt" type="button" onclick="document.getElementById('padCard').scrollIntoView({behavior:'smooth'})">🎮 Configurar controle USB / teclado</button></div>
 </section>
 <section class="card" id="sistemas">
 <h2>1. Escolha o sistema</h2>
@@ -139,6 +154,7 @@ body.role-admin .sys.active{border-color:#e10600;box-shadow:0 0 0 1px #e10600}
 
 <section class="card hidden" id="playerCard" style="margin-top:18px">
 <div class="playerbar"><b id="nowPlaying">Jogando</b><div class="spacer"></div>
+<button class="btn alt" type="button" onclick="document.getElementById('padCard').scrollIntoView({behavior:'smooth'})">🎮 Controle</button>
 <button class="btn alt" id="rotateBtn" type="button" title="Girar a tela do jogo">🔄 Girar tela</button>
 <button class="btn alt" id="fullscreenBtn" type="button">Tela cheia</button>
 <button class="btn alt" id="stopBtn" type="button">Trocar de jogo</button></div>
@@ -162,9 +178,29 @@ body.role-admin .sys.active{border-color:#e10600;box-shadow:0 0 0 1px #e10600}
 <p class="muted" style="font-size:13px">Produção multiaparelho: contas/clientes de verdade precisam de servidor (backend) — este piloto guarda tudo localmente.</p>
 </section>
 
-<section class="card" style="margin-top:18px">
-<h2>Controles</h2>
-<p class="muted"><b>Teclado:</b> setas direcionais, Z/X/A/S e Enter/Shift conforme o sistema — ajuste no menu do emulador. <b>Controle:</b> conecte antes de iniciar e aperte um botão. <b>Celular/TV Box:</b> toque/OK para abrir o menu do EmulatorJS, salvar estado e configurar controles.</p>
+<section class="card" id="padCard" style="margin-top:18px">
+<h2>🎮 Controle USB e teclado</h2>
+<p class="muted">Funciona com controle de emulador <b>USB</b> (e Bluetooth) no PC, celular com adaptador OTG e TV Box: <b>conecte o controle e aperte qualquer botão</b> para o navegador reconhecer. Depois configure do seu jeito — fica <b>salvo no seu usuário</b> neste aparelho e vale ao abrir o jogo (se já estiver jogando, troque de jogo/reabra para aplicar).</p>
+<div class="pad-status" id="padStatus">Procurando controle… conecte no USB e aperte um botão.</div>
+<p class="pad-live" id="padLive"></p>
+<div class="row" style="margin:12px 0">
+<button class="ptab active" id="ptab0" type="button">Jogador 1</button>
+<button class="ptab" id="ptab1" type="button">Jogador 2</button>
+<span class="muted" style="font-size:13px">2 controles USB: o 1º conectado é o Jogador 1, o 2º é o Jogador 2.</span>
+</div>
+<div class="pad-head"><span>Botão do jogo</span><span>🎮 Controle USB</span><span>⌨️ Teclado</span></div>
+<div id="padRows"></div>
+<p id="padMsg" role="status"></p>
+<div class="row" style="margin-top:14px">
+<button class="btn alt" id="padPresetStd" type="button">Padrão (Xbox/PS)</button>
+<button class="btn alt" id="padPresetSwap" type="button">Trocar A↔B e X↔Y</button>
+<button class="btn alt" id="padPresetStick" type="button">Direcional no analógico esquerdo</button>
+<button class="btn alt" id="keyPresetArrows" type="button">Teclado: setas + Z/X</button>
+<button class="btn alt" id="keyPresetWasd" type="button">Teclado: WASD + J/K</button>
+<button class="btn alt" id="padVibrate" type="button">Testar vibração</button>
+<button class="btn alt" id="padReset" type="button">Restaurar tudo</button>
+</div>
+<p class="muted" style="font-size:13px">Para configurar: toque no botão da coluna Controle ou Teclado e aperte o botão/tecla que você quer usar (Esc cancela). Se já estiver usado em outro botão do jogo, eles trocam de lugar. No celular/TV Box sem controle, os controles na tela do emulador continuam funcionando.</p>
 </section>
 </main>
 
@@ -193,7 +229,7 @@ function isAdmin(){return myRole()==='admin'}
 function isExpired(u){return !!(u&&u.expiresAt&&Date.now()>u.expiresAt)}
 function fmtDate(ts){return ts?new Date(ts).toLocaleDateString('pt-BR'):'sem vencimento'}
 function setSession(u){currentUser=u;if(u)sessionStorage.setItem('ptr_user',u);else sessionStorage.removeItem('ptr_user');renderAuth()}
-function renderAuth(){if(currentUser&&isExpired(users()[currentUser])){currentUser='';sessionStorage.removeItem('ptr_user')}const logged=!!currentUser;document.body.classList.toggle('logged-out',!logged);document.body.classList.toggle('logged-in',logged);document.body.classList.toggle('role-admin',logged&&isAdmin());document.body.classList.toggle('role-cliente',logged&&!isAdmin());const ll=$('loginLogo');if(ll&&!ll.src)ll.src=$('logoImg').src;$('app').classList.toggle('hidden',!logged);$('logoutBtn').classList.toggle('hidden',!logged);$('userPill').classList.toggle('hidden',!logged);$('userPill').textContent=logged?(isAdmin()?'👑 ADM ':'👤 ')+currentUser+(logged&&!isAdmin()&&users()[currentUser]&&users()[currentUser].expiresAt?' • vence '+fmtDate(users()[currentUser].expiresAt):''):'';$('adminCard').classList.toggle('hidden',!logged||!isAdmin());$('uploadCard').classList.toggle('hidden',!logged||!isAdmin());$('libTitle').textContent=isAdmin()?'Biblioteca de jogos (ADM)':'Jogos liberados pra você';if(logged&&isAdmin())loadAdmin();$('authTitle').textContent=logged?'Você está dentro':'Entrar';$('authHelp').textContent=logged?'Biblioteca liberada neste aparelho.':'Primeiro cadastro neste aparelho vira ADM (Patrick). Depois, só o ADM cria o usuário do cliente, com vencimento.';if(logged)loadLibrary()}
+function renderAuth(){if(currentUser&&isExpired(users()[currentUser])){currentUser='';sessionStorage.removeItem('ptr_user')}const logged=!!currentUser;document.body.classList.toggle('logged-out',!logged);document.body.classList.toggle('logged-in',logged);document.body.classList.toggle('role-admin',logged&&isAdmin());document.body.classList.toggle('role-cliente',logged&&!isAdmin());const ll=$('loginLogo');if(ll&&!ll.src)ll.src=$('logoImg').src;$('app').classList.toggle('hidden',!logged);$('logoutBtn').classList.toggle('hidden',!logged);$('userPill').classList.toggle('hidden',!logged);$('userPill').textContent=logged?(isAdmin()?'👑 ADM ':'👤 ')+currentUser+(logged&&!isAdmin()&&users()[currentUser]&&users()[currentUser].expiresAt?' • vence '+fmtDate(users()[currentUser].expiresAt):''):'';$('adminCard').classList.toggle('hidden',!logged||!isAdmin());$('uploadCard').classList.toggle('hidden',!logged||!isAdmin());$('libTitle').textContent=isAdmin()?'Biblioteca de jogos (ADM)':'Jogos liberados pra você';if(logged&&isAdmin())loadAdmin();$('authTitle').textContent=logged?'Você está dentro':'Entrar';$('authHelp').textContent=logged?'Biblioteca liberada neste aparelho.':'Primeiro cadastro neste aparelho vira ADM (Patrick). Depois, só o ADM cria o usuário do cliente, com vencimento.';if(logged){loadLibrary();renderPad()}}
 $('authForm').addEventListener('submit',async e=>{e.preventDefault();const u=$('username').value.trim().toLowerCase(),p=$('password').value;const all=users();const hash=await sha(u+':'+p);
 if(!all[u]){if(Object.keys(all).length===0){all[u]={hash,role:'admin',created:Date.now(),expiresAt:null};localStorage.setItem('ptr_users',JSON.stringify(all));$('authMsg').innerHTML='<span class="ok">Acesso ADM 👑 criado. Bem-vindo!</span>';setSession(u)}else{$('authMsg').innerHTML='<span class="warn">Usuário não encontrado. Peça seu acesso ao ADM.</span>'}}
 else if(all[u].hash!==hash){$('authMsg').innerHTML='<span class="warn">Senha não confere.</span>'}
@@ -217,7 +253,7 @@ let libFilter='all';
 function renderCats(games){const wrap=$('consoleCats');if(!wrap)return;const counts={};games.forEach(g=>counts[g.system]=(counts[g.system]||0)+1);const cats=[{id:'all',name:'Todos',ico:'🎮'},...SYSTEMS.filter(x=>x.core&&(counts[x.id]||0)>0)];wrap.innerHTML='';cats.forEach(c=>{const b=document.createElement('button');b.type='button';b.className='cat'+(libFilter===c.id?' active':'');b.innerHTML=`<span class="ico">${c.ico}</span><b>${c.name}</b><small>${c.id==='all'?games.length:(counts[c.id]||0)} jogo(s)</small>`;b.onclick=()=>{libFilter=c.id;loadLibrary()};wrap.appendChild(b)});if(libFilter!=='all'&&!counts[libFilter])libFilter='all'}
 async function loadLibrary(){if(!currentUser)return;const all=await tx('readonly',st=>st.getAll());const us=users();const liberados=(all||[]).filter(g=>isAdmin()||(us[g.user]&&us[g.user].role==='admin'));renderCats(liberados);const visible=liberados.filter(g=>isAdmin()||libFilter==='all'||g.system===libFilter).sort((a,b)=>b.created-a.created);$('libEmpty').textContent=libFilter==='all'?'Nenhum jogo liberado ainda. O ADM adiciona os jogos.':'Nenhum jogo nesta categoria ainda.';$('libEmpty').classList.toggle('hidden',visible.length>0);$('library').innerHTML='';visible.forEach(g=>{const d=document.createElement('div');d.className='game';d.innerHTML=`<b></b><small>${g.systemName} • ${(g.size/1048576).toFixed(2)} MB</small><div class="row" style="margin-top:12px"><button class="btn" type="button">▶ Jogar</button>${isAdmin()?'<button class="btn alt" type="button">Excluir</button>':''}</div>`;d.querySelector('b').textContent=g.name;const btns=d.querySelectorAll('button');btns[0].onclick=()=>startGame(g);if(btns[1])btns[1].onclick=async()=>{if(confirm('Excluir '+g.name+' da biblioteca local?')){await tx('readwrite',st=>st.delete(g.id));loadLibrary();if(isAdmin())loadAdmin()}};$('library').appendChild(d)})}
 $('refreshBtn').onclick=loadLibrary;
-function startGame(g){$('playerCard').classList.remove('hidden');$('nowPlaying').textContent='▶ '+g.name+' — '+g.systemName;$('game').innerHTML='';window.EJS_player='#game';window.EJS_core=g.core;window.EJS_gameUrl=URL.createObjectURL(g.blob);window.EJS_gameName=g.name.replace(/\.[^.]+$/,'');window.EJS_pathtodata='https://cdn.emulatorjs.org/stable/data/';window.EJS_language='pt-BR';window.EJS_startOnLoaded=true;if(g.bios)window.EJS_biosUrl=URL.createObjectURL(g.bios);const sc=document.createElement('script');sc.src='https://cdn.emulatorjs.org/stable/data/loader.js';sc.onerror=()=>{$('game').innerHTML='<p style="padding:24px">Não foi possível carregar o EmulatorJS. Verifique a internet e tente de novo.</p>'};document.body.appendChild(sc);$('playerCard').scrollIntoView({behavior:'smooth'})}
+function startGame(g){$('playerCard').classList.remove('hidden');$('nowPlaying').textContent='▶ '+g.name+' — '+g.systemName;$('game').innerHTML='';window.EJS_player='#game';window.EJS_core=g.core;window.EJS_gameUrl=URL.createObjectURL(g.blob);window.EJS_gameName=g.name.replace(/\.[^.]+$/,'');window.EJS_pathtodata='https://cdn.emulatorjs.org/stable/data/';window.EJS_language='pt-BR';window.EJS_startOnLoaded=true;window.EJS_defaultControls=buildEJSControls();if(g.bios)window.EJS_biosUrl=URL.createObjectURL(g.bios);const sc=document.createElement('script');sc.src='https://cdn.emulatorjs.org/stable/data/loader.js';sc.onerror=()=>{$('game').innerHTML='<p style="padding:24px">Não foi possível carregar o EmulatorJS. Verifique a internet e tente de novo.</p>'};document.body.appendChild(sc);$('playerCard').scrollIntoView({behavior:'smooth'})}
 $('stopBtn').onclick=()=>location.reload();
 let rotDeg=0;
 function applyRot(){const g=$('game'),w=$('gameWrap');g.classList.remove('rot90','rot180','rot270');if(rotDeg)g.classList.add('rot'+rotDeg);if(rotDeg===90||rotDeg===270){const r=w.getBoundingClientRect();const scale=r.height&&r.width?Math.min(r.width/r.height,r.height/r.width)* (r.height/r.width>1?1:1):1;g.style.setProperty('--rotScale',String(Math.max(.2,Math.min(r.width/Math.max(r.height,1),r.height/Math.max(r.width,1)))))}const b=$('rotateBtn');if(b)b.textContent='🔄 Girar tela'+(rotDeg?' ('+rotDeg+'°)':'')}
@@ -236,6 +272,78 @@ passBtn.onclick=async()=>{const np=prompt('Nova senha para '+name+':');if(!np||n
 delBtn.onclick=async()=>{if(name===currentUser){alert('Você não pode excluir o próprio ADM logado.');return}if(!confirm('Excluir usuário '+name+' e os jogos dele neste aparelho?'))return;const a=users();delete a[name];localStorage.setItem('ptr_users',JSON.stringify(a));for(const g of games.filter(g=>g.user===name))await tx('readwrite',st=>st.delete(g.id));loadAdmin();loadLibrary()};
 $('adminUsers').appendChild(d)});
 $('adminGames').innerHTML='';games.sort((a,b)=>b.created-a.created).forEach(g=>{const d=document.createElement('div');d.className='game';d.innerHTML=`<b></b><small>${g.systemName} • dono: ${g.user}</small><div class="row" style="margin-top:10px"><button class="btn" type="button">▶ Jogar</button><button class="btn alt" type="button">Excluir</button></div>`;d.querySelector('b').textContent=g.name;const[play,del]=d.querySelectorAll('button');play.onclick=()=>startGame(g);del.onclick=async()=>{if(confirm('Excluir '+g.name+'?')){await tx('readwrite',st=>st.delete(g.id));loadAdmin();loadLibrary()}};$('adminGames').appendChild(d)})}
+
+
+/* ===== Controle USB (Gamepad API) + teclado configuráveis por usuário ===== */
+const PAD_ACTIONS=[[4,'⬆️ Cima'],[5,'⬇️ Baixo'],[6,'⬅️ Esquerda'],[7,'➡️ Direita'],[8,'🅰️ A'],[0,'🅱️ B'],[9,'❎ X'],[1,'🟡 Y'],[10,'L (L1/LB)'],[11,'R (R1/RB)'],[12,'L2/LT'],[13,'R2/RT'],[2,'SELECT'],[3,'START'],[14,'L3 (clique analóg. esq.)'],[15,'R3 (clique analóg. dir.)']];
+const PAD_DEFAULT={0:'BUTTON_2',1:'BUTTON_4',2:'SELECT',3:'START',4:'DPAD_UP',5:'DPAD_DOWN',6:'DPAD_LEFT',7:'DPAD_RIGHT',8:'BUTTON_1',9:'BUTTON_3',10:'LEFT_TOP_SHOULDER',11:'RIGHT_TOP_SHOULDER',12:'LEFT_BOTTOM_SHOULDER',13:'RIGHT_BOTTOM_SHOULDER',14:'LEFT_STICK',15:'RIGHT_STICK'};
+const KEY_DEFAULTS=[{0:'x',1:'s',2:'v',3:'enter',4:'up arrow',5:'down arrow',6:'left arrow',7:'right arrow',8:'z',9:'a',10:'q',11:'e',12:'tab',13:'r',14:'',15:''},
+{0:'m',1:'k',2:'7',3:'0',4:'8',5:'5',6:'4',7:'6',8:'n',9:'j',10:'u',11:'o',12:'y',13:'p',14:'',15:''}];
+const PAD_LABELS=['BUTTON_1','BUTTON_2','BUTTON_3','BUTTON_4','LEFT_TOP_SHOULDER','RIGHT_TOP_SHOULDER','LEFT_BOTTOM_SHOULDER','RIGHT_BOTTOM_SHOULDER','SELECT','START','LEFT_STICK','RIGHT_STICK','DPAD_UP','DPAD_DOWN','DPAD_LEFT','DPAD_RIGHT'];
+const AXIS_LABELS=['LEFT_STICK_X','LEFT_STICK_Y','RIGHT_STICK_X','RIGHT_STICK_Y'];
+let padPlayer=0,padListening=null,padStatusCache='';
+function controlsKey(){return 'ptr_controls_'+(currentUser||'anon')}
+function loadControls(){let saved={};try{saved=JSON.parse(localStorage.getItem(controlsKey())||'{}')}catch(e){}
+const out={pad:[{...PAD_DEFAULT},{...PAD_DEFAULT}],keys:[{...KEY_DEFAULTS[0]},{...KEY_DEFAULTS[1]}]};
+[0,1].forEach(pl=>{if(saved.pad&&saved.pad[pl])Object.assign(out.pad[pl],saved.pad[pl]);if(saved.keys&&saved.keys[pl])Object.assign(out.keys[pl],saved.keys[pl])});return out}
+function saveControls(c){localStorage.setItem(controlsKey(),JSON.stringify(c))}
+function friendlyPad(l){if(!l)return'—';const m={BUTTON_1:'Botão 1',BUTTON_2:'Botão 2',BUTTON_3:'Botão 3',BUTTON_4:'Botão 4',LEFT_TOP_SHOULDER:'L1/LB',RIGHT_TOP_SHOULDER:'R1/RB',LEFT_BOTTOM_SHOULDER:'L2/LT',RIGHT_BOTTOM_SHOULDER:'R2/RT',SELECT:'Select',START:'Start',LEFT_STICK:'L3',RIGHT_STICK:'R3',DPAD_UP:'Direcional ⬆️',DPAD_DOWN:'Direcional ⬇️',DPAD_LEFT:'Direcional ⬅️',DPAD_RIGHT:'Direcional ➡️',
+'LEFT_STICK_X:-1':'Analóg. esq. ⬅️','LEFT_STICK_X:+1':'Analóg. esq. ➡️','LEFT_STICK_Y:-1':'Analóg. esq. ⬆️','LEFT_STICK_Y:+1':'Analóg. esq. ⬇️','RIGHT_STICK_X:-1':'Analóg. dir. ⬅️','RIGHT_STICK_X:+1':'Analóg. dir. ➡️','RIGHT_STICK_Y:-1':'Analóg. dir. ⬆️','RIGHT_STICK_Y:+1':'Analóg. dir. ⬇️'};
+if(m[l])return m[l];let g=l.match(/^GAMEPAD_(\d+)$/);if(g)return'Botão '+(+g[1]+1);g=l.match(/^EXTRA_STICK_(\d+):([+-]1)$/);if(g)return'Eixo '+(+g[1]+1)+' '+(g[2]==='+1'?'➕':'➖');return l}
+function friendlyKey(k){if(!k)return'—';const m={'up arrow':'⬆️ Seta cima','down arrow':'⬇️ Seta baixo','left arrow':'⬅️ Seta esq.','right arrow':'➡️ Seta dir.',enter:'Enter',space:'Espaço',tab:'Tab',shift:'Shift',ctrl:'Ctrl',alt:'Alt',esc:'Esc',backspace:'Backspace',delete:'Delete',add:'Num +',subtract:'Num −'};return m[k]||(k.length===1?k.toUpperCase():k)}
+function buildEJSControls(){const c=loadControls();const out={0:{},1:{},2:{},3:{}};
+[0,1].forEach(pl=>{PAD_ACTIONS.forEach(([i])=>{out[pl][i]={value:c.keys[pl][i]||'',value2:c.pad[pl][i]||''}})});
+Object.assign(out[0],{16:{value:'h',value2:'LEFT_STICK_X:+1'},17:{value:'f',value2:'LEFT_STICK_X:-1'},18:{value:'g',value2:'LEFT_STICK_Y:+1'},19:{value:'t',value2:'LEFT_STICK_Y:-1'},20:{value:'l',value2:'RIGHT_STICK_X:+1'},21:{value:'j',value2:'RIGHT_STICK_X:-1'},22:{value:'k',value2:'RIGHT_STICK_Y:+1'},23:{value:'i',value2:'RIGHT_STICK_Y:-1'},24:{value:'1'},25:{value:'2'},26:{value:'3'},27:{value:'add'},28:{value:'space'},29:{value:'subtract'}});
+return out}
+function padMsg(t,ok){const el=$('padMsg');if(el)el.innerHTML='<span class="'+(ok===false?'warn':'ok')+'">'+t+'</span>'}
+function renderPad(){const rows=$('padRows');if(!rows||!currentUser)return;const c=loadControls();
+$('ptab0').classList.toggle('active',padPlayer===0);$('ptab1').classList.toggle('active',padPlayer===1);
+rows.innerHTML='';PAD_ACTIONS.forEach(([i,name])=>{const d=document.createElement('div');d.className='pad-row';
+const listening=padListening&&padListening.player===padPlayer&&padListening.action===i;
+d.innerHTML='<b></b><button type="button" class="padbtn'+(listening&&padListening.type==='pad'?' listening':'')+'">'+(listening&&padListening.type==='pad'?'🎮 Aperte um botão…':'🎮 '+friendlyPad(c.pad[padPlayer][i]))+'</button><button type="button" class="padbtn'+(listening&&padListening.type==='key'?' listening':'')+'">'+(listening&&padListening.type==='key'?'⌨️ Aperte uma tecla…':'⌨️ '+friendlyKey(c.keys[padPlayer][i]))+'</button>';
+d.querySelector('b').textContent=name;const btns=d.querySelectorAll('button');
+btns[0].onclick=()=>startPadListen(i,'pad');btns[1].onclick=()=>startPadListen(i,'key');rows.appendChild(d)})}
+function heldPadLabels(){const set=new Set();(navigator.getGamepads?navigator.getGamepads():[]).forEach(gp=>{if(!gp)return;gp.buttons.forEach((b,i)=>{if(b.pressed)set.add(PAD_LABELS[i]||('GAMEPAD_'+i))});gp.axes.forEach((v,i)=>{if(Math.abs(v)>0.65)set.add((AXIS_LABELS[i]||('EXTRA_STICK_'+i))+':'+(v>0?'+1':'-1'))})});return set}
+function startPadListen(action,type){if(padListening&&padListening.action===action&&padListening.type===type&&padListening.player===padPlayer){padListening=null;padMsg('Configuração cancelada.');renderPad();return}
+padListening={player:padPlayer,action,type,baseline:heldPadLabels(),deadline:Date.now()+15000};
+padMsg(type==='pad'?'🎮 Aperte o botão/direcional do controle USB que vai ser esse botão do jogo… (Esc cancela)':'⌨️ Aperte a tecla que vai ser esse botão do jogo… (Esc cancela)');
+renderPad()}
+function assignControl(type,label){const c=loadControls();const map=type==='pad'?c.pad[padListening.player]:c.keys[padListening.player];const action=padListening.action;
+const other=Object.keys(map).find(k=>+k!==action&&map[k]&&map[k]===label);
+if(other!==undefined)map[other]=map[action];
+map[action]=label;saveControls(c);padListening=null;
+const name=(PAD_ACTIONS.find(a=>a[0]===action)||[])[1]||action;
+padMsg('✅ Jogador '+(padPlayer+1)+' • '+name+' = '+(type==='pad'?friendlyPad(label):friendlyKey(label))+(other!==undefined?' (trocou com o outro botão que usava isso)':'')+'. Salvo! Vale ao abrir o jogo.');renderPad()}
+function keyName(e){if(e.code==='NumpadAdd')return'add';if(e.code==='NumpadSubtract')return'subtract';if(e.code==='NumpadEnter')return'enter';
+const m={ArrowUp:'up arrow',ArrowDown:'down arrow',ArrowLeft:'left arrow',ArrowRight:'right arrow',Enter:'enter',Escape:'esc',Shift:'shift',Control:'ctrl',Alt:'alt',Tab:'tab',Backspace:'backspace',Delete:'delete',Insert:'insert',Home:'home',End:'end',PageUp:'page up',PageDown:'page down',' ':'space'};
+if(m[e.key])return m[e.key];if(e.key&&e.key.length===1)return e.key.toLowerCase();if(/^F\d{1,2}$/.test(e.key||''))return e.key.toLowerCase();return null}
+window.addEventListener('keydown',e=>{if(!padListening)return;
+if(e.key==='Escape'){e.preventDefault();padListening=null;padMsg('Configuração cancelada.');renderPad();return}
+if(padListening.type!=='key')return;const k=keyName(e);if(!k)return;e.preventDefault();e.stopPropagation();assignControl('key',k)},true);
+function padLoop(){requestAnimationFrame(padLoop);if(!currentUser||!$('padStatus'))return;
+const pads=[...(navigator.getGamepads?navigator.getGamepads():[])].filter(Boolean);
+const status=pads.length?pads.map((gp,i)=>'✅ <b>Controle '+(i+1)+' conectado:</b> '+gp.id.replace(/</g,'&lt;')+' • '+gp.buttons.length+' botões • '+(gp.mapping==='standard'?'padrão reconhecido':'genérico — configure os botões abaixo se algo vier trocado')).join('<br>')
+:'🔌 <b>Nenhum controle detectado ainda.</b> Conecte o controle USB (no celular, adaptador OTG; na TV Box, porta USB) e aperte qualquer botão dele. Sem controle, dá pra configurar o teclado abaixo.';
+if(status!==padStatusCache){padStatusCache=status;$('padStatus').innerHTML=status}
+const pressed=[...heldPadLabels()];
+$('padLive').textContent=pressed.length?'Testando: '+pressed.map(friendlyPad).join(' + '):'';
+if(padListening&&padListening.type==='pad'){if(Date.now()>padListening.deadline){padListening=null;padMsg('⏰ Tempo esgotado — toque em configurar e aperte o botão do controle.',false);renderPad()}
+else{const fresh=pressed.find(l=>!padListening.baseline.has(l));if(fresh)assignControl('pad',fresh)}}
+if(padListening&&padListening.type==='key'&&Date.now()>padListening.deadline){padListening=null;padMsg('⏰ Tempo esgotado — toque em configurar e aperte a tecla.',false);renderPad()}}
+window.addEventListener('gamepadconnected',()=>{padStatusCache='';padMsg('🎮 Controle conectado! Aperte os botões para testar aqui em cima.')});
+window.addEventListener('gamepaddisconnected',()=>{padStatusCache='';padMsg('Controle desconectado.',false)});
+$('ptab0').onclick=()=>{padPlayer=0;padListening=null;renderPad()};
+$('ptab1').onclick=()=>{padPlayer=1;padListening=null;renderPad()};
+$('padPresetStd').onclick=()=>{const c=loadControls();c.pad[padPlayer]={...PAD_DEFAULT};saveControls(c);padMsg('✅ Controle do Jogador '+(padPlayer+1)+' no padrão Xbox/PS.');renderPad()};
+$('padPresetSwap').onclick=()=>{const c=loadControls();const m=c.pad[padPlayer];[m[8],m[0]]=[m[0],m[8]];[m[9],m[1]]=[m[1],m[9]];saveControls(c);padMsg('✅ A↔B e X↔Y trocados no Jogador '+(padPlayer+1)+' (estilo Nintendo).');renderPad()};
+$('padPresetStick').onclick=()=>{const c=loadControls();const m=c.pad[padPlayer];m[4]='LEFT_STICK_Y:-1';m[5]='LEFT_STICK_Y:+1';m[6]='LEFT_STICK_X:-1';m[7]='LEFT_STICK_X:+1';saveControls(c);padMsg('✅ Direcional do Jogador '+(padPlayer+1)+' agora é o analógico esquerdo.');renderPad()};
+$('keyPresetArrows').onclick=()=>{const c=loadControls();c.keys[padPlayer]={...KEY_DEFAULTS[padPlayer]};saveControls(c);padMsg('✅ Teclado do Jogador '+(padPlayer+1)+' no padrão.');renderPad()};
+$('keyPresetWasd').onclick=()=>{const c=loadControls();c.keys[padPlayer]={4:'w',5:'s',6:'a',7:'d',8:'k',0:'l',9:'j',1:'i',10:'u',11:'o',12:'y',13:'p',2:'c',3:'enter',14:'',15:''};saveControls(c);padMsg('✅ Teclado do Jogador '+(padPlayer+1)+': WASD move, J/K/U/I botões, Enter = Start.');renderPad()};
+$('padReset').onclick=()=>{if(!confirm('Restaurar controle e teclado dos 2 jogadores para o padrão?'))return;localStorage.removeItem(controlsKey());padListening=null;padMsg('✅ Controles restaurados para o padrão.');renderPad()};
+$('padVibrate').onclick=async()=>{const gp=[...(navigator.getGamepads?navigator.getGamepads():[])].filter(Boolean)[padPlayer]||[...(navigator.getGamepads?navigator.getGamepads():[])].filter(Boolean)[0];
+if(!gp){padMsg('Conecte o controle primeiro (e aperte um botão dele).',false);return}
+try{if(gp.vibrationActuator&&gp.vibrationActuator.playEffect){await gp.vibrationActuator.playEffect('dual-rumble',{duration:400,strongMagnitude:0.8,weakMagnitude:0.5});padMsg('📳 Vibração enviada para o controle!')}else padMsg('Esse controle/navegador não expõe vibração — os botões funcionam mesmo assim.',false)}catch(e){padMsg('Não consegui vibrar esse controle.',false)}};
+padLoop();
 
 renderAuth();
 </script>
