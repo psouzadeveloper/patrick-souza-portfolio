@@ -33,3 +33,7 @@ O primeiro cadastro neste aparelho vira **ADM** (Patrick deve se cadastrar prime
 - Só o **ADM adiciona jogos** (upload visível só para ADM) e **cria usuário do cliente com vencimento** no Painel ADM (também pode alterar o vencimento depois).
 - **Cliente só joga**: vê os jogos liberados pelo ADM, sem upload e sem excluir. Acesso vencido não entra até o ADM renovar.
 - Depois do primeiro cadastro (ADM), não há autocadastro: usuário novo só pelo ADM.
+
+## Ambientes separados
+- **Cliente = console:** tela "🎮 Escolha um jogo", categorias por sistema (Todos, SNES, Arcade, Game Boy, Sega, PS1...) com contagem, cards grandes e botão ▶ Jogar em largura total. Sem upload, sem sistemas, sem painel.
+- **ADM = painel diferente:** fundo preto/grafite/vermelho estilo Gestor, sem hero/console; vê escolha de sistema, upload, biblioteca com excluir e Painel ADM (usuários/vencimento).

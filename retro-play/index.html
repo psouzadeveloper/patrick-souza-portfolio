@@ -45,6 +45,30 @@ body.logged-in #entrar{display:none}
 #playerCard:fullscreen{background:#000;display:flex;flex-direction:column}
 #playerCard:fullscreen #gameWrap{flex:1}
 #playerCard:fullscreen #game{height:100%}
+
+/* Ambiente CLIENTE: console */
+body.role-cliente{background:radial-gradient(1000px 600px at 50% -10%,#1e1b4b 0,transparent 60%),radial-gradient(800px 500px at 100% 100%,#500724 0,transparent 55%),#050510}
+body.role-cliente .hero,body.role-cliente #sistemas,body.role-cliente #uploadCard,body.role-cliente #adminCard{display:none!important}
+body.role-cliente .top{padding:14px 0 6px}
+#consoleHome{display:none}
+body.role-cliente #consoleHome{display:block;margin:10px 0 18px}
+.console-title{font-size:clamp(28px,5vw,44px);font-weight:900;margin:6px 0 4px}
+.cats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-top:16px}
+.cat{border:2px solid #ffffff22;background:linear-gradient(160deg,#1e1b4b,#0b0817);color:#fff;border-radius:22px;padding:20px 14px;text-align:center;transition:.15s}
+.cat .ico{font-size:42px;display:block}.cat b{display:block;font-size:18px;margin:8px 0 3px}.cat small{color:#c4b5fd}
+.cat:hover,.cat:focus-visible{transform:translateY(-3px) scale(1.02);border-color:#22d3ee;box-shadow:0 0 0 2px #22d3ee,0 18px 40px #000a}
+.cat.active{border-color:#e11d48;box-shadow:0 0 0 2px #e11d48,0 18px 40px #e11d4844;background:linear-gradient(160deg,#4c0519,#1e1b4b)}
+body.role-cliente .lib{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+body.role-cliente .game{border-radius:22px;padding:22px;background:linear-gradient(160deg,#ffffff16,#ffffff06)}
+body.role-cliente .game b{font-size:20px}
+body.role-cliente .game .btn{width:100%;padding:16px;font-size:18px;border-radius:16px}
+/* Ambiente ADM: painel (diferente do console) */
+body.role-admin{background:#050505}
+body.role-admin .hero{display:none!important}
+body.role-admin .card{background:#101114;border-color:#ffffff1f;border-radius:18px}
+body.role-admin .brand span{color:#ff241f}
+body.role-admin #consoleHome{display:none!important}
+body.role-admin .sys.active{border-color:#e10600;box-shadow:0 0 0 1px #e10600}
 </style>
 </head>
 <body class="logged-out">
@@ -79,6 +103,11 @@ body.logged-in #entrar{display:none}
 </section>
 
 <main id="app" class="hidden">
+<section id="consoleHome">
+<div class="console-title">🎮 Escolha um jogo</div>
+<p class="muted" id="consoleSub">Categorias por sistema. Toque numa categoria e depois em ▶ Jogar.</p>
+<div class="cats" id="consoleCats"></div>
+</section>
 <section class="card" id="sistemas">
 <h2>1. Escolha o sistema</h2>
 <div class="grid" id="systems"></div>
@@ -164,7 +193,7 @@ function isAdmin(){return myRole()==='admin'}
 function isExpired(u){return !!(u&&u.expiresAt&&Date.now()>u.expiresAt)}
 function fmtDate(ts){return ts?new Date(ts).toLocaleDateString('pt-BR'):'sem vencimento'}
 function setSession(u){currentUser=u;if(u)sessionStorage.setItem('ptr_user',u);else sessionStorage.removeItem('ptr_user');renderAuth()}
-function renderAuth(){if(currentUser&&isExpired(users()[currentUser])){currentUser='';sessionStorage.removeItem('ptr_user')}const logged=!!currentUser;document.body.classList.toggle('logged-out',!logged);document.body.classList.toggle('logged-in',logged);const ll=$('loginLogo');if(ll&&!ll.src)ll.src=$('logoImg').src;$('app').classList.toggle('hidden',!logged);$('logoutBtn').classList.toggle('hidden',!logged);$('userPill').classList.toggle('hidden',!logged);$('userPill').textContent=logged?(isAdmin()?'👑 ADM ':'👤 ')+currentUser+(logged&&!isAdmin()&&users()[currentUser]&&users()[currentUser].expiresAt?' • vence '+fmtDate(users()[currentUser].expiresAt):''):'';$('adminCard').classList.toggle('hidden',!logged||!isAdmin());$('uploadCard').classList.toggle('hidden',!logged||!isAdmin());$('libTitle').textContent=isAdmin()?'Biblioteca de jogos (ADM)':'Jogos liberados pra você';if(logged&&isAdmin())loadAdmin();$('authTitle').textContent=logged?'Você está dentro':'Entrar';$('authHelp').textContent=logged?'Biblioteca liberada neste aparelho.':'Primeiro cadastro neste aparelho vira ADM (Patrick). Depois, só o ADM cria o usuário do cliente, com vencimento.';if(logged)loadLibrary()}
+function renderAuth(){if(currentUser&&isExpired(users()[currentUser])){currentUser='';sessionStorage.removeItem('ptr_user')}const logged=!!currentUser;document.body.classList.toggle('logged-out',!logged);document.body.classList.toggle('logged-in',logged);document.body.classList.toggle('role-admin',logged&&isAdmin());document.body.classList.toggle('role-cliente',logged&&!isAdmin());const ll=$('loginLogo');if(ll&&!ll.src)ll.src=$('logoImg').src;$('app').classList.toggle('hidden',!logged);$('logoutBtn').classList.toggle('hidden',!logged);$('userPill').classList.toggle('hidden',!logged);$('userPill').textContent=logged?(isAdmin()?'👑 ADM ':'👤 ')+currentUser+(logged&&!isAdmin()&&users()[currentUser]&&users()[currentUser].expiresAt?' • vence '+fmtDate(users()[currentUser].expiresAt):''):'';$('adminCard').classList.toggle('hidden',!logged||!isAdmin());$('uploadCard').classList.toggle('hidden',!logged||!isAdmin());$('libTitle').textContent=isAdmin()?'Biblioteca de jogos (ADM)':'Jogos liberados pra você';if(logged&&isAdmin())loadAdmin();$('authTitle').textContent=logged?'Você está dentro':'Entrar';$('authHelp').textContent=logged?'Biblioteca liberada neste aparelho.':'Primeiro cadastro neste aparelho vira ADM (Patrick). Depois, só o ADM cria o usuário do cliente, com vencimento.';if(logged)loadLibrary()}
 $('authForm').addEventListener('submit',async e=>{e.preventDefault();const u=$('username').value.trim().toLowerCase(),p=$('password').value;const all=users();const hash=await sha(u+':'+p);
 if(!all[u]){if(Object.keys(all).length===0){all[u]={hash,role:'admin',created:Date.now(),expiresAt:null};localStorage.setItem('ptr_users',JSON.stringify(all));$('authMsg').innerHTML='<span class="ok">Acesso ADM 👑 criado. Bem-vindo!</span>';setSession(u)}else{$('authMsg').innerHTML='<span class="warn">Usuário não encontrado. Peça seu acesso ao ADM.</span>'}}
 else if(all[u].hash!==hash){$('authMsg').innerHTML='<span class="warn">Senha não confere.</span>'}
@@ -184,7 +213,9 @@ function chosen(){return [...$('romInput').files]}
 function validate(){if(!currentUser){alert('Entre primeiro.');return false}if(!isAdmin()){alert('Só o ADM adiciona jogos. Cliente só joga.');return false}if(!chosen().length){alert('Selecione um arquivo de jogo.');return false}if(!$('rights').checked){alert('Confirme que você tem direito de usar o arquivo.');return false}return true}
 $('saveBtn').onclick=async()=>{if(!validate())return;const bios=$('biosInput').files[0]||null;for(const f of chosen()){const s=detect(f);await tx('readwrite',st=>st.add({user:currentUser,name:f.name,system:s.id,core:s.core,systemName:s.name,size:f.size,blob:f,bios:bios||null,created:Date.now()}))}$('uploadMsg').innerHTML='<span class="ok">Salvo na biblioteca.</span>';loadLibrary()};
 $('playNowBtn').onclick=()=>{if(!validate())return;const f=chosen()[0],s=detect(f);startGame({name:f.name,core:s.core,systemName:s.name,blob:f,bios:$('biosInput').files[0]||null})};
-async function loadLibrary(){if(!currentUser)return;const all=await tx('readonly',st=>st.getAll());const us=users();const visible=(all||[]).filter(g=>isAdmin()||(us[g.user]&&us[g.user].role==='admin')).sort((a,b)=>b.created-a.created);$('libEmpty').classList.toggle('hidden',visible.length>0);$('library').innerHTML='';visible.forEach(g=>{const d=document.createElement('div');d.className='game';d.innerHTML=`<b></b><small>${g.systemName} • ${(g.size/1048576).toFixed(2)} MB</small><div class="row" style="margin-top:12px"><button class="btn" type="button">▶ Jogar</button>${isAdmin()?'<button class="btn alt" type="button">Excluir</button>':''}</div>`;d.querySelector('b').textContent=g.name;const btns=d.querySelectorAll('button');btns[0].onclick=()=>startGame(g);if(btns[1])btns[1].onclick=async()=>{if(confirm('Excluir '+g.name+' da biblioteca local?')){await tx('readwrite',st=>st.delete(g.id));loadLibrary();if(isAdmin())loadAdmin()}};$('library').appendChild(d)})}
+let libFilter='all';
+function renderCats(games){const wrap=$('consoleCats');if(!wrap)return;const counts={};games.forEach(g=>counts[g.system]=(counts[g.system]||0)+1);const cats=[{id:'all',name:'Todos',ico:'🎮'},...SYSTEMS.filter(x=>x.core&&(counts[x.id]||0)>0)];wrap.innerHTML='';cats.forEach(c=>{const b=document.createElement('button');b.type='button';b.className='cat'+(libFilter===c.id?' active':'');b.innerHTML=`<span class="ico">${c.ico}</span><b>${c.name}</b><small>${c.id==='all'?games.length:(counts[c.id]||0)} jogo(s)</small>`;b.onclick=()=>{libFilter=c.id;loadLibrary()};wrap.appendChild(b)});if(libFilter!=='all'&&!counts[libFilter])libFilter='all'}
+async function loadLibrary(){if(!currentUser)return;const all=await tx('readonly',st=>st.getAll());const us=users();const liberados=(all||[]).filter(g=>isAdmin()||(us[g.user]&&us[g.user].role==='admin'));renderCats(liberados);const visible=liberados.filter(g=>isAdmin()||libFilter==='all'||g.system===libFilter).sort((a,b)=>b.created-a.created);$('libEmpty').textContent=libFilter==='all'?'Nenhum jogo liberado ainda. O ADM adiciona os jogos.':'Nenhum jogo nesta categoria ainda.';$('libEmpty').classList.toggle('hidden',visible.length>0);$('library').innerHTML='';visible.forEach(g=>{const d=document.createElement('div');d.className='game';d.innerHTML=`<b></b><small>${g.systemName} • ${(g.size/1048576).toFixed(2)} MB</small><div class="row" style="margin-top:12px"><button class="btn" type="button">▶ Jogar</button>${isAdmin()?'<button class="btn alt" type="button">Excluir</button>':''}</div>`;d.querySelector('b').textContent=g.name;const btns=d.querySelectorAll('button');btns[0].onclick=()=>startGame(g);if(btns[1])btns[1].onclick=async()=>{if(confirm('Excluir '+g.name+' da biblioteca local?')){await tx('readwrite',st=>st.delete(g.id));loadLibrary();if(isAdmin())loadAdmin()}};$('library').appendChild(d)})}
 $('refreshBtn').onclick=loadLibrary;
 function startGame(g){$('playerCard').classList.remove('hidden');$('nowPlaying').textContent='▶ '+g.name+' — '+g.systemName;$('game').innerHTML='';window.EJS_player='#game';window.EJS_core=g.core;window.EJS_gameUrl=URL.createObjectURL(g.blob);window.EJS_gameName=g.name.replace(/\.[^.]+$/,'');window.EJS_pathtodata='https://cdn.emulatorjs.org/stable/data/';window.EJS_language='pt-BR';window.EJS_startOnLoaded=true;if(g.bios)window.EJS_biosUrl=URL.createObjectURL(g.bios);const sc=document.createElement('script');sc.src='https://cdn.emulatorjs.org/stable/data/loader.js';sc.onerror=()=>{$('game').innerHTML='<p style="padding:24px">Não foi possível carregar o EmulatorJS. Verifique a internet e tente de novo.</p>'};document.body.appendChild(sc);$('playerCard').scrollIntoView({behavior:'smooth'})}
 $('stopBtn').onclick=()=>location.reload();
