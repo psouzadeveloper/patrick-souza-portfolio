@@ -201,7 +201,8 @@ function dash(){let cs=db.clients, venc=cs.filter(c=>daysLeft(c.due)<0), soon=cs
  <label>E-mail de recuperação</label><input id="accEmail" type="email" autocomplete="off" value="${esc((authData()||{}).email||'')}">
  <label>Senha atual (para confirmar)</label><input id="accPw" type="password" autocomplete="off">
  <button onclick="saveAccount()">Salvar e-mail</button></div>
- <div class="card" id="backup"><h2>Backup</h2><div class="row">
+ <div class="card" id="backup"><h2>Backup</h2>
+ <p class="muted">✈️ <b>Backup via bot Telegram</b> (enviar arquivo e restaurar) fica no servidor, com token/chat só nas variáveis de ambiente — por segurança o token não fica neste piloto público. Aqui você exporta/importa o mesmo JSON; no painel hospedado, menu Backup → “Enviar backup para o Telegram” / “Restaurar do Telegram”.</p><div class="row">
  <button class="gray" onclick="exportB()">Exportar JSON</button>
  <label class="btn gray">Importar JSON<input type="file" accept=".json" hidden onchange="importB(event)"></label>
  <button class="gray" onclick="if(confirm('Apagar dados e acesso deste aparelho?')){localStorage.removeItem('ggp_piloto');localStorage.removeItem('ggp_piloto_auth');localStorage.removeItem('ggp_piloto_lock');localStorage.removeItem('ggp_piloto_reset');localStorage.removeItem('ggp_wa_connection');sessionStorage.removeItem('ggp_piloto_login');location.reload()}">Apagar dados do aparelho</button></div></div>`}
