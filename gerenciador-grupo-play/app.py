@@ -6,7 +6,7 @@ Uso:  python3 app.py            (http://127.0.0.1:8770)
 Primeiro acesso: crie o usuário administrador (senha guardada com hash PBKDF2).
 Dados em gerenciador.db (SQLite) ao lado deste arquivo. Sem dependências.
 """
-import hashlib, hmac, html, json, os, re, secrets, smtplib, sqlite3, urllib.parse, urllib.request, uuid
+import hashlib, hmac, html, json, os, re, secrets, smtplib, sqlite3, urllib.error, urllib.parse, urllib.request, uuid
 from email.message import EmailMessage
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -32,6 +32,20 @@ SMTP_FROM = os.environ.get("SMTP_FROM", SMTP_USER)
 SMTP_TLS = os.environ.get("SMTP_TLS", "1") == "1"
 EMAIL_OUTBOX_FILE = os.environ.get("EMAIL_OUTBOX_FILE", "")  # só p/ teste local
 RESET_TOKEN_MINUTES = max(5, int(os.environ.get("RESET_TOKEN_MINUTES", "60")))
+# WhatsApp Business Cloud API oficial (Meta). Segredos SOMENTE por ambiente:
+# nunca no código, no banco, no backup ou no navegador/piloto estático.
+WHATSAPP_ACCESS_TOKEN = os.environ.get("WHATSAPP_ACCESS_TOKEN", "")
+WHATSAPP_PHONE_NUMBER_ID = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "").strip()
+WHATSAPP_TEMPLATE_NAME = os.environ.get("WHATSAPP_TEMPLATE_NAME", "lembrete_vencimento_grupo_play").strip()
+WHATSAPP_TEMPLATE_LANGUAGE = os.environ.get("WHATSAPP_TEMPLATE_LANGUAGE", "pt_BR").strip() or "pt_BR"
+WHATSAPP_TEMPLATE_PARAMETERS = os.environ.get(
+    "WHATSAPP_TEMPLATE_PARAMETERS", "nome,plano,vencimento,valor,dias").strip()
+WHATSAPP_VERIFY_TOKEN = os.environ.get("WHATSAPP_VERIFY_TOKEN", "")
+WHATSAPP_APP_SECRET = os.environ.get("WHATSAPP_APP_SECRET", "")
+WHATSAPP_API_VERSION = os.environ.get("WHATSAPP_API_VERSION", "v24.0").strip().strip("/") or "v24.0"
+WHATSAPP_MOCK = os.environ.get(
+    "WHATSAPP_MOCK", "1" if not (WHATSAPP_ACCESS_TOKEN and WHATSAPP_PHONE_NUMBER_ID) else "0") == "1"
+WHATSAPP_OUTBOX_FILE = os.environ.get("WHATSAPP_OUTBOX_FILE", "")  # só p/ teste local/mock
 
 def db():
     c = sqlite3.connect(DB); c.row_factory = sqlite3.Row
@@ -52,12 +66,17 @@ def db():
       locked_until TEXT DEFAULT '', updated_at TEXT);
     CREATE TABLE IF NOT EXISTS password_resets(id INTEGER PRIMARY KEY, user_id INT,
       token_hash TEXT UNIQUE, expires TEXT, used INT DEFAULT 0, created TEXT);
+    CREATE TABLE IF NOT EXISTS whatsapp_messages(id INTEGER PRIMARY KEY, client_id INT,
+      wamid TEXT UNIQUE, to_number TEXT, template_name TEXT, language TEXT,
+      due_snapshot TEXT DEFAULT '', status TEXT DEFAULT 'accepted', error TEXT DEFAULT '',
+      created TEXT, updated_at TEXT);
     """)
     ucols={r[1] for r in c.execute("PRAGMA table_info(users)")}
     if "email" not in ucols: c.execute("ALTER TABLE users ADD COLUMN email TEXT DEFAULT ''")
     cols={r[1] for r in c.execute("PRAGMA table_info(clients)")}
     if "email" not in cols: c.execute("ALTER TABLE clients ADD COLUMN email TEXT DEFAULT ''")
     if "renewal_days" not in cols: c.execute("ALTER TABLE clients ADD COLUMN renewal_days INT DEFAULT 30")
+    if "whatsapp_opt_out" not in cols: c.execute("ALTER TABLE clients ADD COLUMN whatsapp_opt_out INT DEFAULT 0")
     if not c.execute("SELECT 1 FROM templates").fetchone():
         c.executemany("INSERT INTO templates(name,body) VALUES(?,?)", [
             ("Lembrete de vencimento",
@@ -112,6 +131,149 @@ def render_template(body, cl, extra=None):
                  "{pix}": (extra or {}).get("pix", ""), "{link_pagamento}": (extra or {}).get("link_pagamento", "")}.items():
         out = out.replace(k, str(v))
     return out
+
+def whatsapp_template_values(cl):
+    d = days_left(cl["due"])
+    dias = "vence hoje" if d == 0 else (f"venceu há {abs(d)} dia(s)" if d < 0 else f"faltam {d} dia(s)")
+    return {"nome": cl["name"] or "-", "plano": cl["plan"] or "-",
+            "vencimento": fmt_date(cl["due"]), "valor": "R$ " + brl(cl["value"]), "dias": dias}
+
+def whatsapp_due_payload(cl):
+    """Payload oficial de template da Cloud API (conversa iniciada pela empresa)."""
+    keys = [k.strip().lower() for k in WHATSAPP_TEMPLATE_PARAMETERS.split(",")
+            if k.strip() and k.strip().lower() not in ("none", "nenhum", "-")]
+    values = whatsapp_template_values(cl)
+    template = {"name": WHATSAPP_TEMPLATE_NAME,
+                "language": {"code": WHATSAPP_TEMPLATE_LANGUAGE}}
+    if keys:
+        template["components"] = [{"type": "body", "parameters": [
+            {"type": "text", "text": str(values.get(k, "-"))} for k in keys]}]
+    return {"messaging_product": "whatsapp", "recipient_type": "individual",
+            "to": wa_number(cl["whatsapp"]), "type": "template", "template": template}
+
+def whatsapp_send_due(c, cl, force=False):
+    """Envia lembrete de vencimento via Cloud API (ou mock) e registra o wamid/status.
+
+    Sem force, não repete o mesmo template para o mesmo cliente+vencimento já
+    aceito/enviado/entregue/lido — evita spam e custo duplicado.
+    Retorna (registro, criado_agora). Levanta ValueError/RuntimeError com msg segura.
+    """
+    if not WHATSAPP_TEMPLATE_NAME:
+        raise ValueError("WHATSAPP_TEMPLATE_NAME não configurado.")
+    number = wa_number(cl["whatsapp"])
+    if len(number) < 12:
+        raise ValueError("WhatsApp do cliente inválido (use DDD + número).")
+    try: opted_out = bool(cl["whatsapp_opt_out"])
+    except Exception: opted_out = False
+    if opted_out:
+        raise ValueError("Cliente pediu para não receber mensagens (opt-out).")
+    if not force:
+        existing = c.execute("""SELECT * FROM whatsapp_messages WHERE client_id=?
+            AND template_name=? AND due_snapshot=?
+            AND status IN ('accepted','sent','delivered','read') ORDER BY id DESC""",
+            (cl["id"], WHATSAPP_TEMPLATE_NAME, cl["due"] or "")).fetchone()
+        if existing: return existing, False
+    payload = whatsapp_due_payload(cl)
+    now = datetime.now().isoformat()
+    if WHATSAPP_MOCK:
+        wamid = "wamid.mock-" + uuid.uuid4().hex
+        if WHATSAPP_OUTBOX_FILE:
+            with open(WHATSAPP_OUTBOX_FILE, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"to": number, "wamid": wamid, "payload": payload},
+                                    ensure_ascii=False) + "\n")
+        cur = c.execute("""INSERT INTO whatsapp_messages
+            (client_id,wamid,to_number,template_name,language,due_snapshot,status,created,updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?)""",
+            (cl["id"], wamid, number, WHATSAPP_TEMPLATE_NAME, WHATSAPP_TEMPLATE_LANGUAGE,
+             cl["due"] or "", "accepted", now, now))
+        c.commit()
+        return c.execute("SELECT * FROM whatsapp_messages WHERE id=?", (cur.lastrowid,)).fetchone(), True
+    if not WHATSAPP_ACCESS_TOKEN or not WHATSAPP_PHONE_NUMBER_ID:
+        raise ValueError("Configure WHATSAPP_ACCESS_TOKEN e WHATSAPP_PHONE_NUMBER_ID no servidor.")
+    url = (f"https://graph.facebook.com/{WHATSAPP_API_VERSION}/"
+           f"{urllib.parse.quote(WHATSAPP_PHONE_NUMBER_ID, safe='')}/messages")
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(), method="POST",
+        headers={"Authorization": "Bearer " + WHATSAPP_ACCESS_TOKEN,
+                 "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            data = json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        detail = ""
+        try:
+            err = (json.loads(e.read() or b"{}").get("error") or {})
+            detail = err.get("message") or err.get("error_user_msg") or ""
+            if err.get("code"): detail += f" (código Meta {err['code']})"
+        except Exception: pass
+        msg = detail or f"Meta recusou o envio (HTTP {e.code})."
+        c.execute("""INSERT INTO whatsapp_messages
+            (client_id,wamid,to_number,template_name,language,due_snapshot,status,error,created,updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            (cl["id"], None, number, WHATSAPP_TEMPLATE_NAME, WHATSAPP_TEMPLATE_LANGUAGE,
+             cl["due"] or "", "failed", msg[:500], now, now))
+        c.commit()
+        raise RuntimeError(msg)
+    except Exception as e:
+        msg = f"Falha de rede ao falar com a Meta: {e}"
+        c.execute("""INSERT INTO whatsapp_messages
+            (client_id,wamid,to_number,template_name,language,due_snapshot,status,error,created,updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            (cl["id"], None, number, WHATSAPP_TEMPLATE_NAME, WHATSAPP_TEMPLATE_LANGUAGE,
+             cl["due"] or "", "failed", msg[:500], now, now))
+        c.commit()
+        raise RuntimeError(msg)
+    messages = data.get("messages") or []
+    wamid = str(messages[0].get("id", "")) if messages else ""
+    if not wamid:
+        raise RuntimeError("Meta não retornou o ID da mensagem (wamid).")
+    cur = c.execute("""INSERT INTO whatsapp_messages
+        (client_id,wamid,to_number,template_name,language,due_snapshot,status,created,updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?)""",
+        (cl["id"], wamid, number, WHATSAPP_TEMPLATE_NAME, WHATSAPP_TEMPLATE_LANGUAGE,
+         cl["due"] or "", "accepted", now, now))
+    c.commit()
+    return c.execute("SELECT * FROM whatsapp_messages WHERE id=?", (cur.lastrowid,)).fetchone(), True
+
+def whatsapp_signature_ok(headers, raw):
+    """Valida X-Hub-Signature-256 (HMAC do corpo bruto com o App Secret)."""
+    if not WHATSAPP_APP_SECRET:
+        return WHATSAPP_MOCK  # mock local aceita; produção exige o segredo
+    given = headers.get("X-Hub-Signature-256", "")
+    expected = "sha256=" + hmac.new(WHATSAPP_APP_SECRET.encode(), raw, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, given)
+
+def whatsapp_process_webhook(c, payload):
+    """Atualiza status (sent/delivered/read/failed) e opt-out PARAR/VOLTAR."""
+    updated = 0; now = datetime.now().isoformat()
+    for entry in payload.get("entry") or []:
+        for change in entry.get("changes") or []:
+            value = change.get("value") or {}
+            for st in value.get("statuses") or []:
+                wamid, status = str(st.get("id", "")), str(st.get("status", "")).lower()
+                if not wamid or status not in ("sent", "delivered", "read", "failed"): continue
+                errors = st.get("errors") or []
+                error = "; ".join(str(e.get("title") or e.get("message") or e.get("code") or "")
+                                   for e in errors)[:500]
+                cur = c.execute("""UPDATE whatsapp_messages SET status=?,error=?,updated_at=?
+                    WHERE wamid=?""", (status, error, now, wamid))
+                if cur.rowcount == 0:
+                    c.execute("""INSERT OR IGNORE INTO whatsapp_messages
+                        (client_id,wamid,to_number,template_name,language,status,error,created,updated_at)
+                        VALUES(NULL,?,?, '', '',?,?,?,?)""",
+                        (wamid, str(st.get("recipient_id", "")), status, error, now, now))
+                updated += 1
+            for msg in value.get("messages") or []:
+                body = ((msg.get("text") or {}).get("body") or "").strip().lower()
+                sender = wa_number(str(msg.get("from", "")))
+                opt = None
+                if body in ("parar", "stop", "sair", "cancelar", "descadastrar"): opt = 1
+                elif body in ("voltar", "start", "ativar", "quero receber"): opt = 0
+                if opt is not None and sender:
+                    for cl in c.execute("SELECT id,whatsapp FROM clients WHERE active=1"):
+                        if wa_number(cl["whatsapp"]) == sender:
+                            c.execute("UPDATE clients SET whatsapp_opt_out=? WHERE id=?", (opt, cl["id"]))
+                            updated += 1
+    c.commit(); return updated
 
 def mp_create_pix(cl, ref):
     """Cria cobrança Pix no Mercado Pago (ou mock). Retorna dict mp_id/qr_code/qr_base64/ticket_url/status."""
@@ -200,7 +362,7 @@ def page(title, body, user=None):
     nav = ""
     if user:
         nav = """<nav><a href="/">Dashboard</a><a href="/clientes">Clientes</a>
-        <a href="/cliente/novo">+ Novo cliente</a><a href="/mensagens">Mensagens</a><a href="/conta">Conta</a><a href="/backup">Backup</a>
+        <a href="/cliente/novo">+ Novo cliente</a><a href="/mensagens">Mensagens</a><a href="/whatsapp">WhatsApp API</a><a href="/conta">Conta</a><a href="/backup">Backup</a>
         <a href="/sair">Sair</a></nav>"""
     return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(title)} — Gerenciador Grupo Play</title>
@@ -213,6 +375,12 @@ class H(BaseHTTPRequestHandler):
     def send_html(self, body, code=200, headers=None):
         data = body.encode()
         self.send_response(code); self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        for k, v in (headers or {}).items(): self.send_header(k, v)
+        self.end_headers(); self.wfile.write(data)
+    def send_text(self, body, code=200, headers=None):
+        data = str(body).encode()
+        self.send_response(code); self.send_header("Content-Type", "text/plain; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         for k, v in (headers or {}).items(): self.send_header(k, v)
         self.end_headers(); self.wfile.write(data)
@@ -270,6 +438,12 @@ class H(BaseHTTPRequestHandler):
         path = u.path
         has_user = c.execute("SELECT 1 FROM users").fetchone()
         sess = self.session(c)
+        if path == "/webhook/whatsapp":
+            # Handshake oficial da Meta: devolve hub.challenge se o verify token confere.
+            if (q.get("hub.mode") == "subscribe" and WHATSAPP_VERIFY_TOKEN
+                    and hmac.compare_digest(q.get("hub.verify_token", ""), WHATSAPP_VERIFY_TOKEN)):
+                return self.send_text(q.get("hub.challenge", ""), 200)
+            return self.send_text("verify token inválido", 403)
         if path == "/setup" and not has_user:
             return self.send_html(page("Primeiro acesso", """<div class=card style="max-width:420px;margin:auto">
             <h1>Criar administrador</h1><p>Primeiro acesso: defina seu login do Gerenciador Grupo Play.</p>
@@ -364,8 +538,54 @@ class H(BaseHTTPRequestHandler):
                 <button class="btn gray">Marcar avisado</button></form></div>""" for n in notifs)
                 notif_html = f"<h2>Pagamentos confirmados — avisar no WhatsApp</h2><div class=grid>{items}</div>"
             return self.send_html(page("Dashboard", f"""<h1>Olá, {esc(sess['username'])} 👋</h1>{notif_html}
-            <div class=cards>{cards}</div><h2>Precisam de atenção</h2>
+            <div class=cards>{cards}</div>
+            <form method=post action=/whatsapp/notificar-vencendo style="margin:16px 0">
+            <input type=hidden name=csrf value={sess['csrf']}>
+            <button class="btn green">📲 Notificar vencendo/vencidos via WhatsApp API{' (MOCK)' if WHATSAPP_MOCK else ''}</button>
+            <small> Template aprovado; quem já foi avisado deste vencimento é pulado.</small></form>
+            <h2>Precisam de atenção</h2>
             <table><tr><th>Cliente</th><th>Plano</th><th>Valor</th><th>Vencimento</th><th>Status</th><th>WhatsApp</th><th></th></tr>{rows}</table>""", sess))
+        if path == "/whatsapp":
+            base = PUBLIC_BASE_URL or f"http://{self.headers.get('Host','127.0.0.1')}"
+            estado = "MOCK (teste, nada é enviado de verdade)" if WHATSAPP_MOCK else "Cloud API conectada"
+            phone_mask = ("…" + WHATSAPP_PHONE_NUMBER_ID[-4:]) if WHATSAPP_PHONE_NUMBER_ID else "não configurado"
+            token_estado = "configurado no servidor" if WHATSAPP_ACCESS_TOKEN else "não configurado"
+            verify_estado = "configurado" if WHATSAPP_VERIFY_TOKEN else "não configurado"
+            secret_estado = "configurado" if WHATSAPP_APP_SECRET else "não configurado"
+            aviso = ""
+            if q.get("sent"): aviso = f"<p class=ok>Notificação aceita pela API{' (MOCK)' if WHATSAPP_MOCK else ''}. Status chega pelo webhook.</p>"
+            elif q.get("dup"): aviso = "<p class=ok>Este cliente já foi notificado deste vencimento — envio duplicado evitado.</p>"
+            elif q.get("bulk") is not None and q.get("bulk") != "":
+                aviso = (f"<p class=ok>Envio em lote: {esc(q.get('bulk','0'))} notificação(ões) nova(s), "
+                         f"{esc(q.get('skipped','0'))} pulada(s) (já avisado/opt-out/erro).</p>")
+            elif q.get("e"): aviso = f"<p class=err>{esc(q.get('e'))}</p>"
+            msgs = c.execute("""SELECT w.*,cl.name FROM whatsapp_messages w
+                LEFT JOIN clients cl ON cl.id=w.client_id ORDER BY w.id DESC LIMIT 50""").fetchall()
+            rows = "".join(f"""<tr><td>{esc(m['name'] or '-')}</td><td>{esc(m['to_number'])}</td>
+                <td>{esc(m['template_name'])}</td><td><span class="badge {'green' if m['status'] in ('delivered','read') else 'red' if m['status']=='failed' else 'yellow'}">{esc(m['status'])}</span>
+                {('<br><small>'+esc(m['error'])+'</small>') if m['error'] else ''}</td>
+                <td><small>{esc(m['wamid'] or '-')}</small></td><td>{esc((m['updated_at'] or '')[:16].replace('T',' '))}</td></tr>"""
+                for m in msgs) or "<tr><td colspan=6>Nenhuma notificação enviada ainda.</td></tr>"
+            return self.send_html(page("WhatsApp API", f"""<h1>WhatsApp Business Cloud API</h1>{aviso}
+            <div class=grid>
+            <div class=card><h3>Estado: {estado}</h3>
+            <p>Phone Number ID: <b>{esc(phone_mask)}</b><br>Access token: <b>{token_estado}</b><br>
+            Template: <b>{esc(WHATSAPP_TEMPLATE_NAME)}</b> ({esc(WHATSAPP_TEMPLATE_LANGUAGE)})<br>
+            Parâmetros: <code>{esc(WHATSAPP_TEMPLATE_PARAMETERS or 'nenhum')}</code><br>
+            Verify token: <b>{verify_estado}</b> • App secret: <b>{secret_estado}</b></p>
+            <p><small>Token/segredos só por variáveis de ambiente no servidor
+            (<code>WHATSAPP_ACCESS_TOKEN</code>, <code>WHATSAPP_PHONE_NUMBER_ID</code>,
+            <code>WHATSAPP_TEMPLATE_NAME</code>, <code>WHATSAPP_VERIFY_TOKEN</code>,
+            <code>WHATSAPP_APP_SECRET</code>) — nunca aqui no painel, no código ou no backup.</small></p></div>
+            <div class=card><h3>Webhook de status</h3>
+            <p>Callback URL p/ cadastrar na Meta:<br><code>{esc(base)}/webhook/whatsapp</code></p>
+            <p><small>Assine o campo <b>messages</b>: status sent/delivered/read/failed atualizam a tabela abaixo.
+            Cliente que responder <b>PARAR</b> entra em opt-out; <b>VOLTAR</b> reativa.</small></p>
+            <form method=post action=/whatsapp/notificar-vencendo>
+            <input type=hidden name=csrf value={sess['csrf']}>
+            <button class="btn green">📲 Notificar vencendo/vencidos agora</button></form></div></div>
+            <h2>Últimas notificações</h2>
+            <table><tr><th>Cliente</th><th>Número</th><th>Template</th><th>Status</th><th>wamid</th><th>Atualizado</th></tr>{rows}</table>""", sess))
         if path == "/clientes":
             busca = q.get("q", ""); filtro = q.get("f", "todos")
             clients = c.execute("SELECT * FROM clients WHERE active=1 ORDER BY due").fetchall()
@@ -403,6 +623,8 @@ class H(BaseHTTPRequestHandler):
             <label>E-mail (p/ Mercado Pago)</label><input type=email name=email value="{v('email')}">
             <label>Dias de renovação ao pagar</label><input name=renewal_days value="{v('renewal_days','30')}">
             <label>Observações</label><textarea name=notes>{v('notes')}</textarea>
+            <label><input type=checkbox name=whatsapp_opt_out value=1 style="width:auto"
+              {'checked' if cl and cl['whatsapp_opt_out'] else ''}> Não enviar WhatsApp (opt-out)</label>
             <button>Salvar</button></form><p>{extra}</p></div>""", sess))
         if path == "/mensagens":
             tpls = c.execute("SELECT * FROM templates ORDER BY id").fetchall()
@@ -426,13 +648,25 @@ class H(BaseHTTPRequestHandler):
                 url = f"https://wa.me/{wa_number(cl['whatsapp'])}?text={urllib.parse.quote(msg)}"
                 links += f"""<div class=card><h3>{esc(t['name'])}</h3><p>{esc(msg)}</p>
                 <a class="btn green" target=_blank rel=noopener href="{esc(url)}">Enviar no WhatsApp ↗</a></div>"""
-            return self.send_html(page("Enviar", f"<h1>Lembrar {esc(cl['name'])}</h1><div class=grid>{links}</div>", sess))
+            api_card = f"""<div class=card><h3>📲 WhatsApp Business API{' (MOCK)' if WHATSAPP_MOCK else ''}</h3>
+            <p>Envia direto pelo painel com o template aprovado <b>{esc(WHATSAPP_TEMPLATE_NAME)}</b>
+            ({esc(WHATSAPP_TEMPLATE_LANGUAGE)}), sem abrir o WhatsApp. Status em <a href=/whatsapp>WhatsApp API</a>.</p>
+            <form method=post action=/cliente/{cl['id']}/whatsapp-api>
+            <input type=hidden name=csrf value={sess['csrf']}>
+            <button class="btn green">Notificar vencimento via API</button></form>
+            <form method=post action=/cliente/{cl['id']}/whatsapp-api style="margin-top:8px">
+            <input type=hidden name=csrf value={sess['csrf']}><input type=hidden name=force value=1>
+            <button class="btn gray small">Reenviar mesmo já avisado</button></form></div>"""
+            return self.send_html(page("Enviar", f"<h1>Lembrar {esc(cl['name'])}</h1><div class=grid>{api_card}{links}</div>", sess))
         if path == "/backup":
             mp = "MOCK (teste, sem cobrança real)" if MP_MOCK else "Mercado Pago conectado"
             return self.send_html(page("Backup", f"""<h1>Backup e pagamentos</h1>
             <div class=card><h3>Gateway: {mp}</h3><p>Token/segredo só por variáveis de ambiente
             (<code>MP_ACCESS_TOKEN</code>, <code>MP_WEBHOOK_SECRET</code>, <code>PUBLIC_BASE_URL</code>) — nunca no código/banco.
-            Webhook: <code>POST /webhook/mercadopago</code></p></div>
+            Webhook: <code>POST /webhook/mercadopago</code></p>
+            <p>WhatsApp API: <b>{'MOCK' if WHATSAPP_MOCK else 'conectada'}</b> — template
+            <code>{esc(WHATSAPP_TEMPLATE_NAME)}</code>, webhook <code>/webhook/whatsapp</code>.
+            Detalhes em <a href=/whatsapp>WhatsApp API</a>.</p></div>
             <div class=grid><div class=card><h3>Exportar</h3><p>Clientes, mensagens e pagamentos (sem senha/sessões).</p>
             <a class=btn href=/backup/export.json>Baixar backup JSON</a></div>
             <div class=card><h3>Importar</h3><form method=post action=/backup/import>
@@ -444,7 +678,8 @@ class H(BaseHTTPRequestHandler):
             data = {"app": "gerenciador-grupo-play", "version": 2, "exported_at": datetime.now().isoformat(),
                 "clients": [dict(r) for r in c.execute("SELECT * FROM clients")],
                 "templates": [dict(r) for r in c.execute("SELECT * FROM templates")],
-                "payments": [dict(r) for r in c.execute("SELECT * FROM payments")]}
+                "payments": [dict(r) for r in c.execute("SELECT * FROM payments")],
+                "whatsapp_messages": [dict(r) for r in c.execute("SELECT * FROM whatsapp_messages")]}
             body = json.dumps(data, ensure_ascii=False, indent=2).encode()
             self.send_response(200); self.send_header("Content-Type", "application/json")
             self.send_header("Content-Disposition", "attachment; filename=gerenciador-grupo-play-backup.json")
@@ -474,6 +709,8 @@ class H(BaseHTTPRequestHandler):
         <td>{esc(x['plan'])}</td><td>R$ {brl(x['value'])}</td><td>{fmt_date(x['due'])}</td>
         <td><span class="badge {color}">{label}</span></td>
         <td><a class="btn green small" href=/enviar/{x['id']}>Lembrar 💬</a>
+        <form class=inline method=post action=/cliente/{x['id']}/whatsapp-api><input type=hidden name=csrf value={sess['csrf']}>
+        <button class="btn green small">API 📲</button></form>
         <form class=inline method=post action=/cliente/{x['id']}/pix><input type=hidden name=csrf value={sess['csrf']}>
         <button class="btn small">Cobrar Pix</button></form></td>
         <td><form class=inline method=post action=/cliente/{x['id']}/renovar>
@@ -482,6 +719,14 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         c = db(); u = urllib.parse.urlparse(self.path); path = u.path
+        if path == "/webhook/whatsapp":
+            n = int(self.headers.get("Content-Length", 0)); raw = self.rfile.read(n)
+            if not whatsapp_signature_ok(self.headers, raw):
+                return self.send_text('{"ok":false,"error":"bad signature"}', 401)
+            try: payload = json.loads(raw or b"{}")
+            except Exception: return self.send_text('{"ok":false}', 400)
+            whatsapp_process_webhook(c, payload)
+            return self.send_text('{"ok":true}', 200)
         if path == "/webhook/mercadopago":
             n = int(self.headers.get("Content-Length", 0)); raw = self.rfile.read(n)
             try: payload = json.loads(raw or b"{}")
@@ -575,12 +820,13 @@ class H(BaseHTTPRequestHandler):
             try: renewal = max(1, int(f.get("renewal_days", 30) or 30))
             except ValueError: renewal = 30
             vals = (f["name"].strip(), f["whatsapp"].strip(), value, f.get("plan", "").strip(),
-                    f["due"], f.get("notes", "").strip(), f.get("email", "").strip(), renewal)
+                    f["due"], f.get("notes", "").strip(), f.get("email", "").strip(), renewal,
+                    1 if f.get("whatsapp_opt_out") else 0)
             if path == "/cliente/novo":
-                c.execute("INSERT INTO clients(name,whatsapp,value,plan,due,notes,email,renewal_days,created) VALUES(?,?,?,?,?,?,?,?,?)",
+                c.execute("INSERT INTO clients(name,whatsapp,value,plan,due,notes,email,renewal_days,whatsapp_opt_out,created) VALUES(?,?,?,?,?,?,?,?,?,?)",
                           vals + (datetime.now().isoformat(),))
             else:
-                c.execute("UPDATE clients SET name=?,whatsapp=?,value=?,plan=?,due=?,notes=?,email=?,renewal_days=? WHERE id=?",
+                c.execute("UPDATE clients SET name=?,whatsapp=?,value=?,plan=?,due=?,notes=?,email=?,renewal_days=?,whatsapp_opt_out=? WHERE id=?",
                           vals + (path.split("/")[-1],))
             c.commit(); return self.redirect("/clientes")
         m = re.fullmatch(r"/cliente/(\d+)/(renovar|excluir)", path)
@@ -615,6 +861,26 @@ class H(BaseHTTPRequestHandler):
                  created["qr_base64"], created["ticket_url"], secrets.token_urlsafe(18),
                  cl["renewal_days"] or 30, datetime.now().isoformat()))
             c.commit(); return self.redirect(f"/pagamento/{cur.lastrowid}")
+        m = re.fullmatch(r"/cliente/(\d+)/whatsapp-api", path)
+        if m:
+            cl = c.execute("SELECT * FROM clients WHERE id=? AND active=1", (m.group(1),)).fetchone()
+            if not cl: return self.send_html(page("404", "<h1>Cliente não encontrado</h1>", sess), 404)
+            try:
+                _msg, created = whatsapp_send_due(c, cl, force=f.get("force") == "1")
+            except Exception as e:
+                return self.redirect("/whatsapp?e=" + urllib.parse.quote(str(e)[:300]))
+            return self.redirect("/whatsapp?sent=1" if created else "/whatsapp?dup=1")
+        if path == "/whatsapp/notificar-vencendo":
+            sent = skipped = 0
+            for cl in c.execute("SELECT * FROM clients WHERE active=1 ORDER BY due"):
+                if days_left(cl["due"]) > 7: continue
+                try:
+                    _msg, created = whatsapp_send_due(c, cl)
+                    if created: sent += 1
+                    else: skipped += 1
+                except Exception:
+                    skipped += 1
+            return self.redirect(f"/whatsapp?bulk={sent}&skipped={skipped}")
         if path == "/backup/import":
             try: data = json.loads(f.get("data", ""))
             except Exception: return self.send_html(page("Erro", "<p class=err>JSON inválido.</p>", sess), 400)
@@ -622,13 +888,14 @@ class H(BaseHTTPRequestHandler):
                 return self.send_html(page("Erro", "<p class=err>Arquivo não é backup do Gerenciador Grupo Play.</p>", sess), 400)
             if f.get("replace"):
                 c.execute("DELETE FROM payments"); c.execute("DELETE FROM notifications")
+                c.execute("DELETE FROM whatsapp_messages")
                 c.execute("DELETE FROM clients"); c.execute("DELETE FROM templates")
             for cl in data.get("clients", []):
-                c.execute("""INSERT OR REPLACE INTO clients(id,name,whatsapp,value,plan,due,notes,active,created,email,renewal_days)
-                    VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                c.execute("""INSERT OR REPLACE INTO clients(id,name,whatsapp,value,plan,due,notes,active,created,email,renewal_days,whatsapp_opt_out)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (cl.get("id"), cl.get("name",""), cl.get("whatsapp",""), cl.get("value",0), cl.get("plan",""),
                      cl.get("due",""), cl.get("notes",""), cl.get("active",1), cl.get("created",""),
-                     cl.get("email",""), cl.get("renewal_days",30)))
+                     cl.get("email",""), cl.get("renewal_days",30), cl.get("whatsapp_opt_out",0)))
             for t in data.get("templates", []):
                 c.execute("INSERT OR REPLACE INTO templates(id,name,body) VALUES(?,?,?)",
                           (t.get("id"), t.get("name",""), t.get("body","")))
@@ -639,6 +906,14 @@ class H(BaseHTTPRequestHandler):
                      pay.get("amount",0), pay.get("status","pending"), pay.get("qr_code",""), pay.get("qr_base64",""),
                      pay.get("ticket_url",""), pay.get("public_token"), pay.get("renewal_days",30),
                      pay.get("renewed",0), pay.get("created",""), pay.get("approved_at","")))
+            for wm in data.get("whatsapp_messages", []):
+                c.execute("""INSERT OR IGNORE INTO whatsapp_messages
+                    (id,client_id,wamid,to_number,template_name,language,due_snapshot,status,error,created,updated_at)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                    (wm.get("id"), wm.get("client_id"), wm.get("wamid"), wm.get("to_number",""),
+                     wm.get("template_name",""), wm.get("language",""), wm.get("due_snapshot",""),
+                     wm.get("status","accepted"), wm.get("error",""), wm.get("created",""),
+                     wm.get("updated_at","")))
             c.commit(); return self.redirect("/backup")
         m = re.fullmatch(r"/notificacao/(\d+)/enviada", path)
         if m:
@@ -654,5 +929,6 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     db().close()
-    print(f"Gerenciador Grupo Play em http://{HOST}:{PORT}  (Ctrl+C para parar)  Mercado Pago: {'MOCK' if MP_MOCK else 'real'}")
+    print(f"Gerenciador Grupo Play em http://{HOST}:{PORT}  (Ctrl+C para parar)  "
+          f"Mercado Pago: {'MOCK' if MP_MOCK else 'real'}  WhatsApp API: {'MOCK' if WHATSAPP_MOCK else 'real'}")
     ThreadingHTTPServer((HOST, PORT), H).serve_forever()

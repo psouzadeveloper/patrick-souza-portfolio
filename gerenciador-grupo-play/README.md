@@ -17,11 +17,12 @@ Para parar: Ctrl+C no terminal. Porta diferente: `PORT=9000 python3 app.py`.
 - **Dashboard**: total de clientes, vencidos, vencem hoje, vencem em 7 dias, valor mensal somado e lista de quem precisa de atenção.
 - **Mensagens personalizáveis**: 3 modelos editáveis (lembrete, vencido, boas-vindas) com variáveis `{nome} {plano} {valor} {vencimento} {dias}`.
 - **Enviar lembrete**: botão "Lembrar 💬" → escolhe a mensagem → abre o WhatsApp (`wa.me`) já com o texto pronto; é só apertar enviar no WhatsApp. Número sem código do país ganha o `55` automático.
+- **WhatsApp Business Cloud API oficial**: botão **API 📲** no cliente (ou **Notificar vencendo/vencidos** no dashboard/menu WhatsApp API) envia direto pelo painel, sem abrir o WhatsApp — ver seção própria abaixo.
 - **Renovar**: botão "+30d" (ou dias personalizados na ficha do cliente) a partir do vencimento ou de hoje, o que for maior.
 - **Dados**: SQLite local em `gerenciador.db` (faça backup desse arquivo). Nada sai da máquina.
 
 ## Limites honestos
-- O envio é pelo link oficial do WhatsApp (wa.me): abre a conversa com a mensagem pronta, mas quem aperta "enviar" é você. Envio 100% automático exigiria WhatsApp Business API oficial (conta Meta, número dedicado, custo por conversa e aprovação de modelos).
+- Sem as credenciais da Cloud API, o envio é pelo link `wa.me` (abre a conversa pronta; quem aperta "enviar" é você) e o botão API roda em **MOCK**. Com token + Phone Number ID + template aprovado, o botão API envia de verdade pela Meta.
 - Roda local (127.0.0.1). Para acessar de fora/celular, precisa hospedar com HTTPS (ex.: VPS) — não publicado ainda, aguardando aprovação.
 - Não renova nem cobra nada sozinho; é controle + lembrete.
 
@@ -30,14 +31,27 @@ Para parar: Ctrl+C no terminal. Porta diferente: `PORT=9000 python3 app.py`.
 - **Webhook** `POST /webhook/mercadopago`: valida assinatura `x-signature` (HMAC) quando `MP_WEBHOOK_SECRET` está definido, consulta o pagamento na API do Mercado Pago, e se `approved` renova o cliente automaticamente (dias configuráveis por cliente, uma única vez por pagamento) e gera aviso "Pagamento confirmado" no dashboard com botão para enviar no WhatsApp.
 - **Config segura (sem credenciais no código/banco):** variáveis de ambiente `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `PUBLIC_BASE_URL` (domínio HTTPS público p/ webhook e link do cliente). Veja `.env.example`. Sem token, roda em **MOCK** (cobrança de teste, sem dinheiro real).
 - Para produção: hospedar com HTTPS, cadastrar webhook no painel Mercado Pago apontando para `PUBLIC_BASE_URL/webhook/mercadopago`, e preencher e-mail do cliente.
-- Limite: WhatsApp continua via link `wa.me` (1 clique p/ enviar); envio 100% automático exige WhatsApp Business API oficial.
+- A cobrança Pix continua abrindo o `wa.me` com copia-e-cola + link; a notificação de vencimento já pode ir direto pela Cloud API (abaixo).
+
+## WhatsApp Business Cloud API oficial (Meta)
+- **Menu WhatsApp API**: mostra estado (MOCK/conectada), template, webhook e as últimas notificações com status.
+- **Enviar**: botão **API 📲** no cliente, card na tela "Lembrar", ou **Notificar vencendo/vencidos** (dashboard/menu) para todos vencidos ou vencendo em até 7 dias. Conversa iniciada pela empresa usa **template aprovado** (`type: template`), como a Meta exige fora da janela de 24h.
+- **Anti-duplicado/custo**: mesmo cliente + mesmo vencimento + mesmo template já aceito/enviado/entregue/lido não reenvia (o lote pula); reenvio só pelo botão "Reenviar mesmo já avisado".
+- **Webhook** `GET/POST /webhook/whatsapp`: GET responde o `hub.challenge` se `WHATSAPP_VERIFY_TOKEN` confere; POST valida `X-Hub-Signature-256` com `WHATSAPP_APP_SECRET` e atualiza status **sent/delivered/read/failed** pelo `wamid`. Cliente que responder **PARAR** entra em opt-out (não recebe mais); **VOLTAR** reativa. Também há checkbox de opt-out na ficha do cliente.
+- **Config segura (sem credenciais reais no código/banco/backup/navegador):** só variáveis de ambiente no servidor — `WHATSAPP_ACCESS_TOKEN` (token permanente de system user), `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_NAME`, `WHATSAPP_TEMPLATE_LANGUAGE`, `WHATSAPP_TEMPLATE_PARAMETERS`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_API_VERSION`. Veja `.env.example`. Sem token/Phone ID, roda em **MOCK** (registra `wamid.mock-…`, nada sai).
+- **Template para aprovar na Meta** (categoria Utility, idioma pt_BR, nome padrão `lembrete_vencimento_grupo_play`), corpo sugerido:
+  > Olá, {{1}}! Passando para lembrar que seu plano {{2}} vence em {{3}}. Valor: {{4}} ({{5}}). Para renovar, responda esta mensagem. Se não quiser mais receber lembretes, responda PARAR. — Grupo Play
+  Parâmetros padrão nesta ordem: `nome,plano,vencimento,valor,dias`. Se o template aprovado tiver outra ordem/sem variáveis, ajuste `WHATSAPP_TEMPLATE_PARAMETERS` (use `none` p/ template sem variáveis, ex.: `hello_world`).
+- **Para produção (passos do Patrick na Meta):** criar app com caso de uso WhatsApp + conta WhatsApp Business, registrar número dedicado (não pode estar ativo no app comum), gerar token permanente de system user com `whatsapp_business_messaging`, aprovar o template, hospedar o painel com HTTPS, definir as variáveis acima e cadastrar o webhook `PUBLIC_BASE_URL/webhook/whatsapp` assinando o campo **messages**. A Meta cobra por mensagem de template entregue (categoria/país) e impõe limites de envio por qualidade do número.
+- O piloto estático no GitHub Pages **não** guarda token nem chama a API (seria público/inseguro): o envio real é neste backend hospedado.
 
 ## Backup
-- Menu **Backup**: exportar JSON (clientes, mensagens, pagamentos — sem senha/sessões) e importar colando o JSON (opção substituir tudo).
+- Menu **Backup**: exportar JSON (clientes, mensagens, pagamentos e notificações WhatsApp/status — sem senha/sessões/segredos) e importar colando o JSON (opção substituir tudo).
 
 ## Teste
 ```bash
 python3 test_mock.py   # Pix mock + webhook + renovação idempotente + backup
 python3 test_login_lock.py  # 8 falhas -> IP bloqueado 30 min
 python3 test_password_reset.py  # cadastro e-mail + Conta + esqueci-senha
+python3 test_whatsapp.py  # template mock + dedupe/lote + webhook status/opt-out
 ```
