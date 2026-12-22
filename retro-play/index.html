@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#08060f">
-<meta name="ptr-version" content="2026-12-22-apk-v2-cliente">
+<meta name="ptr-version" content="2026-12-22-teste-nunca-adm-v2">
 <meta http-equiv="Cache-Control" content="no-cache">
 <title>Play TV Retro — Emulador Web</title>
-<link rel="manifest" href="manifest.webmanifest?v=20261222-apk-v2-cliente">
+<link rel="manifest" href="manifest.webmanifest?v=20261222-teste-nunca-adm-v2">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <style>
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:radial-gradient(900px 500px at 15% -10%,#3b0764 0,transparent 60%),radial-gradient(800px 450px at 100% 0,#082f49 0,transparent 55%),#08060f;color:#f5f3ff;min-height:100vh}
@@ -122,7 +122,7 @@ body:not(.emulating) #padCard{display:none!important}
 <div class="card" id="entrar">
 <div id="loginLogoWrap"><img id="loginLogo" alt="Play TV Retro"><div class="login-brand">PLAY TV <span>RETRO</span></div></div>
 <h2 id="authTitle">Entrar</h2>
-<p class="muted" id="authHelp">Primeiro cadastro neste aparelho vira ADM (Patrick). Depois, só o ADM cria o usuário do cliente, com vencimento.</p>
+<p class="muted" id="authHelp">Setup ADM: crie o acesso do Patrick com usuário diferente de “Teste”. Teste é sempre cliente, nunca ADM. Depois, só o ADM cria clientes com vencimento.</p>
 <form id="authForm">
 <label for="username">Usuário</label><input id="username" autocomplete="off" required minlength="3">
 <label for="password">Senha</label><input id="password" type="password" autocomplete="off" required minlength="4">
@@ -133,7 +133,7 @@ body:not(.emulating) #padCard{display:none!important}
 <div id="resetWrap">
 <button id="resetToggle" type="button">Limpar dados deste aparelho</button>
 <div id="resetPanel" class="hidden">
-<p>⚠️ Apaga usuários, jogos, capas e sessão salvos <b>neste navegador/aparelho</b>. Depois, o primeiro cadastro volta a ser ADM. Para confirmar, digite <b>LIMPAR</b>:</p>
+<p>⚠️ Apaga usuários, jogos, capas e sessão salvos <b>neste navegador/aparelho</b>. Depois, faça o setup ADM do Patrick (usuário diferente de “Teste”, que é sempre cliente). Para confirmar, digite <b>LIMPAR</b>:</p>
 <input id="resetConfirm" autocomplete="off" placeholder="Digite LIMPAR">
 <div class="row" style="margin-top:12px"><button class="btn" id="resetBtn" type="button">Apagar tudo deste aparelho</button><button class="btn alt" id="resetCancel" type="button">Cancelar</button></div>
 <p id="resetMsg" role="status"></p>
@@ -232,7 +232,7 @@ body:not(.emulating) #padCard{display:none!important}
 </section>
 </main>
 
-<footer>Play TV Retro — sistema de emulação no navegador com EmulatorJS. A Play TV Retro não fornece jogos: o ADM adiciona apenas arquivos que tem direito de usar e libera para o cliente jogar. PS2 e PS3 não rodam de forma prática no navegador/TV Box comum; exigem emulador nativo e hardware bem mais forte, por isso não estão incluídos nesta versão web.<br>Desenvolvido por Patrick Souza.</footer>
+<footer>Play TV Retro — sistema de emulação no navegador com EmulatorJS. A Play TV Retro não fornece jogos: o ADM adiciona apenas arquivos que tem direito de usar e libera para o cliente jogar. PS2 e PS3 não rodam de forma prática no navegador/TV Box comum; exigem emulador nativo e hardware bem mais forte, por isso não estão incluídos nesta versão web.<br>Desenvolvido por Patrick Souza. <span id="ptrVersion">Versão 2026-12-22-teste-nunca-adm-v2 • teste-nunca-adm</span></footer>
 </div>
 
 <script>
@@ -248,34 +248,90 @@ const SYSTEMS=[
 {id:'ps2',name:'PlayStation 2',ico:'🚫',core:null,ext:[],desc:'Não roda nesta versão web'},
 {id:'ps3',name:'PlayStation 3',ico:'🚫',core:null,ext:[],desc:'Não roda nesta versão web'}
 ];
-let selected=SYSTEMS[0], currentUser=sessionStorage.getItem('ptr_user')||'';
-/* APK v2 é SÓ cliente: ?modo=cliente força role cliente para qualquer login
-   local (inclusive "teste" se foi o primeiro cadastro/ADM legado no APK).
-   Sem Painel ADM, sem upload, sem cadastro ADM, sem reset exposto. */
+let selected=SYSTEMS[0];
+/* Regra definitiva teste-nunca-adm: username normalizado "teste" é SEMPRE
+   cliente — primeiro/único cadastro, role admin legado, sessão antiga, web
+   ou APK (?modo=cliente). ADM só nasce no setup ADM explícito (adminSetup)
+   ou é o ADM legítimo já existente migrado uma única vez. */
+function normalizeUsername(value){return String(value||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ')}
+function isTesteUser(username){return normalizeUsername(username)==='teste'}
+let currentUser=normalizeUsername(sessionStorage.getItem('ptr_user')||'');
 const CLIENT_ONLY=new URLSearchParams(location.search).get('modo')==='cliente';
 if(CLIENT_ONLY)document.body.classList.add('client-only');
 const $=id=>document.getElementById(id);
 async function sha(text){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 let ptrRepairNotice='';
 function saveUsers(all){localStorage.setItem('ptr_users',JSON.stringify(all))}
-/* Correção teste-cliente-sem-adm: existe UM único ADM neste aparelho — o cadastro
-   mais antigo. Usuário criado pelo ADM é sempre cliente; se dados antigos/cache
-   marcarem outro usuário (ex.: "teste") como admin/isAdmin, ele é rebaixado para
-   cliente automaticamente, sem apagar usuário, vencimento ou jogos. */
-function users(){try{const raw=JSON.parse(localStorage.getItem('ptr_users')||'{}');if(!raw||typeof raw!=='object'||Array.isArray(raw))return{};let changed=false;const entries=Object.entries(raw);
-entries.forEach(([k,v],i)=>{if(typeof v==='string'){raw[k]={hash:v,role:i===0?'admin':'cliente',isAdmin:i===0,created:i,expiresAt:null};changed=true}
-else if(v&&typeof v==='object'){if(typeof v.created!=='number'||!isFinite(v.created)){v.created=i;changed=true}
-const wantsAdmin=v.role==='admin'||v.isAdmin===true;const role=wantsAdmin?'admin':'cliente';
-if(v.role!==role){v.role=role;changed=true}if(v.isAdmin!==wantsAdmin){v.isAdmin=wantsAdmin;changed=true}}
-else{raw[k]={hash:'',role:'cliente',isAdmin:false,created:i,expiresAt:null};changed=true}});
-const admins=entries.map(([k],i)=>[k,i]).filter(([k])=>raw[k].role==='admin')
-.sort((a,b)=>(raw[a[0]].created-raw[b[0]].created)||(a[1]-b[1]));
-if(admins.length>1){const keeper=admins[0][0];const demoted=[];
-admins.slice(1).forEach(([k])=>{raw[k].role='cliente';raw[k].isAdmin=false;raw[k].repairedAt=Date.now();demoted.push(k);changed=true});
-ptrRepairNotice='⚠️ Correção aplicada: '+demoted.join(', ')+' estava(m) como ADM indevidamente e foi/foram rebaixado(s) para cliente. ADM mantido: '+keeper+'.'}
-if(changed)saveUsers(raw);return raw}catch{return{}}}
-function adminName(all){all=all||users();const e=Object.entries(all).find(([,u])=>u&&u.role==='admin'&&u.isAdmin===true);return e?e[0]:''}
-function myRole(){const all=users();const u=all[currentUser];if(!u)return'';if(CLIENT_ONLY)return'cliente';return(currentUser===adminName(all)&&u.role==='admin'&&u.isAdmin===true)?'admin':'cliente'}
+function isValidAdminRecord(name,u){return !!u&&!isTesteUser(name)&&u.role==='admin'&&u.isAdmin===true&&u.adminSetup===true}
+function mergeUserRecords(a,b){
+  /* Colisão após normalizar chaves legadas (ex.: "Teste" e "teste"): preserva
+     o cadastro mais antigo/hash e o maior vencimento, sem promover ninguém. */
+  const older=(a.created<=b.created)?a:b, newer=(older===a)?b:a;
+  return {...newer,...older,hash:older.hash||newer.hash,created:Math.min(a.created,b.created),
+    expiresAt:Math.max(a.expiresAt||0,b.expiresAt||0)||null,
+    adminSetup:older.adminSetup===true||newer.adminSetup===true,
+    role:(older.role==='admin'||newer.role==='admin')?'admin':'cliente',
+    isAdmin:older.isAdmin===true||newer.isAdmin===true};
+}
+function users(){
+  try{
+    const raw=JSON.parse(localStorage.getItem('ptr_users')||'{}');
+    if(!raw||typeof raw!=='object'||Array.isArray(raw))return{};
+    let changed=false;const all={};const demoted=[];
+    Object.entries(raw).forEach(([rawName,v],i)=>{
+      const name=normalizeUsername(rawName);if(!name){changed=true;return}
+      if(name!==rawName)changed=true;
+      let rec;
+      if(typeof v==='string')rec={hash:v,role:'cliente',isAdmin:false,adminSetup:false,created:i,expiresAt:null,legacyAdminCandidate:i===0};
+      else if(v&&typeof v==='object')rec={...v};
+      else rec={hash:'',role:'cliente',isAdmin:false,adminSetup:false,created:i,expiresAt:null};
+      if(typeof rec.created!=='number'||!isFinite(rec.created)){rec.created=i;changed=true}
+      if(!('expiresAt' in rec)){rec.expiresAt=null;changed=true}
+      const wantsAdmin=rec.role==='admin'||rec.isAdmin===true||rec.legacyAdminCandidate===true;
+      delete rec.legacyAdminCandidate;
+      if(isTesteUser(name)){
+        if(wantsAdmin||rec.adminSetup===true){demoted.push(name);rec.repairedAt=Date.now()}
+        if(rec.role!=='cliente'||rec.isAdmin!==false||rec.adminSetup!==false)changed=true;
+        rec.role='cliente';rec.isAdmin=false;rec.adminSetup=false;
+      }else if(wantsAdmin){
+        rec.role='admin';rec.isAdmin=true;rec.adminSetup=rec.adminSetup===true;
+      }else{
+        if(rec.role!=='cliente'||rec.isAdmin!==false||rec.adminSetup!==false)changed=true;
+        rec.role='cliente';rec.isAdmin=false;rec.adminSetup=false;
+      }
+      if(all[name]){all[name]=mergeUserRecords(all[name],rec);changed=true}else all[name]=rec;
+      /* Merge nunca pode ressuscitar Teste como ADM. */
+      if(isTesteUser(name)){all[name].role='cliente';all[name].isAdmin=false;all[name].adminSetup=false}
+    });
+    const candidates=Object.entries(all)
+      .filter(([name,u])=>!isTesteUser(name)&&u.role==='admin'&&u.isAdmin===true)
+      .sort((a,b)=>(a[1].created-b[1].created)||a[0].localeCompare(b[0]));
+    let keeper=candidates.find(([,u])=>u.adminSetup===true)||null;
+    const migrationPending=localStorage.getItem('ptr_admin_setup_migration')!=='done';
+    if(!keeper&&migrationPending&&candidates.length){
+      /* Migração única do ADM legítimo pré-correção (ex.: Patrick já ADM).
+         Teste nunca entra em candidates, então nunca recebe adminSetup. */
+      keeper=candidates[0];keeper[1].adminSetup=true;changed=true;
+    }
+    candidates.forEach(([name,u])=>{
+      if(keeper&&name===keeper[0])return;
+      u.role='cliente';u.isAdmin=false;u.adminSetup=false;u.repairedAt=Date.now();demoted.push(name);changed=true;
+    });
+    if(migrationPending)localStorage.setItem('ptr_admin_setup_migration','done');
+    const uniqueDemoted=[...new Set(demoted)];
+    if(uniqueDemoted.length)ptrRepairNotice='⚠️ Correção teste-nunca-adm aplicada: '+uniqueDemoted.join(', ')+' agora é cliente (sem ADM). '+(keeper?'ADM mantido: '+keeper[0]+'.':'Nenhum ADM válido neste aparelho: faça o setup ADM do Patrick sem apagar Teste/jogos.');
+    if(changed)saveUsers(all);
+    return all;
+  }catch{return{}}
+}
+function adminName(all){all=all||users();const e=Object.entries(all).find(([name,u])=>isValidAdminRecord(name,u));return e?e[0]:''}
+function hasValidAdmin(all){return !!adminName(all)}
+function myRole(){
+  const all=users();const name=normalizeUsername(currentUser);const u=all[name];
+  if(!u)return'';
+  if(CLIENT_ONLY||isTesteUser(name))return'cliente';
+  return(name===adminName(all)&&isValidAdminRecord(name,u))?'admin':'cliente';
+}
 function isAdmin(){return myRole()==='admin'}
 function isExpired(u){return !!(u&&u.expiresAt&&Date.now()>u.expiresAt)}
 function fmtDate(ts){return ts?new Date(ts).toLocaleDateString('pt-BR'):'sem vencimento'}
@@ -283,13 +339,66 @@ function fmtDate(ts){return ts?new Date(ts).toLocaleDateString('pt-BR'):'sem ven
    REMOVIDAS do DOM — não existe input de arquivo nem texto de upload na tela do cliente. */
 const ADMIN_ONLY=['sistemas','uploadCard','adminCard'].map(id=>{const el=$(id);const ph=document.createComment('admin-only:'+id);el.parentNode.insertBefore(ph,el);return{el,ph}});
 function applyRoleDom(admin){ADMIN_ONLY.forEach(({el,ph})=>{if(admin){if(!el.isConnected)ph.parentNode.insertBefore(el,ph.nextSibling)}else if(el.isConnected){el.remove()}})}
-function setSession(u){currentUser=u;if(u)sessionStorage.setItem('ptr_user',u);else sessionStorage.removeItem('ptr_user');renderAuth()}
-function renderAuth(){const _all=users();if(currentUser&&!_all[currentUser]){currentUser='';sessionStorage.removeItem('ptr_user')}if(currentUser&&isExpired(_all[currentUser])){currentUser='';sessionStorage.removeItem('ptr_user')}const logged=!!currentUser;applyRoleDom(logged&&isAdmin());if(!document.body.classList.contains('emulating'))$('padCard').classList.add('hidden');document.body.classList.toggle('logged-out',!logged);document.body.classList.toggle('logged-in',logged);document.body.classList.toggle('role-admin',logged&&isAdmin());document.body.classList.toggle('role-cliente',logged&&!isAdmin());const ll=$('loginLogo');if(ll&&!ll.src)ll.src=$('logoImg').src;$('app').classList.toggle('hidden',!logged);$('logoutBtn').classList.toggle('hidden',!logged);$('userPill').classList.toggle('hidden',!logged);$('userPill').textContent=logged?(isAdmin()?'👑 ADM ':'👤 ')+currentUser+(logged&&!isAdmin()?' • '+(users()[currentUser]&&users()[currentUser].expiresAt?'vence '+fmtDate(users()[currentUser].expiresAt):'sem vencimento'):''):'';ADMIN_ONLY.forEach(({el})=>el.classList.toggle('hidden',!(logged&&isAdmin())));$('libNote').textContent=isAdmin()?'Jogos que você salvar aqui aparecem automaticamente para o cliente, na categoria do sistema. (Piloto local: ficam no IndexedDB deste navegador; limpar os dados do site apaga a biblioteca.)':'Escolha a categoria acima e toque em ▶ Jogar.';$('libTitle').textContent=isAdmin()?'Biblioteca de jogos (ADM)':'Jogos liberados pra você';if(logged&&isAdmin())loadAdmin();$('authTitle').textContent=logged?'Você está dentro':'Entrar';$('authHelp').textContent=logged?'Biblioteca liberada neste aparelho.':(CLIENT_ONLY?'Acesso do cliente: entre com seu usuário. Primeiro acesso neste aparelho cria conta de cliente (nunca ADM).':'Primeiro cadastro neste aparelho vira ADM (Patrick). Depois, só o ADM cria o usuário do cliente, com vencimento.');if(CLIENT_ONLY&&$('pilotNote'))$('pilotNote').textContent='Piloto local: jogos/usuários do ADM no notebook ainda não sincronizam com este aparelho sem servidor/hospedagem aprovada.';if(logged){loadLibrary();renderPad()}}
-$('authForm').addEventListener('submit',async e=>{e.preventDefault();const u=$('username').value.trim().toLowerCase(),p=$('password').value;const all=users();const hash=await sha(u+':'+p);
-if(!all[u]){if(CLIENT_ONLY){all[u]={hash,role:'cliente',isAdmin:false,created:Date.now(),expiresAt:null};localStorage.setItem('ptr_users',JSON.stringify(all));$('authMsg').innerHTML='<span class="ok">Conta de cliente criada. Bem-vindo!</span>';setSession(u)}else if(Object.keys(all).length===0){all[u]={hash,role:'admin',isAdmin:true,created:Date.now(),expiresAt:null};localStorage.setItem('ptr_users',JSON.stringify(all));$('authMsg').innerHTML='<span class="ok">Acesso ADM 👑 criado. Bem-vindo!</span>';setSession(u)}else{$('authMsg').innerHTML='<span class="warn">Usuário não encontrado. Peça seu acesso ao ADM.</span>'}}
-else if(all[u].hash!==hash){$('authMsg').innerHTML='<span class="warn">Senha não confere.</span>'}
-else if(isExpired(all[u])){$('authMsg').innerHTML='<span class="warn">Seu acesso venceu em '+fmtDate(all[u].expiresAt)+'. Fale com o ADM para renovar.</span>'}
-else{const _adm=(!CLIENT_ONLY&&u===adminName(all)&&all[u].role==='admin'&&all[u].isAdmin===true);$('authMsg').innerHTML='<span class="ok">Login feito'+(_adm?' (ADM 👑)':' (cliente)')+'.</span>';setSession(u)}});
+function setSession(u){currentUser=normalizeUsername(u);if(currentUser)sessionStorage.setItem('ptr_user',currentUser);else sessionStorage.removeItem('ptr_user');renderAuth()}
+function renderAuth(){
+  /* Revalida a sessão a cada load/render a partir do registro já reparado:
+     sessão antiga "Teste" entra cliente, nunca ADM. */
+  const all=users();currentUser=normalizeUsername(currentUser);
+  if(currentUser&&(!all[currentUser]||isExpired(all[currentUser]))){currentUser='';sessionStorage.removeItem('ptr_user')}
+  else if(currentUser)sessionStorage.setItem('ptr_user',currentUser);
+  const logged=!!currentUser, admin=logged&&isAdmin(), setupPending=!CLIENT_ONLY&&!hasValidAdmin(all);
+  applyRoleDom(admin);
+  if(!document.body.classList.contains('emulating'))$('padCard').classList.add('hidden');
+  document.body.classList.toggle('logged-out',!logged);
+  document.body.classList.toggle('logged-in',logged);
+  document.body.classList.toggle('role-admin',admin);
+  document.body.classList.toggle('role-cliente',logged&&!admin);
+  const ll=$('loginLogo');if(ll&&!ll.src)ll.src=$('logoImg').src;
+  $('app').classList.toggle('hidden',!logged);
+  $('logoutBtn').classList.toggle('hidden',!logged);
+  $('userPill').classList.toggle('hidden',!logged);
+  $('userPill').textContent=logged?((admin?'👑 ADM ':'👤 ')+currentUser+(!admin?' • '+(all[currentUser].expiresAt?'vence '+fmtDate(all[currentUser].expiresAt):'sem vencimento'):'')):'';
+  ADMIN_ONLY.forEach(({el})=>el.classList.toggle('hidden',!admin));
+  $('libNote').textContent=admin?'Jogos que você salvar aqui aparecem automaticamente para o cliente, na categoria do sistema. (Piloto local: ficam no IndexedDB deste navegador; limpar os dados do site apaga a biblioteca.)':'Escolha a categoria acima e toque em ▶ Jogar.';
+  $('libTitle').textContent=admin?'Biblioteca de jogos (ADM)':'Jogos liberados pra você';
+  $('authTitle').textContent=logged?'Você está dentro':(setupPending?'Setup ADM':'Entrar');
+  $('authBtn').textContent=setupPending?'Criar acesso ADM / Entrar como Teste':'Entrar';
+  $('consoleSub').textContent=(logged&&setupPending&&!admin)?'⚠️ Setup ADM pendente: você está como cliente. Para criar o ADM do Patrick sem apagar Teste/jogos, toque em Sair e crie um usuário ADM diferente de Teste.':'Categorias por sistema. Toque numa categoria e depois em ▶ Jogar.';
+  $('authHelp').textContent=(logged&&!setupPending)?'Biblioteca liberada neste aparelho.':(CLIENT_ONLY?'Acesso do cliente: entre com seu usuário. Primeiro acesso neste aparelho cria conta de cliente (nunca ADM).':(setupPending?'Setup ADM pendente: crie o acesso do Patrick com um usuário novo, diferente de “Teste”. Teste é sempre cliente e continua salvo, assim como os jogos. Se entrar como Teste, você entra como cliente.':'Entre com seu usuário. Só o ADM cria cliente com vencimento; Teste é sempre cliente, nunca ADM.'));
+  if(CLIENT_ONLY&&$('pilotNote'))$('pilotNote').textContent='Piloto local: jogos/usuários do ADM no notebook ainda não sincronizam com este aparelho sem servidor/hospedagem aprovada.';
+  if(admin)loadAdmin();
+  if(logged){loadLibrary();renderPad()}
+}
+$('authForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const u=normalizeUsername($('username').value),p=$('password').value;
+  const all=users();const hash=await sha(u+':'+p);
+  if(!all[u]){
+    if(CLIENT_ONLY||isTesteUser(u)){
+      all[u]={hash,role:'cliente',isAdmin:false,adminSetup:false,created:Date.now(),expiresAt:null};
+      saveUsers(all);
+      $('authMsg').innerHTML='<span class="ok">Conta de cliente criada (Teste nunca é ADM). Bem-vindo!</span>'+(!CLIENT_ONLY&&!hasValidAdmin(all)?'<br><span class="warn">Setup ADM do Patrick continua pendente: saia e crie um usuário ADM diferente de Teste.</span>':'');
+      setSession(u);
+    }else if(!hasValidAdmin(all)){
+      /* Setup ADM explícito: permitido mesmo já existindo Teste/jogos locais,
+         desde que ainda não exista ADM válido. Não apaga nada. */
+      all[u]={hash,role:'admin',isAdmin:true,adminSetup:true,created:Date.now(),expiresAt:null};
+      saveUsers(all);localStorage.setItem('ptr_admin_setup_migration','done');
+      $('authMsg').innerHTML='<span class="ok">Acesso ADM 👑 criado no setup. Bem-vindo!</span>';
+      setSession(u);
+    }else{
+      $('authMsg').innerHTML='<span class="warn">Usuário não encontrado. Peça seu acesso ao ADM.</span>';
+    }
+  }else if(all[u].hash!==hash){
+    $('authMsg').innerHTML='<span class="warn">Senha não confere.</span>';
+  }else if(isExpired(all[u])){
+    $('authMsg').innerHTML='<span class="warn">Seu acesso venceu em '+fmtDate(all[u].expiresAt)+'. Fale com o ADM para renovar.</span>';
+  }else{
+    const adm=!CLIENT_ONLY&&isValidAdminRecord(u,all[u])&&u===adminName(all);
+    $('authMsg').innerHTML='<span class="ok">Login feito'+(adm?' (ADM 👑)':' (cliente)')+'.</span>';
+    setSession(u);
+  }
+});
 $('logoutBtn').onclick=()=>setSession('');
 /* Reset local: SÓ web/notebook (tela de login, fora do modo cliente/APK).
    Apaga usuários/jogos/capas/sessão deste navegador e volta ao 1º cadastro ADM. */
@@ -303,7 +412,7 @@ try{const d=await db();await new Promise(res=>{try{const t=d.transaction('games'
 await new Promise(res=>{let done=false;const fin=()=>{if(!done){done=true;res()}};try{const r=indexedDB.deleteDatabase('play-tv-retro');r.onsuccess=fin;r.onerror=fin;r.onblocked=()=>setTimeout(fin,1200)}catch(e){fin()}setTimeout(fin,2000)});
 Object.keys(localStorage).filter(k=>k.startsWith('ptr_')).forEach(k=>localStorage.removeItem(k));
 sessionStorage.removeItem('ptr_user');
-location.replace(location.pathname+'?v=20261222-apk-v2-cliente');
+location.replace(location.pathname+'?v=20261222-teste-nunca-adm-v2');
 };
 }
 
@@ -325,7 +434,7 @@ if(g.cover){const img=document.createElement('img');img.alt='Capa de '+g.name;im
 else{const sys=SYSTEMS.find(x=>x.id===g.system)||{};d.innerHTML='<div class="cico"></div><div class="cname"></div><div class="csys"></div><div class="cbrand">PLAY TV RETRO</div>';d.querySelector('.cico').textContent=sys.ico||'🎮';d.querySelector('.cname').textContent=g.name.replace(/\.[^.]+$/,'');d.querySelector('.csys').textContent=g.systemName||''}
 return d}
 function renderCats(games){const wrap=$('consoleCats');if(!wrap)return;const counts={};games.forEach(g=>counts[g.system]=(counts[g.system]||0)+1);const cats=[{id:'all',name:'Todos',ico:'🎮'},...SYSTEMS.filter(x=>x.core&&(counts[x.id]||0)>0)];wrap.innerHTML='';cats.forEach(c=>{const b=document.createElement('button');b.type='button';b.className='cat'+(libFilter===c.id?' active':'');b.innerHTML=`<span class="ico">${c.ico}</span><b>${c.name}</b><small>${c.id==='all'?games.length:(counts[c.id]||0)} jogo(s)</small>`;b.onclick=()=>{libFilter=c.id;loadLibrary()};wrap.appendChild(b)});if(libFilter!=='all'&&!counts[libFilter])libFilter='all'}
-async function loadLibrary(){if(!currentUser)return;const all=await tx('readonly',st=>st.getAll());const us=users();const liberados=(all||[]).filter(g=>isAdmin()||g.liberado===true||g.addedByRole==='admin'||(us[g.user]&&us[g.user].role==='admin'));renderCats(liberados);const visible=liberados.filter(g=>isAdmin()||libFilter==='all'||g.system===libFilter).sort((a,b)=>b.created-a.created);$('libEmpty').textContent=libFilter==='all'?'Nenhum jogo liberado ainda. Assim que o ADM adicionar, aparece aqui.':'Nenhum jogo nesta categoria ainda.';$('libEmpty').classList.toggle('hidden',visible.length>0);$('library').innerHTML='';visible.forEach(g=>{const d=document.createElement('div');d.className='game';d.appendChild(coverEl(g));d.insertAdjacentHTML('beforeend',`<b></b><small>${g.systemName} • ${(g.size/1048576).toFixed(2)} MB</small><div class="row" style="margin-top:12px"><button class="btn" type="button">▶ Jogar</button>${isAdmin()?'<button class="btn alt" type="button">Excluir</button>':''}</div>`);d.querySelector('b').textContent=g.name;const btns=d.querySelectorAll('button');btns[0].onclick=()=>startGame(g);if(btns[1])btns[1].onclick=async()=>{if(confirm('Excluir '+g.name+' da biblioteca local?')){await tx('readwrite',st=>st.delete(g.id));loadLibrary();if(isAdmin())loadAdmin()}};$('library').appendChild(d)})}
+async function loadLibrary(){if(!currentUser)return;const all=await tx('readonly',st=>st.getAll());const us=users();const liberados=(all||[]).filter(g=>isAdmin()||g.liberado===true||g.addedByRole==='admin'||(normalizeUsername(g.user)===adminName(us)));renderCats(liberados);const visible=liberados.filter(g=>isAdmin()||libFilter==='all'||g.system===libFilter).sort((a,b)=>b.created-a.created);$('libEmpty').textContent=libFilter==='all'?'Nenhum jogo liberado ainda. Assim que o ADM adicionar, aparece aqui.':'Nenhum jogo nesta categoria ainda.';$('libEmpty').classList.toggle('hidden',visible.length>0);$('library').innerHTML='';visible.forEach(g=>{const d=document.createElement('div');d.className='game';d.appendChild(coverEl(g));d.insertAdjacentHTML('beforeend',`<b></b><small>${g.systemName} • ${(g.size/1048576).toFixed(2)} MB</small><div class="row" style="margin-top:12px"><button class="btn" type="button">▶ Jogar</button>${isAdmin()?'<button class="btn alt" type="button">Excluir</button>':''}</div>`);d.querySelector('b').textContent=g.name;const btns=d.querySelectorAll('button');btns[0].onclick=()=>startGame(g);if(btns[1])btns[1].onclick=async()=>{if(confirm('Excluir '+g.name+' da biblioteca local?')){await tx('readwrite',st=>st.delete(g.id));loadLibrary();if(isAdmin())loadAdmin()}};$('library').appendChild(d)})}
 $('refreshBtn').onclick=loadLibrary;
 function startGame(g){document.body.classList.add('emulating');$('playerCard').classList.remove('hidden');$('nowPlaying').textContent='▶ '+g.name+' — '+g.systemName;$('game').innerHTML='';window.EJS_player='#game';window.EJS_core=g.core;window.EJS_gameUrl=URL.createObjectURL(g.blob);window.EJS_gameName=g.name.replace(/\.[^.]+$/,'');window.EJS_pathtodata='https://cdn.emulatorjs.org/stable/data/';window.EJS_language='pt-BR';window.EJS_startOnLoaded=true;window.EJS_defaultControls=buildEJSControls();if(g.bios)window.EJS_biosUrl=URL.createObjectURL(g.bios);const sc=document.createElement('script');sc.src='https://cdn.emulatorjs.org/stable/data/loader.js';sc.onerror=()=>{$('game').innerHTML='<p style="padding:24px">Não foi possível carregar o EmulatorJS. Verifique a internet e tente de novo.</p>'};document.body.appendChild(sc);$('playerCard').scrollIntoView({behavior:'smooth'})}
 $('padToggleBtn').onclick=()=>{if(!document.body.classList.contains('emulating'))return;const pc=$('padCard');pc.classList.toggle('hidden');if(!pc.classList.contains('hidden')){renderPad();pc.scrollIntoView({behavior:'smooth'})}};
@@ -335,12 +444,12 @@ function applyRot(){const g=$('game'),w=$('gameWrap');g.classList.remove('rot90'
 $('rotateBtn').onclick=async()=>{rotDeg=(rotDeg+90)%360;applyRot();try{if(screen.orientation&&screen.orientation.lock){await screen.orientation.lock(rotDeg===90||rotDeg===270?'landscape':'portrait').catch(()=>{})}}catch(e){}};
 window.addEventListener('resize',applyRot);
 $('fullscreenBtn').onclick=async()=>{const el=$('playerCard');try{if(el.requestFullscreen)await el.requestFullscreen()}catch(e){}try{if(screen.orientation&&screen.orientation.lock)await screen.orientation.lock('landscape').catch(()=>{})}catch(e){}setTimeout(applyRot,300)};
-$('createUserForm').addEventListener('submit',async e=>{e.preventDefault();if(!isAdmin())return;const u=$('newUsername').value.trim().toLowerCase(),pw=$('newPassword').value,exp=$('newExpires').value;const all=users();if(all[u]){$('createUserMsg').innerHTML='<span class="warn">Esse usuário já existe.</span>';return}if(!exp){$('createUserMsg').innerHTML='<span class="warn">Informe o vencimento.</span>';return}const expiresAt=new Date(exp+'T23:59:59').getTime();all[u]={hash:await sha(u+':'+pw),role:'cliente',isAdmin:false,created:Date.now(),expiresAt};saveUsers(all);$('createUserMsg').innerHTML='<span class="ok">Cliente '+u+' criado (sem ADM), vence em '+fmtDate(expiresAt)+'.</span>';e.target.reset();loadAdmin()});
+$('createUserForm').addEventListener('submit',async e=>{e.preventDefault();if(!isAdmin())return;const u=normalizeUsername($('newUsername').value),pw=$('newPassword').value,exp=$('newExpires').value;const all=users();if(all[u]){$('createUserMsg').innerHTML='<span class="warn">Esse usuário já existe.</span>';return}if(!exp){$('createUserMsg').innerHTML='<span class="warn">Informe o vencimento.</span>';return}const expiresAt=new Date(exp+'T23:59:59').getTime();all[u]={hash:await sha(u+':'+pw),role:'cliente',isAdmin:false,adminSetup:false,created:Date.now(),expiresAt};saveUsers(all);$('createUserMsg').innerHTML='<span class="ok">Cliente '+u+' criado (sem ADM), vence em '+fmtDate(expiresAt)+'.</span>';e.target.reset();loadAdmin()});
 async function loadAdmin(){if(!isAdmin())return;const all=users();if(ptrRepairNotice&&$('createUserMsg'))$('createUserMsg').innerHTML='<span class="warn">'+ptrRepairNotice+'</span>';const games=(await tx('readonly',st=>st.getAll()))||[];const mb=(games.reduce((a,g)=>a+(g.size||0),0)/1048576).toFixed(2);
 $('adminStats').innerHTML=[['👥 Usuários',Object.keys(all).length],['🕹️ Jogos',games.length],['💾 Biblioteca',mb+' MB'],['👑 Seu acesso','ADM']].map(x=>`<div class="game"><small>${x[0]}</small><b style="font-size:24px">${x[1]}</b></div>`).join('');
 $('adminUsers').innerHTML='';Object.entries(all).forEach(([name,u])=>{const count=games.filter(g=>g.user===name).length;const d=document.createElement('div');d.className='game';d.style.marginBottom='10px';
-d.innerHTML=`<b>${u.role==='admin'?'👑':'👤'} </b><small>${u.role==='admin'?'ADM':'Cliente'} • ${count} jogo(s)${u.role==='admin'?'':' • vencimento: '+fmtDate(u.expiresAt)+(isExpired(u)?' (VENCIDO)':'')}</small>${u.role==='admin'?'':'<div class="row" style="margin-top:10px"><input type="date" aria-label="Novo vencimento" value="'+(u.expiresAt?new Date(u.expiresAt).toISOString().slice(0,10):'')+'" style="max-width:190px"><button class="btn alt" type="button">Salvar vencimento</button></div>' }<div class="row" style="margin-top:10px"><button class="btn alt" type="button">Redefinir senha</button><button class="btn alt" type="button">Excluir usuário</button></div>`;
-d.querySelector('b').append(document.createTextNode(name));const btns=d.querySelectorAll('button');const expBtn=u.role==='admin'?null:btns[0];const[passBtn,delBtn]=u.role==='admin'?btns:[btns[1],btns[2]];
+d.innerHTML=`<b>${name===adminName(all)?'👑':'👤'} </b><small>${name===adminName(all)?'ADM':'Cliente'} • ${count} jogo(s)${name===adminName(all)?'':' • vencimento: '+fmtDate(u.expiresAt)+(isExpired(u)?' (VENCIDO)':'')}</small>${name===adminName(all)?'':'<div class="row" style="margin-top:10px"><input type="date" aria-label="Novo vencimento" value="'+(u.expiresAt?new Date(u.expiresAt).toISOString().slice(0,10):'')+'" style="max-width:190px"><button class="btn alt" type="button">Salvar vencimento</button></div>' }<div class="row" style="margin-top:10px"><button class="btn alt" type="button">Redefinir senha</button><button class="btn alt" type="button">Excluir usuário</button></div>`;
+d.querySelector('b').append(document.createTextNode(name));const btns=d.querySelectorAll('button');const expBtn=name===adminName(all)?null:btns[0];const[passBtn,delBtn]=name===adminName(all)?btns:[btns[1],btns[2]];
 if(expBtn)expBtn.onclick=()=>{const v=d.querySelector('input[type=date]').value;if(!v){alert('Informe a data de vencimento.');return}const a=users();a[name].expiresAt=new Date(v+'T23:59:59').getTime();saveUsers(a);alert('Vencimento de '+name+': '+fmtDate(a[name].expiresAt));loadAdmin()};
 passBtn.onclick=async()=>{const np=prompt('Nova senha para '+name+':');if(!np||np.length<4){if(np!==null)alert('Senha mínima: 4 caracteres.');return}const a=users();a[name].hash=await sha(name+':'+np);saveUsers(a);alert('Senha redefinida para '+name+'.')};
 delBtn.onclick=async()=>{if(name===currentUser){alert('Você não pode excluir o próprio ADM logado.');return}if(!confirm('Excluir usuário '+name+' e os jogos dele neste aparelho?'))return;const a=users();delete a[name];saveUsers(a);for(const g of games.filter(g=>g.user===name))await tx('readwrite',st=>st.delete(g.id));loadAdmin();loadLibrary()};

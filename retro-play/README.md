@@ -67,3 +67,11 @@ O primeiro cadastro neste aparelho vira **ADM** (Patrick deve se cadastrar prime
 - Tela de login web (notebook) tem "Limpar dados deste aparelho" discreto (digitar LIMPAR) que apaga usuários/jogos/capas/sessão locais; escondido no modo cliente/APK e quando logado.
 - Piloto local: jogos/usuários do ADM web/notebook ainda **não sincronizam** com o APK sem backend/hospedagem aprovada.
 - Versão web: `2026-12-22-apk-v2-cliente`.
+
+## Correção definitiva 2026-12-22 — Teste nunca é ADM (via link)
+- Username normalizado **`teste` é sempre cliente**, em nenhuma hipótese: primeiro/único cadastro, `role:'admin'`/`isAdmin:true` legado, sessão antiga, web ou APK (`?modo=cliente`). Ao carregar/logar, o reparo força e persiste `role:'cliente'`, `isAdmin:false`, `adminSetup:false`.
+- ADM só nasce no **setup ADM explícito** (`adminSetup:true`), com usuário diferente de Teste. Se só existir Teste cliente e nenhum ADM válido, a tela mostra **Setup ADM** e permite criar o ADM do Patrick **sem apagar Teste nem jogos**; Teste continua cliente.
+- ADM legítimo já existente (ex.: Patrick, não-Teste) é migrado uma única vez para `adminSetup:true` e continua ADM. Usuário criado pelo ADM é sempre cliente; não existe "Tornar ADM".
+- Sessão é revalidada a cada load/render a partir do registro reparado. Painel ADM/upload só para ADM válido; Teste vê console com capas/categorias/vencimento, sem input de arquivo.
+- Causa do bug anterior: a trava antiga mantinha o ADM mais antigo; se Teste era o primeiro/único cadastro no link, ele era o "keeper" e o setup só abria com zero usuários.
+- Versão/cache: `2026-12-22-teste-nunca-adm-v2` / `20261222-teste-nunca-adm-v2`. No notebook, fechar/reabrir o link; se vier versão antiga, **Ctrl+F5**. Depois entrar como Teste (cliente) ou sair e criar o ADM Patrick se o setup estiver pendente.
