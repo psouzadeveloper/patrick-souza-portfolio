@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Teste mock ponta a ponta: login, cliente, Pix, WhatsApp, webhook, renovação, backup."""
 import json, os, re, subprocess, sys, time, urllib.request, urllib.parse, http.cookiejar, tempfile
+from datetime import date, timedelta
 BASE=os.path.dirname(os.path.abspath(__file__)); PORT="18770"; root=f"http://127.0.0.1:{PORT}"
 env={**os.environ,"PORT":PORT,"MP_MOCK":"1","GERENCIADOR_DB":tempfile.mktemp(suffix=".db")}
 proc=subprocess.Popen([sys.executable,os.path.join(BASE,"app.py")],env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
@@ -30,7 +31,8 @@ try:
     req("/webhook/mercadopago",raw=payload,ctype="application/json")
     _,dash,_=req("/"); assert "pagou e renovou" in dash and "Avisar no WhatsApp" in dash
     _,exp2,_=req("/backup/export.json"); b2=json.loads(exp2)
-    assert b2["clients"][0]["due"]=="2027-01-20", b2["clients"][0]["due"]
+    expected=(max(date(2026,12,21),date.today())+timedelta(days=30)).isoformat()
+    assert b2["clients"][0]["due"]==expected, b2["clients"][0]["due"]
     assert b2["payments"][0]["status"]=="approved" and b2["payments"][0]["renewed"]==1
     _,form,_=req("/backup"); csrf=re.search(r"name=csrf value=([A-Za-z0-9_-]+)",form).group(1)
     req("/backup/import",{"csrf":csrf,"data":exp2,"replace":"1"})

@@ -20,6 +20,9 @@ PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "").rstrip("/")
 MP_MOCK = os.environ.get("MP_MOCK", "1" if not MP_TOKEN else "0") == "1"
 PORT = int(os.environ.get("PORT", "8770"))
 SESSION_DAYS = 7
+LOGIN_MAX_FAILURES = max(1, int(os.environ.get("LOGIN_MAX_FAILURES", "8")))
+LOGIN_LOCK_SECONDS = max(1, int(os.environ.get("LOGIN_LOCK_SECONDS", str(30 * 60))))
+TRUST_PROXY = os.environ.get("TRUST_PROXY", "0") == "1"
 
 def db():
     c = sqlite3.connect(DB); c.row_factory = sqlite3.Row
@@ -36,6 +39,8 @@ def db():
       created TEXT, approved_at TEXT DEFAULT '');
     CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY, client_id INT, payment_id INT,
       message TEXT, wa_url TEXT, sent INT DEFAULT 0, created TEXT);
+    CREATE TABLE IF NOT EXISTS login_attempts(ip TEXT PRIMARY KEY, failures INT DEFAULT 0,
+      locked_until TEXT DEFAULT '', updated_at TEXT);
     """)
     cols={r[1] for r in c.execute("PRAGMA table_info(clients)")}
     if "email" not in cols: c.execute("ALTER TABLE clients ADD COLUMN email TEXT DEFAULT ''")
@@ -199,6 +204,38 @@ class H(BaseHTTPRequestHandler):
         if not row or row["expires"] < datetime.now().isoformat(): return None
         return row
     def csrf_ok(self, sess, f): return sess and hmac.compare_digest(f.get("csrf", ""), sess["csrf"])
+    def client_ip(self):
+        # Só confia em X-Forwarded-For atrás de proxy próprio (TRUST_PROXY=1);
+        # sem isso, o header poderia ser forjado para fugir do bloqueio.
+        if TRUST_PROXY:
+            forwarded = self.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+            if forwarded: return forwarded[:64]
+        return (self.client_address[0] if self.client_address else "desconhecido")[:64]
+    def login_locked_seconds(self, c, ip):
+        row = c.execute("SELECT * FROM login_attempts WHERE ip=?", (ip,)).fetchone()
+        if not row or not row["locked_until"]: return 0
+        try: until = datetime.fromisoformat(row["locked_until"])
+        except Exception: return 0
+        remaining = int((until - datetime.now()).total_seconds())
+        if remaining <= 0:
+            c.execute("DELETE FROM login_attempts WHERE ip=?", (ip,)); c.commit(); return 0
+        return remaining
+    def register_login_failure(self, c, ip):
+        now = datetime.now()
+        c.execute("BEGIN IMMEDIATE")
+        try:
+            row = c.execute("SELECT * FROM login_attempts WHERE ip=?", (ip,)).fetchone()
+            failures = (row["failures"] if row else 0) + 1
+            locked_until = (now + timedelta(seconds=LOGIN_LOCK_SECONDS)).isoformat() if failures >= LOGIN_MAX_FAILURES else ""
+            c.execute("""INSERT INTO login_attempts(ip,failures,locked_until,updated_at) VALUES(?,?,?,?)
+                ON CONFLICT(ip) DO UPDATE SET failures=excluded.failures,
+                locked_until=excluded.locked_until, updated_at=excluded.updated_at""",
+                (ip, failures, locked_until, now.isoformat()))
+            c.commit(); return failures, bool(locked_until)
+        except Exception:
+            c.rollback(); raise
+    def clear_login_failures(self, c, ip):
+        c.execute("DELETE FROM login_attempts WHERE ip=?", (ip,)); c.commit()
     # ---------- routes ----------
     def do_GET(self):
         c = db(); u = urllib.parse.urlparse(self.path); q = dict(urllib.parse.parse_qsl(u.query))
@@ -213,10 +250,21 @@ class H(BaseHTTPRequestHandler):
             <button>Criar e entrar</button></form></div>"""))
         if path == "/login":
             if not has_user: return self.redirect("/setup")
-            err = "<p class=err>Usuário ou senha inválidos.</p>" if q.get("e") else ""
+            locked = self.login_locked_seconds(c, self.client_ip())
+            if locked:
+                mins = max(1, (locked + 59) // 60)
+                return self.send_html(page("Login bloqueado", f"""<div class=card style="max-width:420px;margin:auto">
+                <h1>🔒 Acesso bloqueado</h1><p class=err>Muitas tentativas incorretas deste IP.
+                Tente novamente em aproximadamente {mins} minuto(s).</p></div>"""), 429,
+                {"Retry-After": str(locked)})
+            err = ""
+            if q.get("e"):
+                left = q.get("left", "")
+                extra = f" Restam {esc(left)} tentativa(s) antes do bloqueio." if left.isdigit() else ""
+                err = f"<p class=err>Usuário ou senha inválidos.{extra}</p>"
             return self.send_html(page("Login", f"""<div class=card style="max-width:420px;margin:auto">
-            <h1>Entrar</h1>{err}<form method=post action=/login><label>Usuário</label><input name=username required>
-            <label>Senha</label><input type=password name=password required><button>Entrar</button></form></div>"""))
+            <h1>Entrar</h1>{err}<form method=post action=/login><label>Usuário</label><input name=username required autocomplete=username autocapitalize=none>
+            <label>Senha</label><input type=password name=password required autocomplete=current-password><button>Entrar</button></form></div>"""))
         m = re.fullmatch(r"/p/([A-Za-z0-9_-]+)", path)
         if m:
             pay = c.execute("SELECT p.*,cl.name,cl.plan FROM payments p JOIN clients cl ON cl.id=p.client_id WHERE p.public_token=?", (m.group(1),)).fetchone()
@@ -408,9 +456,15 @@ class H(BaseHTTPRequestHandler):
                             (f["username"].strip(), hash_pw(f["password"]))); c.commit()
             return self.start_session(c, cur.lastrowid)
         if path == "/login":
+            ip = self.client_ip()
+            if self.login_locked_seconds(c, ip): return self.redirect("/login?blocked=1")
             u = c.execute("SELECT * FROM users WHERE username=?", (f.get("username", "").strip(),)).fetchone()
-            if u and check_pw(f.get("password", ""), u["pw"]): return self.start_session(c, u["id"])
-            return self.redirect("/login?e=1")
+            if u and check_pw(f.get("password", ""), u["pw"]):
+                self.clear_login_failures(c, ip)
+                return self.start_session(c, u["id"])
+            failures, locked = self.register_login_failure(c, ip)
+            if locked: return self.redirect("/login?blocked=1")
+            return self.redirect(f"/login?e=1&left={max(0, LOGIN_MAX_FAILURES - failures)}")
         sess = self.session(c)
         if not sess: return self.redirect("/login")
         if not self.csrf_ok(sess, f): return self.send_html(page("Erro", "<p class=err>Sessão expirada, recarregue.</p>", sess), 403)
