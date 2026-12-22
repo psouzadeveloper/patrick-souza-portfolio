@@ -14,7 +14,7 @@ try:
     for _ in range(50):
         try: req("/login"); break
         except Exception: time.sleep(.2)
-    req("/setup",{"username":"admin","password":"senha-teste-123"})
+    req("/setup",{"username":"admin","email":"admin@teste.local","password":"senha-teste-123"})
     _,dash,_=req("/"); csrf=re.search(r"name=csrf value=([A-Za-z0-9_-]+)",dash).group(1) if "csrf" in dash else None
     _,form,_=req("/cliente/novo"); csrf=re.search(r"name=csrf value=([A-Za-z0-9_-]+)",form).group(1)
     req("/cliente/novo",{"csrf":csrf,"name":"Cliente Teste","whatsapp":"35999999999","plan":"Mensal","value":"29,90","due":"2026-12-21","email":"c@teste.local","renewal_days":"30"})

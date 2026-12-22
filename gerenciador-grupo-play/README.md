@@ -11,6 +11,7 @@ Para parar: Ctrl+C no terminal. Porta diferente: `PORT=9000 python3 app.py`.
 
 ## O que tem
 - **Login seguro**: senha guardada com hash PBKDF2 (nunca em texto), sessão com cookie HttpOnly + proteção CSRF. Sem login, nenhuma página abre.
+- **Cadastro e recuperação**: primeiro acesso cadastra usuário + e-mail; menu **Conta** troca o e-mail (confirmando a senha atual); **Esqueci minha senha** envia link de redefinição (token com hash, uso único, expira em 60 min) para o e-mail cadastrado. Envio real exige SMTP configurado (`SMTP_HOST/PORT/USER/PASSWORD/FROM`, ver `.env.example`) e `PUBLIC_BASE_URL` HTTPS.
 - **Bloqueio por IP**: após **8 tentativas erradas**, o IP fica bloqueado por **30 minutos** (nem a senha correta entra nesse período; login certo antes disso zera o contador). Configurável por `LOGIN_MAX_FAILURES` e `LOGIN_LOCK_SECONDS`. Atrás de proxy próprio, defina `TRUST_PROXY=1` para usar o `X-Forwarded-For`; sem isso o header é ignorado (não dá para forjar e fugir do bloqueio).
 - **Clientes**: nome, WhatsApp (com DDD), plano, valor, vencimento e observações. Busca e filtro (todos / vencendo em 7 dias / vencidos).
 - **Dashboard**: total de clientes, vencidos, vencem hoje, vencem em 7 dias, valor mensal somado e lista de quem precisa de atenção.
@@ -38,4 +39,5 @@ Para parar: Ctrl+C no terminal. Porta diferente: `PORT=9000 python3 app.py`.
 ```bash
 python3 test_mock.py   # Pix mock + webhook + renovação idempotente + backup
 python3 test_login_lock.py  # 8 falhas -> IP bloqueado 30 min
+python3 test_password_reset.py  # cadastro e-mail + Conta + esqueci-senha
 ```

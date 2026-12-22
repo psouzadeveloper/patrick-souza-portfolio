@@ -32,7 +32,7 @@ try:
             req(admin, "/login"); break
         except Exception:
             time.sleep(.2)
-    req(admin, "/setup", {"username": "admin", "password": "senha-teste-123"})
+    req(admin, "/setup", {"username": "admin", "email": "admin@teste.local", "password": "senha-teste-123"})
 
     attacker = opener()
     for i in range(1, 8):
@@ -47,7 +47,7 @@ try:
 
     # Nem a senha correta entra enquanto o IP estiver bloqueado.
     status, body, url = req(attacker, "/login",
-                            {"username": "admin", "password": "senha-teste-123"})
+                            {"username": "admin", "email": "admin@teste.local", "password": "senha-teste-123"})
     assert status == 429 and "Acesso bloqueado" in body, (status, url)
 
     row = sqlite3.connect(DB).execute(

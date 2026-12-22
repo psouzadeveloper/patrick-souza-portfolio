@@ -6,7 +6,8 @@ Uso:  python3 app.py            (http://127.0.0.1:8770)
 Primeiro acesso: crie o usuário administrador (senha guardada com hash PBKDF2).
 Dados em gerenciador.db (SQLite) ao lado deste arquivo. Sem dependências.
 """
-import hashlib, hmac, html, json, os, re, secrets, sqlite3, urllib.parse, urllib.request, uuid
+import hashlib, hmac, html, json, os, re, secrets, smtplib, sqlite3, urllib.parse, urllib.request, uuid
+from email.message import EmailMessage
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
@@ -23,11 +24,19 @@ SESSION_DAYS = 7
 LOGIN_MAX_FAILURES = max(1, int(os.environ.get("LOGIN_MAX_FAILURES", "8")))
 LOGIN_LOCK_SECONDS = max(1, int(os.environ.get("LOGIN_LOCK_SECONDS", str(30 * 60))))
 TRUST_PROXY = os.environ.get("TRUST_PROXY", "0") == "1"
+SMTP_HOST = os.environ.get("SMTP_HOST", "")
+SMTP_PORT = int(os.environ.get("SMTP_PORT", "587"))
+SMTP_USER = os.environ.get("SMTP_USER", "")
+SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
+SMTP_FROM = os.environ.get("SMTP_FROM", SMTP_USER)
+SMTP_TLS = os.environ.get("SMTP_TLS", "1") == "1"
+EMAIL_OUTBOX_FILE = os.environ.get("EMAIL_OUTBOX_FILE", "")  # só p/ teste local
+RESET_TOKEN_MINUTES = max(5, int(os.environ.get("RESET_TOKEN_MINUTES", "60")))
 
 def db():
     c = sqlite3.connect(DB); c.row_factory = sqlite3.Row
     c.executescript("""
-    CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE, pw TEXT);
+    CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE, pw TEXT, email TEXT DEFAULT '');
     CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INT, csrf TEXT, expires TEXT);
     CREATE TABLE IF NOT EXISTS clients(id INTEGER PRIMARY KEY, name TEXT, whatsapp TEXT,
       value REAL DEFAULT 0, plan TEXT DEFAULT '', due TEXT, notes TEXT DEFAULT '',
@@ -41,7 +50,11 @@ def db():
       message TEXT, wa_url TEXT, sent INT DEFAULT 0, created TEXT);
     CREATE TABLE IF NOT EXISTS login_attempts(ip TEXT PRIMARY KEY, failures INT DEFAULT 0,
       locked_until TEXT DEFAULT '', updated_at TEXT);
+    CREATE TABLE IF NOT EXISTS password_resets(id INTEGER PRIMARY KEY, user_id INT,
+      token_hash TEXT UNIQUE, expires TEXT, used INT DEFAULT 0, created TEXT);
     """)
+    ucols={r[1] for r in c.execute("PRAGMA table_info(users)")}
+    if "email" not in ucols: c.execute("ALTER TABLE users ADD COLUMN email TEXT DEFAULT ''")
     cols={r[1] for r in c.execute("PRAGMA table_info(clients)")}
     if "email" not in cols: c.execute("ALTER TABLE clients ADD COLUMN email TEXT DEFAULT ''")
     if "renewal_days" not in cols: c.execute("ALTER TABLE clients ADD COLUMN renewal_days INT DEFAULT 30")
@@ -153,6 +166,21 @@ def approve_payment(c, pay):
               (cl["id"], pay["id"], msg, wa, datetime.now().isoformat()))
     c.commit(); return True
 
+def valid_email(v): return bool(re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", (v or "").strip()))
+def send_email(to, subject, body):
+    if EMAIL_OUTBOX_FILE:
+        with open(EMAIL_OUTBOX_FILE, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"to": to, "subject": subject, "body": body}, ensure_ascii=False) + "\n")
+        return True
+    if not (SMTP_HOST and SMTP_FROM): return False
+    msg = EmailMessage(); msg["From"] = SMTP_FROM; msg["To"] = to; msg["Subject"] = subject
+    msg.set_content(body)
+    with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=20) as smtp:
+        if SMTP_TLS: smtp.starttls()
+        if SMTP_USER: smtp.login(SMTP_USER, SMTP_PASSWORD)
+        smtp.send_message(msg)
+    return True
+
 CSS = """*{box-sizing:border-box}body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:#0f1220;color:#eef}
 a{color:#7dd3fc}header{background:#171b31;padding:14px 20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
 header b{font-size:20px}.logo{color:#f43f5e}nav a{margin-right:14px;text-decoration:none}
@@ -172,7 +200,7 @@ def page(title, body, user=None):
     nav = ""
     if user:
         nav = """<nav><a href="/">Dashboard</a><a href="/clientes">Clientes</a>
-        <a href="/cliente/novo">+ Novo cliente</a><a href="/mensagens">Mensagens</a><a href="/backup">Backup</a>
+        <a href="/cliente/novo">+ Novo cliente</a><a href="/mensagens">Mensagens</a><a href="/conta">Conta</a><a href="/backup">Backup</a>
         <a href="/sair">Sair</a></nav>"""
     return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(title)} — Gerenciador Grupo Play</title>
@@ -245,8 +273,9 @@ class H(BaseHTTPRequestHandler):
         if path == "/setup" and not has_user:
             return self.send_html(page("Primeiro acesso", """<div class=card style="max-width:420px;margin:auto">
             <h1>Criar administrador</h1><p>Primeiro acesso: defina seu login do Gerenciador Grupo Play.</p>
-            <form method=post action=/setup><label>Usuário</label><input name=username required>
-            <label>Senha (mín. 8 caracteres)</label><input type=password name=password required minlength=8>
+            <form method=post action=/setup autocomplete=off><label>Usuário</label><input name=username required autocomplete=off autocapitalize=none>
+            <label>E-mail de recuperação</label><input type=email name=email required autocomplete=off>
+            <label>Senha (mín. 8 caracteres)</label><input type=password name=password required minlength=8 autocomplete=new-password>
             <button>Criar e entrar</button></form></div>"""))
         if path == "/login":
             if not has_user: return self.redirect("/setup")
@@ -262,9 +291,30 @@ class H(BaseHTTPRequestHandler):
                 left = q.get("left", "")
                 extra = f" Restam {esc(left)} tentativa(s) antes do bloqueio." if left.isdigit() else ""
                 err = f"<p class=err>Usuário ou senha inválidos.{extra}</p>"
+            ok = "<p class=ok>Senha redefinida. Entre com a nova senha.</p>" if q.get("reset") else ""
             return self.send_html(page("Login", f"""<div class=card style="max-width:420px;margin:auto">
-            <h1>Entrar</h1>{err}<form method=post action=/login><label>Usuário</label><input name=username required autocomplete=username autocapitalize=none>
-            <label>Senha</label><input type=password name=password required autocomplete=current-password><button>Entrar</button></form></div>"""))
+            <h1>Entrar</h1>{ok}{err}<form method=post action=/login autocomplete=off><label>Usuário</label><input name=username required autocomplete=off autocapitalize=none>
+            <label>Senha</label><input type=password name=password required autocomplete=off><button>Entrar</button></form>
+            <p><a href=/esqueci-senha>Esqueci minha senha</a></p></div>"""))
+        if path == "/esqueci-senha":
+            sent = "<p class=ok>Se o e-mail estiver cadastrado, você receberá um link para redefinir a senha.</p>" if q.get("sent") else ""
+            return self.send_html(page("Esqueci minha senha", f"""<div class=card style="max-width:420px;margin:auto">
+            <h1>Esqueci minha senha</h1>{sent}<form method=post action=/esqueci-senha autocomplete=off>
+            <label>E-mail cadastrado</label><input type=email name=email required autocomplete=off>
+            <button>Enviar link de redefinição</button></form><p><a href=/login>Voltar ao login</a></p></div>"""))
+        if path == "/redefinir-senha":
+            token = q.get("token", "")
+            row = c.execute("SELECT * FROM password_resets WHERE token_hash=? AND used=0",
+                            (hashlib.sha256(token.encode()).hexdigest(),)).fetchone() if token else None
+            if not row or row["expires"] < datetime.now().isoformat():
+                return self.send_html(page("Link inválido", """<div class=card style="max-width:420px;margin:auto">
+                <h1>Link inválido ou expirado</h1><p><a href=/esqueci-senha>Pedir novo link</a></p></div>"""), 400)
+            return self.send_html(page("Redefinir senha", f"""<div class=card style="max-width:420px;margin:auto">
+            <h1>Nova senha</h1><form method=post action=/redefinir-senha autocomplete=off>
+            <input type=hidden name=token value="{esc(token)}">
+            <label>Nova senha (mín. 8 caracteres)</label><input type=password name=password required minlength=8 autocomplete=new-password>
+            <label>Confirmar nova senha</label><input type=password name=password2 required minlength=8 autocomplete=new-password>
+            <button>Redefinir senha</button></form></div>"""))
         m = re.fullmatch(r"/p/([A-Za-z0-9_-]+)", path)
         if m:
             pay = c.execute("SELECT p.*,cl.name,cl.plan FROM payments p JOIN clients cl ON cl.id=p.client_id WHERE p.public_token=?", (m.group(1),)).fetchone()
@@ -282,6 +332,17 @@ class H(BaseHTTPRequestHandler):
             ck = SimpleCookie(self.headers.get("Cookie", ""))
             if "sess" in ck: c.execute("DELETE FROM sessions WHERE token=?", (ck["sess"].value,)); c.commit()
             return self.redirect("/login", {"Set-Cookie": "sess=; Max-Age=0; Path=/"})
+        if path == "/conta":
+            user = c.execute("SELECT * FROM users WHERE id=?", (sess["user_id"],)).fetchone()
+            ok = "<p class=ok>E-mail atualizado.</p>" if q.get("ok") else ""
+            err = "<p class=err>Confira o e-mail e a senha atual.</p>" if q.get("e") else ""
+            return self.send_html(page("Conta", f"""<div class=card style="max-width:520px"><h1>Conta</h1>{ok}{err}
+            <p>Usuário: <b>{esc(user['username'])}</b></p>
+            <form method=post action=/conta autocomplete=off><input type=hidden name=csrf value={sess['csrf']}>
+            <label>E-mail de recuperação</label><input type=email name=email required value="{esc(user['email'] or '')}" autocomplete=off>
+            <label>Senha atual (para confirmar)</label><input type=password name=password required autocomplete=off>
+            <button>Salvar e-mail</button></form>
+            <p class=muted>O e-mail é usado em “Esqueci minha senha”.</p></div>""", sess))
         if path == "/":
             clients = c.execute("SELECT * FROM clients WHERE active=1 ORDER BY due").fetchall()
             vencidos = [x for x in clients if days_left(x["due"]) < 0]
@@ -451,10 +512,43 @@ class H(BaseHTTPRequestHandler):
         f = self.form()
         if path == "/setup":
             if c.execute("SELECT 1 FROM users").fetchone(): return self.redirect("/login")
-            if len(f.get("password", "")) < 8: return self.redirect("/setup")
-            cur = c.execute("INSERT INTO users(username,pw) VALUES(?,?)",
-                            (f["username"].strip(), hash_pw(f["password"]))); c.commit()
+            if len(f.get("password", "")) < 8 or not valid_email(f.get("email", "")): return self.redirect("/setup")
+            cur = c.execute("INSERT INTO users(username,pw,email) VALUES(?,?,?)",
+                            (f["username"].strip(), hash_pw(f["password"]), f["email"].strip().lower())); c.commit()
             return self.start_session(c, cur.lastrowid)
+        if path == "/esqueci-senha":
+            email = f.get("email", "").strip().lower()
+            user = c.execute("SELECT * FROM users WHERE lower(email)=?", (email,)).fetchone() if valid_email(email) else None
+            if user:
+                recent = c.execute("""SELECT 1 FROM password_resets WHERE user_id=? AND used=0
+                    AND created>?""", (user["id"], (datetime.now() - timedelta(minutes=5)).isoformat())).fetchone()
+                if not recent:
+                    token = secrets.token_urlsafe(32)
+                    c.execute("UPDATE password_resets SET used=1 WHERE user_id=? AND used=0", (user["id"],))
+                    c.execute("INSERT INTO password_resets(user_id,token_hash,expires,created) VALUES(?,?,?,?)",
+                        (user["id"], hashlib.sha256(token.encode()).hexdigest(),
+                         (datetime.now() + timedelta(minutes=RESET_TOKEN_MINUTES)).isoformat(),
+                         datetime.now().isoformat())); c.commit()
+                    base = PUBLIC_BASE_URL or f"http://{self.headers.get('Host', '127.0.0.1')}"
+                    link = f"{base}/redefinir-senha?token={token}"
+                    try:
+                        send_email(email, "Gerenciador Grupo Play — redefinir senha",
+                            f"Olá! Para criar uma nova senha, abra o link abaixo (válido por {RESET_TOKEN_MINUTES} minutos):\n\n{link}\n\nSe não foi você, ignore este e-mail.")
+                    except Exception:
+                        pass  # resposta genérica: não revela se o e-mail existe
+            return self.redirect("/esqueci-senha?sent=1")
+        if path == "/redefinir-senha":
+            token = f.get("token", "")
+            row = c.execute("SELECT * FROM password_resets WHERE token_hash=? AND used=0",
+                            (hashlib.sha256(token.encode()).hexdigest(),)).fetchone() if token else None
+            if (not row or row["expires"] < datetime.now().isoformat()
+                    or len(f.get("password", "")) < 8 or f.get("password") != f.get("password2")):
+                return self.redirect("/esqueci-senha")
+            c.execute("UPDATE users SET pw=? WHERE id=?", (hash_pw(f["password"]), row["user_id"]))
+            c.execute("UPDATE password_resets SET used=1 WHERE id=?", (row["id"],))
+            c.execute("DELETE FROM sessions WHERE user_id=?", (row["user_id"],)); c.commit()
+            self.clear_login_failures(c, self.client_ip())
+            return self.redirect("/login?reset=1")
         if path == "/login":
             ip = self.client_ip()
             if self.login_locked_seconds(c, ip): return self.redirect("/login?blocked=1")
@@ -468,6 +562,13 @@ class H(BaseHTTPRequestHandler):
         sess = self.session(c)
         if not sess: return self.redirect("/login")
         if not self.csrf_ok(sess, f): return self.send_html(page("Erro", "<p class=err>Sessão expirada, recarregue.</p>", sess), 403)
+        if path == "/conta":
+            user = c.execute("SELECT * FROM users WHERE id=?", (sess["user_id"],)).fetchone()
+            email = f.get("email", "").strip().lower()
+            if not valid_email(email) or not check_pw(f.get("password", ""), user["pw"]):
+                return self.redirect("/conta?e=1")
+            c.execute("UPDATE users SET email=? WHERE id=?", (email, user["id"])); c.commit()
+            return self.redirect("/conta?ok=1")
         if path == "/cliente/novo" or re.fullmatch(r"/cliente/\d+", path):
             try: value = float(f.get("value", "0").replace(".", "").replace(",", ".") or 0)
             except ValueError: value = 0
