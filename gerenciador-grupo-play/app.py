@@ -615,17 +615,31 @@ button,.btn{background:#e11d48;color:#fff;border:0;padding:10px 16px;border-radi
 .badge{padding:3px 9px;border-radius:99px;font-size:12px;font-weight:700}
 .red{background:#7f1d1d}.orange{background:#9a3412}.yellow{background:#854d0e}.green{background:#14532d}
 form.inline{display:inline}.qrbox{text-align:center}.qrbox svg{max-width:100%;height:auto}.statusdot{display:inline-block;width:11px;height:11px;border-radius:50%;background:#64748b;margin-right:7px}.statusdot.connected{background:#22c55e}.statusdot.awaiting_scan,.statusdot.awaiting_configuration{background:#eab308}.err{background:#7f1d1d;padding:10px;border-radius:9px}.ok{background:#14532d;padding:10px;border-radius:9px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}label{font-size:13px;color:#cbd5e1}"""
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}label{font-size:13px;color:#cbd5e1}.wa-badge{padding:6px 12px;border-radius:99px;font-size:13px;font-weight:800;letter-spacing:.02em;white-space:nowrap}.wa-on{background:#14532d;color:#6ee7a0;border:1px solid #22c55e}.wa-off{background:#7f1d1d;color:#fecaca;border:1px solid #ef4444}nav a.marketing{color:#6ee7a0;font-weight:800}"""
+
+def whatsapp_badge(user=None):
+    """Badge global do painel: só CONECTADO com login + conexão WhatsApp ativa."""
+    connected = False
+    if user:
+        try:
+            c = db()
+            try: connected = whatsapp_connection_state(c)["status"] == "connected"
+            finally: c.close()
+        except Exception:
+            connected = False
+    if connected:
+        return '<span class="wa-badge wa-on" id="waBadge">🟢 WHATSAPP CONECTADO</span>'
+    return '<span class="wa-badge wa-off" id="waBadge">🔴 WHATSAPP DESCONECTADO</span>'
 
 def page(title, body, user=None):
     nav = ""
     if user:
         nav = """<nav><a href="/">Dashboard</a><a href="/clientes">Clientes</a>
-        <a href="/cliente/novo">+ Novo cliente</a><a href="/mensagens">Mensagens</a><a href="/whatsapp">WhatsApp API</a><a href="/marketing">Marketing</a><a href="/conta">Conta</a><a href="/backup">Backup</a>
+        <a href="/cliente/novo">+ Novo cliente</a><a href="/mensagens">Mensagens</a><a href="/whatsapp">WhatsApp API</a><a class="marketing" href="/marketing">🚀 Marketing</a><a href="/conta">Conta</a><a href="/backup">Backup</a>
         <a href="/sair">Sair</a></nav>"""
     return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(title)} — Gerenciador Grupo Play</title>
-<style>{CSS}</style></head><body><header><b><span class="logo">▶</span> Gerenciador Grupo Play</b>{nav}</header>
+<style>{CSS}</style></head><body><header><b><span class="logo">▶</span> Gerenciador Grupo Play</b>{whatsapp_badge(user)}{nav}</header>
 <main>{body}</main></body></html>"""
 
 class H(BaseHTTPRequestHandler):
@@ -931,7 +945,7 @@ class H(BaseHTTPRequestHandler):
                 <input type=hidden name=csrf value={sess['csrf']}>
                 <button class="btn green">🚀 Disparar{' (MOCK)' if WHATSAPP_MOCK else ''}</button></form></div>"""
             if not blocks: blocks = "<div class=card>Nenhuma campanha ainda.</div>"
-            return self.send_html(page("Marketing", f"""<h1>Marketing em massa — WhatsApp</h1>{aviso}
+            return self.send_html(page("Marketing", f"""<h1>🚀 Marketing em massa — WhatsApp</h1><p>{whatsapp_badge(sess)}</p>{aviso}
             <div class=cards>
             <div class=card><h2>{counts['optin']}</h2>clientes com opt-in</div>
             <div class=card><h2>{sem_optin}</h2>sem opt-in/opt-out (não recebem)</div>

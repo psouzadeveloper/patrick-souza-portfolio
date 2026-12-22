@@ -46,7 +46,8 @@ Para parar: Ctrl+C no terminal. Porta diferente: `PORT=9000 python3 app.py`.
 - O piloto estático no GitHub Pages **não** guarda token nem chama a API (seria público/inseguro): o envio real é neste backend hospedado.
 
 ## Marketing em massa (imagem/vídeo + texto)
-- **Menu Marketing**: criar campanha **🖼️ imagem + texto** ou **🎬 vídeo + texto** (URL pública HTTPS da mídia ou `media_id` da Meta), texto da oferta, template, público e teto do disparo; prévia da mídia/texto e botão **Disparar** com contadores aceitos/enviados/entregues/lidos/falhas (status pelo mesmo webhook).
+- **Badge de conexão**: o topo do painel mostra **🟢 WHATSAPP CONECTADO** só com login + WhatsApp conectado; sem login, aguardando escaneamento ou desconectado mostra **🔴 WHATSAPP DESCONECTADO**.
+- **Menu 🚀 Marketing** (opção visível no menu do painel): criar campanha **🖼️ imagem + texto** ou **🎬 vídeo + texto** (URL pública HTTPS da mídia ou `media_id` da Meta), texto da oferta, template, público e teto do disparo; prévia da mídia/texto e botão **Disparar** com contadores aceitos/enviados/entregues/lidos/falhas (status pelo mesmo webhook).
 - **Como a Meta recebe**: template categoria **MARKETING** aprovado, header de imagem/vídeo + corpo. Template sugerido (nome padrão `marketing_grupo_play`, pt_BR): header imagem ou vídeo; corpo `Olá, {{1}}! {{2}} Para não receber mais ofertas, responda PARAR.` Parâmetros padrão `nome,texto` (`WHATSAPP_MARKETING_TEMPLATE_PARAMETERS`). Imagem JPG/PNG até 5 MB; vídeo MP4 até 16 MB (limites da Meta) hospedados em URL pública HTTPS.
 - **Opt-in obrigatório**: só entra cliente com **“Aceitou receber marketing”** marcado na ficha (com data do consentimento) e sem opt-out. Sem opt-in nunca recebe, mesmo no público “todos”. Quem responder **PARAR** sai (opt-out + opt-in removido); **VOLTAR** reativa.
 - **Limites de segurança** (variáveis de ambiente): teto diário `WHATSAPP_MARKETING_DAILY_LIMIT` (padrão 250, alinhado ao limite inicial da Meta p/ número não verificado), teto por disparo `WHATSAPP_MARKETING_BATCH_LIMIT` (100), frequência mínima por cliente `WHATSAPP_MARKETING_FREQUENCY_DAYS` (7 dias entre campanhas), pausa entre envios `WHATSAPP_MARKETING_DELAY_SECONDS` (1s) e nunca repetir a mesma campanha p/ o mesmo cliente. Públicos: todos com opt-in, vencendo em 7 dias, vencidos ou em dia.
@@ -57,6 +58,7 @@ Para parar: Ctrl+C no terminal. Porta diferente: `PORT=9000 python3 app.py`.
 
 ## Teste
 ```bash
+python3 test_panel_badge.py  # badge CONECTADO/DESCONECTADO + menu Marketing
 python3 test_mock.py   # Pix mock + webhook + renovação idempotente + backup
 python3 test_login_lock.py  # 8 falhas -> IP bloqueado 30 min
 python3 test_password_reset.py  # cadastro e-mail + Conta + esqueci-senha
