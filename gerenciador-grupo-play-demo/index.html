@@ -15,6 +15,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:10px;border-bottom:1px s
 .err{color:#ff8b96}.muted{color:#aab1d6}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 dialog{background:#1a1f3a;color:#fff;border:1px solid #39406e;border-radius:16px;max-width:520px;width:92%}
 canvas{background:#fff;border-radius:10px}.qrwrap{text-align:center}.qrwrap canvas{width:260px;height:260px;max-width:90vw}.statusdot{display:inline-block;width:11px;height:11px;border-radius:50%;background:#64748b;margin-right:7px}.statusdot.connected{background:#22c55e}.statusdot.awaiting{background:#eab308}.wa-badge{padding:6px 12px;border-radius:99px;font-size:13px;font-weight:800;white-space:nowrap}.wa-on{background:#123d27;color:#6ee7a0;border:1px solid #22c55e}.wa-off{background:#5c1a24;color:#fecaca;border:1px solid #ef4444}.panelnav{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.panelnav a{background:#1a1f3a;border:1px solid #39406e;color:#eef0ff;padding:9px 13px;border-radius:99px;text-decoration:none;font-weight:700}.panelnav a.marketing{border-color:#25d366;color:#6ee7a0}
+.auth{max-width:420px;margin:6vh auto;padding:34px 30px;border-radius:20px;background:linear-gradient(160deg,#1e2447,#141830);border:1px solid #39406e;box-shadow:0 24px 60px rgba(0,0,0,.55)}.auth-logo{width:74px;height:74px;margin:0 auto 14px;border-radius:20px;display:flex;align-items:center;justify-content:center;font-size:34px;color:#fff;background:linear-gradient(135deg,#ff4757,#c81e3a);box-shadow:0 10px 26px rgba(255,71,87,.4)}.auth-brand{text-align:center;font-size:24px;font-weight:800;letter-spacing:.01em}.auth-brand span{color:#ff4757}.auth-sub{text-align:center;color:#aab1d6;margin:4px 0 20px;font-size:13px}.auth h1{text-align:center;font-size:20px;margin:0 0 16px}.auth input{padding:13px 14px;border-radius:11px;font-size:15px}.auth input:focus{outline:2px solid #ff4757;border-color:transparent}.auth button{width:100%;padding:13px;font-size:15px;font-weight:700;border-radius:11px;background:linear-gradient(135deg,#ff4757,#d61f3f)}.auth button:hover{filter:brightness(1.08)}.auth p{text-align:center}body{background:radial-gradient(900px 500px at 50% -10%,#26305e,#0f1220 60%)}
 @media(max-width:700px){table{font-size:13px}td,th{padding:7px}}
 </style></head><body>
 <header><b><span class="logo">▶</span> Gerenciador Grupo Play <span class="pilot">PILOTO OFICIAL</span></b>
@@ -48,13 +49,13 @@ function saveLoginLock(v){localStorage.setItem('ggp_piloto_lock',JSON.stringify(
 function lockedMinutes(){let l=loginLock(),ms=l.lockedUntil-Date.now();if(ms<=0){if(l.lockedUntil)saveLoginLock({failures:0,lockedUntil:0});return 0}return Math.max(1,Math.ceil(ms/60000))}
 function authData(){try{return JSON.parse(localStorage.getItem('ggp_piloto_auth')||'null')}catch(e){return null}}
 function loginView(){let mins=lockedMinutes(),dis=mins?'disabled':'',first=!authData();
- $('#app').innerHTML=`<div class="card" style="max-width:430px;margin:40px auto">
+ $('#app').innerHTML=`<div class="card auth"><div class="auth-logo">▶</div><div class="auth-brand">Grupo <span>Play</span></div><p class="auth-sub">Gerenciador de clientes</p>
 <h1>${mins?'🔒 Acesso bloqueado':first?'Cadastro do piloto':'Entrar'}</h1>
 <p class="muted">${first?'Cadastre usuário, e-mail de recuperação e senha neste aparelho.':'Piloto oficial do Gerenciador Grupo Play.'}</p>
 <p id="e" class="err">${mins?`Muitas tentativas incorretas. Tente novamente em aproximadamente ${mins} minuto(s).`:''}</p>
-<label>Usuário</label><input id="u" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" ${dis}>
+<label>👤 Usuário</label><input id="u" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" ${dis}>
 ${first?'<label>E-mail de recuperação</label><input id="em" type="email" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">':''}
-<label>${first?'Criar senha (mín. 8 caracteres)':'Senha'}</label><input id="p" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" onkeydown="if(event.key==='Enter')doLogin()" ${dis}>
+<label>${first?'Criar senha (mín. 8 caracteres)' :'🔒 Senha'}</label><input id="p" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" onkeydown="if(event.key==='Enter')doLogin()" ${dis}>
 ${first?'<label>Confirmar senha</label><input id="p2" type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" onkeydown="if(event.key===\'Enter\')doLogin()">':''}
 <button id="loginBtn" style="width:100%" onclick="doLogin()" ${dis}>${mins?'Bloqueado':first?'Cadastrar e entrar':'Entrar'}</button>
 ${first?'':'<p><a href="#" onclick="forgotView();return false">Esqueci minha senha</a></p>'}
@@ -77,7 +78,7 @@ async function doLogin(){if(lockedMinutes())return loginView();
 function registerFailure(){let l=loginLock();l.failures=(l.failures||0)+1;
  if(l.failures>=LOGIN_MAX_FAILURES){l.lockedUntil=Date.now()+LOGIN_LOCK_MS;saveLoginLock(l);loginView();return}
  saveLoginLock(l);$('#e').textContent=`Usuário ou senha inválidos. Restam ${LOGIN_MAX_FAILURES-l.failures} tentativa(s) antes do bloqueio.`}
-function forgotView(){$('#app').innerHTML=`<div class="card" style="max-width:430px;margin:40px auto">
+function forgotView(){$('#app').innerHTML=`<div class="card auth"><div class="auth-logo">▶</div><div class="auth-brand">Grupo <span>Play</span></div><p class="auth-sub">Gerenciador de clientes</p>
 <h1>Esqueci minha senha</h1><p class="muted">Informe o e-mail cadastrado para gerar um código de redefinição.</p>
 <p id="e" class="err"></p><label>E-mail cadastrado</label>
 <input id="em" type="email" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
