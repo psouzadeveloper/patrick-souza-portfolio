@@ -17,11 +17,16 @@ const id=()=>crypto.randomUUID(),now=()=>new Date().toISOString(),sha=s=>crypto.
 const hashPw=p=>{const s=crypto.randomBytes(16).toString('hex');return s+':'+crypto.scryptSync(p,s,64).toString('hex')};
 const okPw=(p,h)=>{if(!h)return false;const[s,x]=h.split(':');return crypto.timingSafeEqual(Buffer.from(x,'hex'),crypto.scryptSync(p,s,64))};
 const pub=u=>u&&({id:u.id,username:u.username,email:u.email,name:u.name,whatsapp:u.whatsapp,role:u.role,status:u.status,plan:u.plan,plan_value:u.plan_value,plan_expires:u.plan_expires,owner_id:u.owner_id});
-function seed(){const un=process.env.ADMIN_USER||'patrick.adm',pw=process.env.ADMIN_PASSWORD;
- if(!db.prepare('SELECT id FROM users WHERE username=?').get(un)){
-  if(!pw){console.warn('ADMIN_PASSWORD não definida: ADM não semeado. Defina no .env e reinicie.');return}
-  db.prepare('INSERT INTO users VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').run(id(),un,process.env.ADMIN_EMAIL||null,'Patrick','',hashPw(pw),'admin','aprovado','empresarial',0,null,null,now());console.log('ADM semeado:',un)}}
+const ADMIN_USER=process.env.ADMIN_USER||'patrick.adm';
+const adminExists=()=>!!db.prepare("SELECT id FROM users WHERE role='admin'").get();
+function seed(){const pw=process.env.ADMIN_PASSWORD;
+ if(!adminExists()){
+  if(!pw){console.warn('ADMIN_PASSWORD não definida: aguardando primeiro acesso para criar o ADM '+ADMIN_USER+'.');return}
+  db.prepare('INSERT INTO users VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').run(id(),ADMIN_USER,process.env.ADMIN_EMAIL||null,'Patrick','',hashPw(pw),'admin','aprovado','empresarial',0,null,null,now());console.log('ADM semeado:',ADMIN_USER)}}
 seed();
+function sessionCookie(req,u){const t=crypto.randomBytes(32).toString('hex');
+ db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(sha(t),u.id,Date.now()+7*864e5);
+ return `credtop_session=${t};HttpOnly;SameSite=Lax;Path=/;Max-Age=604800${req.headers['x-forwarded-proto']==='https'?';Secure':''}`}
 function send(res,code,obj,headers={}){const b=typeof obj==='string'?obj:JSON.stringify(obj);res.writeHead(code,{'Content-Type':typeof obj==='string'?'text/html;charset=utf-8':'application/json',...headers});res.end(b)}
 const err=(res,c,m)=>send(res,c,{error:m});
 function body(req){return new Promise((res,rej)=>{let n=0,ch=[];req.on('data',d=>{n+=d.length;if(n>30e6){rej(Error('payload'));req.destroy()}ch.push(d)});req.on('end',()=>{try{res(ch.length?JSON.parse(Buffer.concat(ch)): {})}catch{rej(Error('json'))}});req.on('error',rej)})}
@@ -37,13 +42,29 @@ const MIME={'image/jpeg':'.jpg','image/png':'.png','image/webp':'.webp','applica
 async function api(req,res,p){
  const m=req.method;let b={};if(['POST','PUT','PATCH'].includes(m))b=await body(req);
  if(p==='/api/health')return send(res,200,{ok:true,service:'credtop',time:now()});
+ // Primeiro acesso: sem ADM (e sem ADMIN_PASSWORD semeada), Patrick cria a senha uma única vez.
+ if(p==='/api/auth/setup'&&m==='GET')return send(res,200,{needsSetup:!adminExists(),username:ADMIN_USER});
+ if(p==='/api/auth/setup'&&m==='POST'){
+  if(adminExists())return err(res,409,'ADM já criado. Faça login.');
+  const pw=b.password||'';
+  if(pw.length<8)return err(res,400,'Senha deve ter pelo menos 8 caracteres');
+  if(b.confirm!==undefined&&b.confirm!==pw)return err(res,400,'Confirmação de senha não confere');
+  let u;
+  db.exec('BEGIN IMMEDIATE');
+  try{
+   if(adminExists()){db.exec('ROLLBACK');return err(res,409,'ADM já criado. Faça login.')}
+   const uid=id();
+   db.prepare('INSERT INTO users VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').run(uid,ADMIN_USER,process.env.ADMIN_EMAIL||null,'Patrick','',hashPw(pw),'admin','aprovado','empresarial',0,null,null,now());
+   u=db.prepare('SELECT * FROM users WHERE id=?').get(uid);
+   db.exec('COMMIT');
+  }catch(e){try{db.exec('ROLLBACK')}catch{} return err(res,409,'ADM já criado. Faça login.')}
+  console.log('ADM criado no primeiro acesso:',ADMIN_USER);
+  return send(res,201,{user:pub(u)},{'Set-Cookie':sessionCookie(req,u)})}
  if(p==='/api/auth/login'&&m==='POST'){const u=db.prepare('SELECT * FROM users WHERE username=? OR email=?').get(b.login,b.login);
   if(!u||!okPw(b.password||'',u.pass))return err(res,401,'Usuário ou senha inválidos');
   if(u.status!=='aprovado')return err(res,403,'Cadastro '+u.status);
   if(u.role==='reseller'&&u.plan_expires&&u.plan_expires<now().slice(0,10))return err(res,403,'Plano expirado');
-  const t=crypto.randomBytes(32).toString('hex');
-  db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(sha(t),u.id,Date.now()+7*864e5);
-  return send(res,200,{user:pub(u)},{'Set-Cookie':`credtop_session=${t};HttpOnly;SameSite=Lax;Path=/;Max-Age=604800${req.headers['x-forwarded-proto']==='https'?';Secure':''}`})}
+  return send(res,200,{user:pub(u)},{'Set-Cookie':sessionCookie(req,u)})}
  if(p==='/api/auth/logout'){const mm=(req.headers.cookie||'').match(/credtop_session=([^;]+)/);if(mm)db.prepare('DELETE FROM sessions WHERE token_hash=?').run(sha(mm[1]));return send(res,200,{ok:true},{'Set-Cookie':'credtop_session=;HttpOnly;Path=/;Max-Age=0'})}
  // Revendedor: cadastro com token convite uso único
  if(p==='/api/auth/reseller-register'&&m==='POST'){const tk=db.prepare("SELECT * FROM tokens WHERE token_hash=? AND purpose='reseller'").get(sha(b.token||''));

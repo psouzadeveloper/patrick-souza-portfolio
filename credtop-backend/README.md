@@ -1,7 +1,7 @@
 # CredTop Backend (Oracle)
 Node 22 stdlib only, SQLite (`node:sqlite`), zero dependências.
 ## Rodar local
-`ADMIN_PASSWORD='senha-forte' node server.js` → http://localhost:3000/adm.html
+`node server.js` → http://localhost:3000/adm.html — sem `ADMIN_PASSWORD` e sem ADM no banco, o primeiro acesso mostra a tela de criar o ADM `patrick.adm` (senha definida uma vez; depois o setup é bloqueado). Com `ADMIN_PASSWORD` definida, o ADM é semeado na inicialização.
 ## Oracle + DuckDNS + HTTPS
 1. Criar conta Oracle Cloud Free (Patrick: dados/cartão verificação, região Brazil East São Paulo).
 2. VM Always Free Ubuntu, liberar portas 80/443 (Security List + firewall).
