@@ -1,0 +1,40 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CredTop — Seja revendedor</title><meta name="credtop-version" content="20261224-revendedores">
+<style>*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,Arial;background:#edf4fb;color:#10233a}header{background:linear-gradient(135deg,#0876d1,#062a4d);color:#fff;padding:22px}header .wrap,main{max-width:1100px;margin:auto}header a{color:#fff;font-weight:800}main{padding:22px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.plan{background:#fff;border-radius:18px;padding:20px;box-shadow:0 5px 22px #1232;border:3px solid transparent}.plan.sel{border-color:#0876d1}.plan h3{margin:0}.price{font-size:30px;font-weight:900;color:#075ea8}.plan ul{padding-left:18px;line-height:1.7}.box{background:#fff;border-radius:18px;padding:22px;box-shadow:0 5px 22px #1232;margin:18px 0}label{display:block;font-weight:700;margin:14px 0 6px}input,select{width:100%;padding:12px;border:1px solid #ccd8d0;border-radius:12px;font:inherit}.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}.btn{background:#0876d1;color:#fff;border:0;border-radius:12px;padding:14px 18px;font-weight:800;width:100%;margin-top:18px;cursor:pointer}.muted{color:#5b6b7a}.ok{background:#d9f2e2;border-radius:12px;padding:14px}.bad{background:#ffe1e1;border-radius:12px;padding:14px}button.planbtn{width:100%;padding:11px;border:0;border-radius:11px;background:#e6f1fb;color:#075ea8;font-weight:800;cursor:pointer}</style></head><body>
+<header><div class="wrap"><a href="../credito-cliente/">← CredTop</a><h1>🤝 Seja revendedor CredTop</h1><p>Contrate o sistema, gerencie seus contratos de empréstimo com dashboard, análise de risco por IA e integração WhatsApp.</p><p><a href="../gestor-credito/">Já sou revendedor — entrar</a></p></div></header>
+<main>
+<h2>Planos</h2><div class="grid" id="plans"></div>
+<section class="box" id="cadastro"><h2>Cadastro do revendedor</h2>
+<p class="muted">Primeiro acesso: informe o <b>token</b> que você recebeu, crie seu e-mail e senha. Seu cadastro fica <b>pendente de aprovação</b>; depois de aprovado, você entra só com e-mail e senha.</p>
+<div id="msg"></div>
+<form id="f"><div class="row">
+<div><label>Nome completo</label><input id="nome" required autocomplete="name"></div>
+<div><label>E-mail (será seu login)</label><input id="email" type="email" required autocomplete="email"></div>
+<div><label>Senha</label><input id="senha" type="password" required minlength="6" autocomplete="new-password"></div>
+<div><label>WhatsApp</label><input id="whats" required placeholder="(35) 99999-9999" autocomplete="tel"></div>
+<div><label>Plano</label><select id="plano"></select></div>
+<div><label>Token de convite</label><input id="token" required placeholder="CT-..."></div>
+</div><button class="btn">Enviar cadastro para aprovação</button></form>
+<p class="muted">Piloto local: cadastro e aprovação acontecem neste navegador. Na produção (backend Oracle), vale em qualquer aparelho.</p></section>
+</main>
+<script>
+const PLANS={gratis:{nome:'Grátis',preco:0,limite:4,per:'/sempre',itens:['Até 4 contratos','Análise de risco por IA','Dashboard personalizado','Relatórios simples','Integração WhatsApp','Suporte por e-mail']},basico:{nome:'Básico',preco:44.90,limite:40,per:'/mês',itens:['Até 40 contratos','Análise de risco por IA','Dashboard personalizado','Relatórios completos','Integração com WhatsApp','Suporte por WhatsApp','1 usuário incluso']},profissional:{nome:'Profissional',preco:89.90,limite:100,per:'/mês',itens:['Até 100 contratos','Análise de risco por IA','Dashboard personalizado','Relatórios completos','Integração com WhatsApp','Suporte por WhatsApp','1 usuário incluso']},empresarial:{nome:'Empresarial',preco:159.90,limite:Infinity,per:'/mês',itens:['Contratos ilimitados','Análise de risco por IA','Dashboard personalizado','Relatórios completos','Integração com WhatsApp','Suporte por WhatsApp','1 usuário incluso']}};
+const $=s=>document.querySelector(s), money=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+let reg=JSON.parse(localStorage.getItem('credtopRegistry')||'null')||{users:[],invites:[]};
+const saveReg=()=>localStorage.setItem('credtopRegistry',JSON.stringify(reg));
+async function hash(s){let b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('gc:'+s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+$('#plans').innerHTML=Object.entries(PLANS).map(([k,v])=>`<article class="plan" id="card-${k}"><h3>${v.nome}</h3><div class="price">${v.preco?money(v.preco):'R$ 0'}<small>${v.per}</small></div><ul>${v.itens.map(i=>`<li>${i}</li>`).join('')}</ul><button class="planbtn" onclick="pick('${k}')">Escolher ${v.nome}</button></article>`).join('');
+$('#plano').innerHTML=Object.entries(PLANS).map(([k,v])=>`<option value="${k}">${v.nome} — ${v.preco?money(v.preco)+'/mês':'Grátis'} • até ${v.limite===Infinity?'∞':v.limite} contratos</option>`).join('');
+function pick(k){$('#plano').value=k;document.querySelectorAll('.plan').forEach(x=>x.classList.remove('sel'));$('#card-'+k).classList.add('sel');document.querySelector('#cadastro').scrollIntoView({behavior:'smooth'})}
+let q=new URLSearchParams(location.search),tok=(q.get('token')||'').trim().toUpperCase();
+if(tok){$('#token').value=tok;let inv=reg.invites.find(i=>i.token===tok);if(inv&&!inv.usedBy){pick(inv.plan);if(inv.nome)$('#nome').value=inv.nome;if(inv.whats)$('#whats').value=inv.whats;$('#msg').innerHTML='<p class="ok">✅ Token reconhecido. Complete seu cadastro abaixo.</p>'}else{$('#msg').innerHTML='<p class="bad">⚠️ Token não reconhecido ou já usado neste navegador. Confira o link ou peça um novo token.</p>'}}
+$('#f').onsubmit=async e=>{e.preventDefault();reg=JSON.parse(localStorage.getItem('credtopRegistry')||'null')||{users:[],invites:[]};
+ let email=$('#email').value.trim().toLowerCase(),token=$('#token').value.trim().toUpperCase(),plan=$('#plano').value;
+ let inv=reg.invites.find(i=>i.token===token);
+ if(!inv)return $('#msg').innerHTML='<p class="bad">Token inválido. Peça um token de convite ao Patrick.</p>';
+ if(inv.usedBy)return $('#msg').innerHTML='<p class="bad">Este token já foi usado. Cada token vale uma única vez — peça um novo.</p>';
+ if(reg.users.some(u=>u.user===email))return $('#msg').innerHTML='<p class="bad">Este e-mail já tem cadastro. Entre pelo login ou use outro e-mail.</p>';
+ let id=Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+ reg.users.push({id,user:email,name:$('#nome').value.trim(),whats:$('#whats').value.trim(),pass:await hash($('#senha').value),role:'revendedor',status:'pendente',active:true,plan,planValue:PLANS[plan].preco,expiresAt:null,createdAt:Date.now()});
+ inv.usedBy=id;inv.usedAt=Date.now();saveReg();
+ $('#f').style.display='none';$('#msg').innerHTML=`<p class="ok">🎉 Cadastro enviado, <b>${$('#nome').value.trim()}</b>! Plano <b>${PLANS[plan].nome}</b> aguardando aprovação do Patrick. Depois de aprovado, entre com seu e-mail e senha aqui: <a href="../gestor-credito/">abrir login</a>.</p>`};
+</script></body></html>
