@@ -1,0 +1,32 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CredTop — Enviar documentos</title>
+<style>*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,Arial;background:linear-gradient(160deg,#073763,#0876d1);color:#10233a;padding:18px}.wrap{max-width:760px;margin:auto}.brand{color:#fff;text-align:center;padding:18px}.brand b{font-size:42px;letter-spacing:-1px}.brand span{color:#ffd43b}.card{background:#fff;border-radius:22px;padding:24px;box-shadow:0 20px 60px #0005}label{display:block;font-weight:800;margin:16px 0 6px}input{width:100%;padding:13px;border:1px solid #cbd8e6;border-radius:12px;font:inherit}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.file{background:#f2f8ff;border:1px dashed #7db9e8;border-radius:16px;padding:14px}.file label{margin-top:0}.hint{color:#5b6b7c;font-size:14px}.btn{width:100%;border:0;background:#0876d1;color:#fff;font-weight:900;padding:16px;border-radius:14px;margin-top:20px;font-size:17px}.ok{background:#e8f8ee;border-radius:16px;padding:18px;text-align:center}.err{background:#ffe8e8;border-radius:14px;padding:14px}.check{display:flex;gap:10px;align-items:flex-start;margin-top:18px}.check input{width:auto;margin-top:4px}@media(max-width:640px){.grid{grid-template-columns:1fr}.card{padding:18px}}</style></head>
+<body><div class="wrap"><div class="brand"><b>Cred<span>Top</span></b><div>Crédito com confiança</div></div><main class="card" id="app"></main></div>
+<script>
+const $=s=>document.querySelector(s), token=new URLSearchParams(location.search).get('token')||'';
+const links=JSON.parse(localStorage.getItem('credtopDocLinks')||'[]'), link=links.find(x=>x.token===token);
+const fields=[['docFrente','📄 Documento — frente'],['docVerso','📄 Documento — verso'],['endereco','🏠 Comprovante de endereço'],['carteira','💼 Carteira de trabalho (foto)'],['rosto','📸 Foto do rosto'],['extrato','🏦 Extrato bancário do último mês']];
+if(!token||!link){$('#app').innerHTML=`<div class="err"><h2>Link inválido ou expirado</h2><p>Peça um novo link de documentos para a CredTop pelo WhatsApp.</p><p class="hint">Piloto local: o link precisa ser aberto no mesmo navegador onde foi gerado. Com backend Oracle, funcionará em qualquer aparelho.</p></div>`}
+else{$('#app').innerHTML=`<h1>Enviar documentos</h1><p class="hint">Olá, <b>${link.nome}</b>. Envie fotos nítidas ou PDF. Sem os documentos necessários, não liberamos crédito.</p>
+<form id="f"><label>Nome completo</label><input id="nome" value="${link.nome.replace(/"/g,'&quot;')}" required>
+<label>Seu WhatsApp</label><input id="whats" value="${(link.whatsapp||'').replace(/"/g,'&quot;')}" required inputmode="tel">
+<div class="grid">${fields.map(([k,l])=>`<div class="file"><label>${l}</label><input type="file" id="${k}" accept="image/*,.pdf" required><div class="hint">Foto ou PDF, até 8 MB. Imagens são comprimidas.</div></div>`).join('')}</div>
+<label>📱 Instagram</label><input id="instagram" placeholder="@seuusuario" required>
+<label>💳 Chave Pix</label><input id="pix" required>
+<h3>📞 2 contatos de parentes</h3><p class="hint">Contato somente se ficarmos mais de 2 dias sem retorno seu.</p>
+${[1,2].map(i=>`<div class="grid"><div><label>Parente ${i} — nome</label><input id="c${i}nome" required></div><div><label>Telefone</label><input id="c${i}tel" required inputmode="tel"></div></div><label>Relação</label><input id="c${i}rel" placeholder="Mãe, pai, irmão, companheiro(a)..." required>`).join('')}
+<label class="check"><input type="checkbox" id="lgpd" required><span>Confirmo que as informações são verdadeiras e autorizo a CredTop a usar meus documentos apenas para análise de crédito, conforme a LGPD.</span></label>
+<button class="btn" id="send">Confirmar e enviar documentos</button><p class="hint">Acima de R$600 poderá ser solicitada garantia/bem empenhado ou minicontrato.</p></form>`;
+$('#f').onsubmit=async e=>{e.preventDefault();let btn=$('#send');btn.disabled=true;btn.textContent='Enviando...';
+ try{let files={};for(let [k] of fields)files[k]=await readFile($('#'+k).files[0]);
+ let subs=JSON.parse(localStorage.getItem('credtopDocSubmissions')||'[]').filter(x=>x.token!==token);
+ subs.unshift({token,nome:$('#nome').value.trim(),whatsapp:$('#whats').value.trim(),instagram:$('#instagram').value.trim(),pix:$('#pix').value.trim(),contatos:[1,2].map(i=>({nome:$('#c'+i+'nome').value.trim(),telefone:$('#c'+i+'tel').value.trim(),relacao:$('#c'+i+'rel').value.trim()})),files,status:'pendente',submittedAt:Date.now()});
+ localStorage.setItem('credtopDocSubmissions',JSON.stringify(subs));
+ let ls=JSON.parse(localStorage.getItem('credtopDocLinks')||'[]'),l=ls.find(x=>x.token===token);if(l)l.status='pendente';localStorage.setItem('credtopDocLinks',JSON.stringify(ls));
+ let db=JSON.parse(localStorage.getItem('gestorCredito')||'null');if(db){let dl=(db.docLinks||[]).find(x=>x.token===token);if(dl)dl.status='pendente';localStorage.setItem('gestorCredito',JSON.stringify(db))}
+ $('#app').innerHTML=`<div class="ok"><h2>✅ Documentos enviados!</h2><p>Recebemos seus arquivos para análise. A CredTop entrará em contato pelo WhatsApp.</p></div>`;
+ }catch(err){alert(err.message||'Erro ao enviar. Tente fotos menores.');btn.disabled=false;btn.textContent='Confirmar e enviar documentos'}}}
+async function readFile(file){if(!file)throw Error('Selecione todos os arquivos.');if(file.size>8*1024*1024)throw Error(file.name+' passou de 8 MB.');
+ if(!file.type.startsWith('image/'))return{name:file.name,type:file.type,size:file.size,data:await dataUrl(file)};
+ let img=await createImageBitmap(file),scale=Math.min(1,1600/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);c.getContext('2d').drawImage(img,0,0,c.width,c.height);let data=c.toDataURL('image/jpeg',.78);return{name:file.name.replace(/\.[^.]+$/,'')+'.jpg',type:'image/jpeg',size:Math.round(data.length*.75),data}}
+function dataUrl(file){return new Promise((res,rej)=>{let r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(file)})}
+</script></body></html>
