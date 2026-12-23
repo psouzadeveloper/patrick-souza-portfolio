@@ -1,0 +1,16 @@
+services:
+  credtop:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment: {DATA_DIR: /app/data, PORT: "3000"}
+    volumes: [credtop-data:/app/data]
+    ports: ["127.0.0.1:3000:3000"]
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [credtop]
+    environment: {DOMAIN: "${DOMAIN:-credtop.duckdns.org}"}
+    ports: ["80:80","443:443"]
+    volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, caddy-data:/data, caddy-config:/config]
+volumes: {credtop-data: {}, caddy-data: {}, caddy-config: {}}

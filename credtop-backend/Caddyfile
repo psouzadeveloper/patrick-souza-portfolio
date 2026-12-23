@@ -1,0 +1,4 @@
+{$DOMAIN} {
+ reverse_proxy credtop:3000
+ encode gzip
+}

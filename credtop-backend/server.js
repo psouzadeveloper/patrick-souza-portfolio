@@ -1,0 +1,136 @@
+'use strict';
+/* CredTop backend — Node stdlib only (node:sqlite). Ponytail: zero deps. */
+const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),url=require('url');
+const {DatabaseSync}=require('node:sqlite');
+const PORT=+process.env.PORT||3000,HOST=process.env.HOST||'0.0.0.0';
+const DATA=process.env.DATA_DIR||path.join(__dirname,'data'),UP=path.join(DATA,'uploads');
+fs.mkdirSync(UP,{recursive:true});
+const db=new DatabaseSync(path.join(DATA,'credtop.db'));
+db.exec(`PRAGMA journal_mode=WAL;PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,username TEXT UNIQUE,email TEXT UNIQUE,name TEXT,whatsapp TEXT,pass TEXT,role TEXT,status TEXT,plan TEXT,plan_value REAL,plan_expires TEXT,owner_id TEXT,created TEXT);
+CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,user_id TEXT,expires INTEGER);
+CREATE TABLE IF NOT EXISTS entities(id TEXT,owner_id TEXT,type TEXT,data TEXT,created TEXT,updated TEXT,PRIMARY KEY(owner_id,type,id));
+CREATE TABLE IF NOT EXISTS tokens(token_hash TEXT PRIMARY KEY,purpose TEXT,owner_id TEXT,meta TEXT,status TEXT,used_at TEXT,submission TEXT,created TEXT);
+CREATE TABLE IF NOT EXISTS queue(id TEXT PRIMARY KEY,owner_id TEXT,data TEXT,created TEXT);`);
+const PLANS={gratis:{limit:4,value:0},basico:{limit:40,value:44.9},profissional:{limit:100,value:89.9},empresarial:{limit:Infinity,value:159.9}};
+const id=()=>crypto.randomUUID(),now=()=>new Date().toISOString(),sha=s=>crypto.createHash('sha256').update(s).digest('hex');
+const hashPw=p=>{const s=crypto.randomBytes(16).toString('hex');return s+':'+crypto.scryptSync(p,s,64).toString('hex')};
+const okPw=(p,h)=>{if(!h)return false;const[s,x]=h.split(':');return crypto.timingSafeEqual(Buffer.from(x,'hex'),crypto.scryptSync(p,s,64))};
+const pub=u=>u&&({id:u.id,username:u.username,email:u.email,name:u.name,whatsapp:u.whatsapp,role:u.role,status:u.status,plan:u.plan,plan_value:u.plan_value,plan_expires:u.plan_expires,owner_id:u.owner_id});
+function seed(){const un=process.env.ADMIN_USER||'patrick.adm',pw=process.env.ADMIN_PASSWORD;
+ if(!db.prepare('SELECT id FROM users WHERE username=?').get(un)){
+  if(!pw){console.warn('ADMIN_PASSWORD não definida: ADM não semeado. Defina no .env e reinicie.');return}
+  db.prepare('INSERT INTO users VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').run(id(),un,process.env.ADMIN_EMAIL||null,'Patrick','',hashPw(pw),'admin','aprovado','empresarial',0,null,null,now());console.log('ADM semeado:',un)}}
+seed();
+function send(res,code,obj,headers={}){const b=typeof obj==='string'?obj:JSON.stringify(obj);res.writeHead(code,{'Content-Type':typeof obj==='string'?'text/html;charset=utf-8':'application/json',...headers});res.end(b)}
+const err=(res,c,m)=>send(res,c,{error:m});
+function body(req){return new Promise((res,rej)=>{let n=0,ch=[];req.on('data',d=>{n+=d.length;if(n>30e6){rej(Error('payload'));req.destroy()}ch.push(d)});req.on('end',()=>{try{res(ch.length?JSON.parse(Buffer.concat(ch)): {})}catch{rej(Error('json'))}});req.on('error',rej)})}
+function auth(req){const m=(req.headers.cookie||'').match(/credtop_session=([^;]+)/);if(!m)return null;
+ const s=db.prepare('SELECT * FROM sessions WHERE token_hash=?').get(sha(m[1]));if(!s||s.expires<Date.now())return null;
+ const u=db.prepare('SELECT * FROM users WHERE id=?').get(s.user_id);
+ if(!u||u.status!=='aprovado')return null;
+ if(u.role==='reseller'&&u.plan_expires&&u.plan_expires<now().slice(0,10))return null;return u}
+const ownerOf=u=>u.role==='admin'?u.id:(u.owner_id||u.id);
+const ent=(o,t)=>db.prepare('SELECT data FROM entities WHERE owner_id=? AND type=?').all(o,t).map(r=>JSON.parse(r.data));
+function saveEnt(o,t,obj){obj.id=obj.id||id();db.prepare('INSERT INTO entities VALUES(?,?,?,?,?,?) ON CONFLICT(owner_id,type,id) DO UPDATE SET data=excluded.data,updated=excluded.updated').run(obj.id,o,t,JSON.stringify(obj),now(),now());return obj}
+const MIME={'image/jpeg':'.jpg','image/png':'.png','image/webp':'.webp','application/pdf':'.pdf'};
+async function api(req,res,p){
+ const m=req.method;let b={};if(['POST','PUT','PATCH'].includes(m))b=await body(req);
+ if(p==='/api/health')return send(res,200,{ok:true,service:'credtop',time:now()});
+ if(p==='/api/auth/login'&&m==='POST'){const u=db.prepare('SELECT * FROM users WHERE username=? OR email=?').get(b.login,b.login);
+  if(!u||!okPw(b.password||'',u.pass))return err(res,401,'Usuário ou senha inválidos');
+  if(u.status!=='aprovado')return err(res,403,'Cadastro '+u.status);
+  if(u.role==='reseller'&&u.plan_expires&&u.plan_expires<now().slice(0,10))return err(res,403,'Plano expirado');
+  const t=crypto.randomBytes(32).toString('hex');
+  db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(sha(t),u.id,Date.now()+7*864e5);
+  return send(res,200,{user:pub(u)},{'Set-Cookie':`credtop_session=${t};HttpOnly;SameSite=Lax;Path=/;Max-Age=604800${req.headers['x-forwarded-proto']==='https'?';Secure':''}`})}
+ if(p==='/api/auth/logout'){const mm=(req.headers.cookie||'').match(/credtop_session=([^;]+)/);if(mm)db.prepare('DELETE FROM sessions WHERE token_hash=?').run(sha(mm[1]));return send(res,200,{ok:true},{'Set-Cookie':'credtop_session=;HttpOnly;Path=/;Max-Age=0'})}
+ // Revendedor: cadastro com token convite uso único
+ if(p==='/api/auth/reseller-register'&&m==='POST'){const tk=db.prepare("SELECT * FROM tokens WHERE token_hash=? AND purpose='reseller'").get(sha(b.token||''));
+  if(!tk||tk.status!=='ativo')return err(res,400,'Token inválido ou já usado');
+  if(!b.name||!b.email||!b.password||!b.whatsapp)return err(res,400,'Nome, e-mail, senha e WhatsApp obrigatórios');
+  const plan=PLANS[b.plan]?b.plan:'gratis';
+  try{const uid=id();db.prepare('INSERT INTO users VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').run(uid,b.email,b.email,b.name,b.whatsapp,hashPw(b.password),'reseller','pendente',plan,PLANS[plan].value,null,tk.owner_id,now());
+   db.prepare("UPDATE tokens SET status='usado',used_at=? WHERE token_hash=?").run(now(),tk.token_hash);
+   return send(res,201,{ok:true,status:'pendente',message:'Aguardando aprovação do ADM'})}catch(e){return err(res,409,'E-mail já cadastrado')}}
+ // Documentos: público por token uso único (outro aparelho funciona)
+ let mm=p.match(/^\/api\/docs\/([A-Za-z0-9_-]+)$/);
+ if(mm){const tk=db.prepare("SELECT * FROM tokens WHERE token_hash=? AND purpose='docs'").get(sha(mm[1]));
+  if(!tk)return err(res,404,'Link inválido');
+  if(m==='GET')return send(res,200,{status:tk.status,used:tk.status!=='ativo',meta:JSON.parse(tk.meta||'{}')});
+  if(m==='POST'){if(tk.status!=='ativo')return err(res,410,'Link já utilizado');
+   const files=[];for(const f of(b.files||[])){if(!MIME[f.mime])return err(res,400,'Arquivo não permitido: '+f.name);
+    const buf=Buffer.from(f.dataBase64||'','base64');if(buf.length>8e6)return err(res,413,'Arquivo acima de 8MB: '+f.name);
+    const fn=crypto.randomBytes(16).toString('hex')+MIME[f.mime];fs.writeFileSync(path.join(UP,fn),buf);
+    files.push({field:f.field,name:path.basename(f.name||fn),mime:f.mime,size:buf.length,file:fn})}
+   const sub={instagram:b.instagram,pix:b.pix,contatos:b.contatos||[],files,submittedAt:now()};
+   db.prepare("UPDATE tokens SET status='pendente',used_at=?,submission=? WHERE token_hash=?").run(now(),JSON.stringify(sub),tk.token_hash);
+   return send(res,201,{ok:true,message:'Documentos enviados'})}}
+ const u=auth(req);if(!u)return err(res,401,'Não autenticado');
+ if(p==='/api/auth/me')return send(res,200,{user:pub(u)});
+ const owner=ownerOf(u);
+ // Tokens (docs/convite revendedor)
+ if(p==='/api/tokens'&&m==='POST'){if(!['admin','reseller'].includes(u.role))return err(res,403,'Sem permissão');
+  const t=crypto.randomBytes(24).toString('base64url');
+  db.prepare('INSERT INTO tokens VALUES(?,?,?,?,?,?,?,?)').run(sha(t),b.purpose==='reseller'?'reseller':'docs',u.id,JSON.stringify({clientName:b.clientName||'',whatsapp:b.whatsapp||'',plan:b.plan||''}),'ativo',null,null,now());
+  return send(res,201,{token:t,purpose:b.purpose||'docs'})}
+ if(p==='/api/tokens'&&m==='GET'){const rows=db.prepare('SELECT purpose,meta,status,used_at,submission,created,token_hash FROM tokens WHERE owner_id=? ORDER BY created DESC').all(u.id);
+  return send(res,200,rows.map(r=>({...r,meta:JSON.parse(r.meta||'{}'),submission:r.submission?JSON.parse(r.submission):null})))}
+ mm=p.match(/^\/api\/tokens\/([a-f0-9]{64})\/(status)$/);
+ if(mm&&m==='PATCH'){db.prepare('UPDATE tokens SET status=? WHERE token_hash=? AND owner_id=?').run(b.status,mm[1],u.id);return send(res,200,{ok:true})}
+ mm=p.match(/^\/api\/files\/([a-f0-9]+\.(jpg|png|webp|pdf))$/);
+ if(mm&&m==='GET'){const rows=db.prepare("SELECT submission FROM tokens WHERE owner_id=? AND submission IS NOT NULL").all(u.id);
+  if(!rows.some(r=>r.submission.includes(mm[1])))return err(res,404,'Arquivo não encontrado');
+  const fp=path.join(UP,mm[1]);if(!fs.existsSync(fp))return err(res,404,'Arquivo removido');
+  res.writeHead(200,{'Content-Type':Object.keys(MIME).find(k=>MIME[k]==='.'+mm[2]),'Content-Disposition':'inline'});return fs.createReadStream(fp).pipe(res)}
+ // Revendedores (ADM)
+ if(p==='/api/resellers'&&m==='GET'){if(u.role!=='admin')return err(res,403,'Só ADM');
+  return send(res,200,db.prepare("SELECT * FROM users WHERE role='reseller' ORDER BY created DESC").all().map(x=>({...pub(x),contracts:ent(x.id,'contracts').length,limit:PLANS[x.plan]?.limit})))}
+ mm=p.match(/^\/api\/resellers\/([^/]+)$/);
+ if(mm&&m==='PATCH'){if(u.role!=='admin')return err(res,403,'Só ADM');const r=db.prepare('SELECT * FROM users WHERE id=?').get(mm[1]);if(!r)return err(res,404,'Não encontrado');
+  const plan=PLANS[b.plan]?b.plan:r.plan;let exp=b.plan_expires!==undefined?b.plan_expires:r.plan_expires;
+  if(b.renewDays){const d=new Date(Math.max(Date.now(),exp?Date.parse(exp):0)+b.renewDays*864e5);exp=d.toISOString().slice(0,10)}
+  db.prepare('UPDATE users SET status=?,plan=?,plan_value=?,plan_expires=? WHERE id=?').run(b.status||r.status,plan,b.plan_value!==undefined?b.plan_value:PLANS[plan].value,exp,r.id);
+  return send(res,200,{ok:true})}
+ // Usuários gerente/cobrador/cliente (ADM/revendedor)
+ if(p==='/api/users'&&m==='POST'){if(!['admin','reseller'].includes(u.role))return err(res,403,'Sem permissão');
+  const uid=id();try{db.prepare('INSERT INTO users VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').run(uid,b.username||b.email,b.email||null,b.name||'',b.whatsapp||'',hashPw(b.password||crypto.randomBytes(8).toString('hex')),b.role||'cliente','aprovado',null,0,null,u.id,now())}catch{return err(res,409,'Usuário já existe')}
+  return send(res,201,{id:uid})}
+ if(p==='/api/users'&&m==='GET')return send(res,200,db.prepare('SELECT * FROM users WHERE owner_id=?').all(u.id).map(pub));
+ // CRUD genérico isolado por dono
+ mm=p.match(/^\/api\/(clients|contracts|expenses)(?:\/([^/]+))?$/);
+ if(mm){const[,type,eid]=mm;
+  if(m==='GET'&&!eid)return send(res,200,ent(owner,type));
+  if(m==='POST'){if(type==='contracts'&&u.role==='reseller'){const lim=PLANS[u.plan]?.limit??4;
+    if(ent(owner,'contracts').filter(c=>!['cancelado','excluido'].includes(c.status)).length>=lim)return err(res,403,'Limite de contratos do plano atingido')}
+   return send(res,201,saveEnt(owner,type,b))}
+  if(m==='PUT'&&eid)return send(res,200,saveEnt(owner,type,{...b,id:eid}));
+  if(m==='DELETE'&&eid){db.prepare('DELETE FROM entities WHERE owner_id=? AND type=? AND id=?').run(owner,type,eid);return send(res,200,{ok:true})}}
+ if(p==='/api/reports/summary'){const c=ent(owner,'contracts'),e=ent(owner,'expenses');
+  const sum=(a,f)=>a.reduce((s,x)=>s+(+f(x)||0),0);
+  return send(res,200,{contracts:c.length,capital:sum(c,x=>x.valor),receber:sum(c.filter(x=>x.status!=='quitado'),x=>x.total),despesas:sum(e,x=>x.valor),clientes:ent(owner,'clients').length})}
+ // WhatsApp: templates + fila opt-in (envio manual wa.me / automação futura Cloud API)
+ if(p==='/api/whatsapp/templates'&&m==='GET')return send(res,200,ent(owner,'wa_templates'));
+ if(p==='/api/whatsapp/templates'&&m==='POST')return send(res,201,saveEnt(owner,'wa_templates',b));
+ if(p==='/api/whatsapp/queue'&&m==='GET')return send(res,200,db.prepare('SELECT data FROM queue WHERE owner_id=? ORDER BY created DESC').all(owner).map(r=>JSON.parse(r.data)));
+ if(p==='/api/whatsapp/queue/generate'&&m==='POST'){const today=now().slice(0,10),out=[];
+  for(const c of ent(owner,'contracts')){if(!c.optIn||!c.whatsapp||['quitado','cancelado'].includes(c.status))continue;
+   const due=(c.vencimento||'').slice(0,10);const kind=due<today?'atrasado':due===today?'hoje':due===new Date(Date.now()+864e5).toISOString().slice(0,10)?'amanha':null;
+   if(!kind)continue;const item={id:id(),contractId:c.id,nome:c.cliente||c.nome,whatsapp:c.whatsapp,valor:c.total,vencimento:due,kind,status:'pendente',optIn:true};
+   db.prepare('INSERT INTO queue VALUES(?,?,?,?)').run(item.id,owner,JSON.stringify(item),now());out.push(item)}
+  return send(res,201,out)}
+ mm=p.match(/^\/api\/whatsapp\/queue\/([^/]+)$/);
+ if(mm&&m==='PATCH'){const r=db.prepare('SELECT data FROM queue WHERE id=? AND owner_id=?').get(mm[1],owner);if(!r)return err(res,404,'Não encontrado');
+  const item={...JSON.parse(r.data),...b};db.prepare('UPDATE queue SET data=? WHERE id=?').run(JSON.stringify(item),mm[1]);return send(res,200,item)}
+ return err(res,404,'Rota não encontrada')}
+const server=http.createServer(async(req,res)=>{const p=new URL(req.url,'http://x').pathname;
+ res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
+ try{if(p.startsWith('/api/'))return await api(req,res,p);
+  if(p==='/config.js')return send(res,200,`window.CREDTOP_API=${JSON.stringify(process.env.PUBLIC_API||'')};`,{'Content-Type':'text/javascript'});
+  const fp=path.join(__dirname,'public',p==='/'?'index.html':p);
+  if(fp.startsWith(path.join(__dirname,'public'))&&fs.existsSync(fp)&&fs.statSync(fp).isFile()){
+   const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.svg':'image/svg+xml'};
+   res.writeHead(200,{'Content-Type':types[path.extname(fp)]||'application/octet-stream'});return fs.createReadStream(fp).pipe(res)}
+  send(res,404,'Não encontrado')}catch(e){console.error(e);err(res,500,e.message==='payload'?'Payload grande demais':'Erro interno')}});
+if(require.main===module)server.listen(PORT,HOST,()=>console.log(`CredTop backend http://${HOST}:${PORT}`));
+module.exports={server,db};

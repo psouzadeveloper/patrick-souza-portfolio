@@ -1,0 +1,14 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CredTop ADM</title>
+<body style="font-family:system-ui;background:#eef4fb;margin:0;padding:20px;color:#123"><main style="max-width:760px;margin:auto">
+<h1 style="color:#073b7a">CredTop ADM — Documentos</h1>
+<form id="login"><input name="login" value="patrick.adm"><input name="password" type="password" placeholder="Senha ADM"><button>Entrar</button></form>
+<section id="panel" hidden><h2>Gerar link cliente</h2><form id="gen"><input name="nome" placeholder="Nome cliente" required><input name="whats" placeholder="WhatsApp cliente"><button>Gerar link token</button></form>
+<p id="link"></p><h2>Envios para analisar</h2><div id="list"></div></section></main>
+<style>input{padding:12px;margin:5px}button{background:#073b7a;color:#fff;border:0;padding:12px 18px;border-radius:10px;font-weight:700}.card{background:#fff;padding:16px;border-radius:14px;margin:12px 0}img{max-width:220px;display:block;margin:8px 0}</style>
+<script>const $=s=>document.querySelector(s);
+async function load(){const r=await fetch('/api/tokens');if(!r.ok)return;$('#login').hidden=true;$('#panel').hidden=false;const rows=await r.json();
+$('#list').innerHTML=rows.filter(x=>x.purpose==='docs').map(x=>`<div class="card"><b>${x.meta.clientName||'Cliente'}</b> — ${x.status}<br>${x.submission?`Instagram ${x.submission.instagram||''} • Pix ${x.submission.pix||''}<br>Contatos ${(x.submission.contatos||[]).join(' | ')}`+(x.submission.files||[]).map(f=>f.mime.startsWith('image')?`<img src="/api/files/${f.file}"><a href="/api/files/${f.file}" target="_blank">${f.field}: ${f.name}</a>`:`<br><a href="/api/files/${f.file}" target="_blank">${f.field}: ${f.name}</a>`).join(''):'Aguardando envio'}</div>`).join('')||'Nenhum link'}
+$('#login').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target);const r=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(fd))});if(r.ok)load();else alert((await r.json()).error)};
+$('#gen').onsubmit=async e=>{e.preventDefault();const fd=new FormData(e.target);const r=await fetch('/api/tokens',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({purpose:'docs',clientName:fd.get('nome'),whatsapp:fd.get('whats')})});const d=await r.json();const u=location.origin+'/documentos.html?token='+d.token;
+$('#link').innerHTML=`<a href="${u}" target="_blank">${u}</a><br><a target="_blank" href="https://wa.me/${(fd.get('whats')||'').replace(/\D/g,'')}?text=${encodeURIComponent('Olá! Segue o link dos documentos necessários: '+u)}">Enviar WhatsApp</a>`;load()};
+load();</script></body></html>
