@@ -1,0 +1,79 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PlayChat Connect — piloto</title><style>
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,Arial;background:#0b1220;color:#e8eefc}a{color:#7dd3fc}
+button,input,select,textarea{font:inherit;border-radius:10px;border:1px solid #2b3a55;background:#111c30;color:#e8eefc;padding:10px}
+button{cursor:pointer;background:#12325f}button.primary{background:#16a34a;border-color:#16a34a;color:white;font-weight:700}
+.top{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;background:#0f1a2e;border-bottom:1px solid #223453;position:sticky;top:0;z-index:5}
+.logo{font-size:22px;font-weight:900}.logo span{color:#22c55e}.badge{background:#713f12;color:#fde68a;padding:4px 8px;border-radius:999px;font-size:12px}
+.layout{display:grid;grid-template-columns:220px 1fr;min-height:calc(100vh - 61px)}nav{padding:16px;background:#0d1728;border-right:1px solid #223453;display:flex;flex-direction:column;gap:8px}
+nav button{text-align:left;background:transparent}nav button.active{background:#14532d}
+main{padding:20px;max-width:1200px;width:100%;margin:auto}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
+.card{background:#101d33;border:1px solid #24365a;border-radius:16px;padding:16px}.big{font-size:32px;font-weight:900}.muted{color:#9fb0cc}
+.tab{display:none}.tab.active{display:block}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>*{flex:1}
+.node{background:#13243f;border:1px solid #2f4b7a;border-left:6px solid #22c55e;border-radius:14px;padding:14px;margin:10px 0}.node small{color:#9fb0cc}
+.chat{height:360px;overflow:auto;background:#0a1526;border:1px solid #24365a;border-radius:16px;padding:14px}.msg{max-width:78%;padding:10px 12px;border-radius:16px;margin:8px 0;background:#1e293b}.msg.me{margin-left:auto;background:#14532d}
+table{width:100%;border-collapse:collapse}td,th{padding:10px;border-bottom:1px solid #24365a;text-align:left}
+#login{max-width:430px;margin:8vh auto}.hidden{display:none!important}.warn{background:#451a03;border:1px solid #9a3412;padding:12px;border-radius:12px}
+@media(max-width:760px){.layout{grid-template-columns:1fr}nav{flex-direction:row;overflow:auto}nav button{white-space:nowrap}main{padding:14px}}
+</style></head><body>
+<section id="login" class="card"><div class="logo">Play<span>Chat</span> Connect</div><p class="muted">Piloto local tipo ManyChat, original. WhatsApp/Instagram oficiais, opt-in, sem spam.</p>
+<h2 id="loginTitle">Primeiro acesso ADM</h2><p id="loginHint" class="muted">Crie usuário e senha do Patrick neste aparelho.</p>
+<p><input id="user" placeholder="Usuário" style="width:100%"></p><p><input id="pass" type="password" placeholder="Senha" style="width:100%"></p>
+<button class="primary" style="width:100%" onclick="login()">Entrar / criar ADM</button><p class="muted">v2026-12-23-piloto • dados só neste navegador</p></section>
+
+<div id="app" class="hidden"><header class="top"><div class="logo">Play<span>Chat</span> Connect <span class="badge">PILOTO LOCAL</span></div><button onclick="logout()">Sair</button></header>
+<div class="layout"><nav id="nav"></nav><main>
+<section class="tab" id="dashboard"><h1>Dashboard</h1><div class="grid" id="stats"></div><div class="card"><h3>Próximo passo produção</h3><p>Servidor Oracle + app Meta + WhatsApp Cloud API/Instagram oficial com tokens do Patrick. Piloto não envia mensagem real.</p></div></section>
+
+<section class="tab" id="inbox"><h1>Inbox</h1><div class="grid"><div class="card"><h3>Conversas simuladas</h3><div id="convs"></div></div>
+<div class="card"><h3>Simulador de conversa</h3><div class="chat" id="chat"></div><div class="row"><input id="simText" placeholder="Digite: oi, preço, quero, humano"><button class="primary" onclick="simulate()">Enviar teste</button></div></div></div></section>
+
+<section class="tab" id="fluxos"><h1>Fluxos</h1><div class="row"><input id="flowName" placeholder="Nome do fluxo"><button onclick="newFlow()">Novo fluxo</button><button onclick="exportFlow()">Exportar JSON</button><label class="card">Importar JSON <input type="file" accept=".json" onchange="importFlow(event)"></label></div>
+<div class="row" style="margin-top:12px"><select id="nodeType"><option value="mensagem">Mensagem</option><option value="botoes">Botões</option><option value="condicao">Condição</option><option value="espera">Espera</option><option value="tag">Tag</option></select><input id="nodeText" placeholder="Texto / condição / tag"><button class="primary" onclick="addNode()">Adicionar nó</button></div>
+<div id="nodes"></div></section>
+
+<section class="tab" id="contatos"><h1>Contatos opt-in</h1><div class="warn">Só contatos que chamaram você e aceitaram receber. Sem extrair números, sem blast.</div>
+<div class="row"><input id="cName" placeholder="Nome"><input id="cChannel" placeholder="WhatsApp/Instagram"><input id="cTag" placeholder="Tag"><button class="primary" onclick="addContact()">Adicionar</button></div>
+<table><thead><tr><th>Nome</th><th>Canal</th><th>Tag</th><th>Opt-in</th></tr></thead><tbody id="contacts"></tbody></table></section>
+
+<section class="tab" id="automacoes"><h1>Automações</h1><div class="grid" id="autos"></div>
+<div class="card"><h3>Nova palavra-chave</h3><div class="row"><input id="kw" placeholder="Palavra: preço"><input id="kwReply" placeholder="Resposta automática"><button class="primary" onclick="addAuto()">Salvar</button></div></div></section>
+
+<section class="tab" id="modelos"><h1>Modelos</h1><div class="grid" id="templates"></div></section>
+
+<section class="tab" id="config"><h1>Configurações canais oficiais</h1><div class="grid">
+<div class="card"><h3>WhatsApp Cloud API</h3><p class="muted">Placeholder. Produção: número oficial, WABA, token e webhook no servidor.</p><input placeholder="Phone Number ID (não cole token aqui)" style="width:100%"></div>
+<div class="card"><h3>Instagram oficial</h3><p class="muted">Placeholder Meta Graph/Instagram Messaging, conta profissional ligada à Página.</p><input placeholder="@usuario oficial" style="width:100%"></div>
+<div class="card"><h3>Servidor</h3><p>Oracle Always Free planejado. Backend guardará tokens, webhook, filas, logs e pausa anti-spam.</p></div></div></section>
+</main></div></div>
+<script>
+const $=id=>document.getElementById(id), tabs=[['dashboard','📊 Dashboard'],['inbox','💬 Inbox'],['fluxos','🧩 Fluxos'],['contatos','👥 Contatos'],['automacoes','⚡ Automações'],['modelos','📝 Modelos'],['config','⚙️ Configurações']];
+let S=JSON.parse(localStorage.playchat||'null')||{admin:null,contacts:[{name:'Cliente teste',channel:'WhatsApp',tag:'lead',optin:true}],autos:[{kw:'oi',reply:'Oi! Quer ver planos, suporte ou falar com humano?'},{kw:'preço',reply:'Te passo os planos. Qual serviço você procura?'},{kw:'humano',reply:'Chamando atendimento humano.'}],flow:{name:'Boas-vindas',nodes:[{type:'mensagem',text:'Oi! Bem-vindo. Como posso ajudar?'},{type:'botoes',text:'Planos | Suporte | Humano'},{type:'tag',text:'lead-novo'}]}};
+const save=()=>localStorage.playchat=JSON.stringify(S), esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+if(S.admin){$('loginTitle').textContent='Login ADM';$('loginHint').textContent='Entre com seu usuário.'}
+function login(){let u=$('user').value.trim(),p=$('pass').value;if(!u||p.length<4)return alert('Usuário e senha 4+ caracteres');
+ if(!S.admin){S.admin={u,p};save()} if(S.admin.u!==u||S.admin.p!==p)return alert('Login inválido');
+ sessionStorage.playchat='1';show()}
+function logout(){sessionStorage.removeItem('playchat');location.reload()}
+function show(){$('login').classList.add('hidden');$('app').classList.remove('hidden');render()}
+function go(id){document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.id===id))}
+function render(){$('nav').innerHTML=tabs.map(t=>`<button data-id="${t[0]}" onclick="go('${t[0]}')">${t[1]}</button>`).join('');
+ $('stats').innerHTML=[['Contatos opt-in',S.contacts.length],['Automações',S.autos.length],['Nós no fluxo',S.flow.nodes.length],['Canais produção','0 conectados']].map(x=>`<div class="card"><div class="muted">${x[0]}</div><div class="big">${x[1]}</div></div>`).join('');
+ $('convs').innerHTML=S.contacts.map(c=>`<p><b>${esc(c.name)}</b><br><span class="muted">${esc(c.channel)} • ${esc(c.tag)}</span></p>`).join('');
+ $('flowName').value=S.flow.name;$('nodes').innerHTML=S.flow.nodes.map((n,i)=>`<div class="node"><small>${i+1}. ${esc(n.type)}</small><div>${esc(n.text)}</div><button onclick="delNode(${i})">Excluir</button></div>`).join('')||'<p class="muted">Sem nós.</p>';
+ $('contacts').innerHTML=S.contacts.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.channel)}</td><td>${esc(c.tag)}</td><td>${c.optin?'✅ sim':'não'}</td></tr>`).join('');
+ $('autos').innerHTML=S.autos.map(a=>`<div class="card"><h3>${esc(a.kw)}</h3><p>${esc(a.reply)}</p></div>`).join('');
+ $('templates').innerHTML=[['Boas-vindas','Oi! Que bom te ver aqui. Quer planos ou suporte?'],['Preço','Te explico sem enrolação: qual serviço você procura?'],['Humano','Perfeito, vou chamar uma pessoa pra te atender.'],['Pós-venda','Deu tudo certo aí? Se precisar, responde aqui.']].map(t=>`<div class="card"><h3>${t[0]}</h3><p>${t[1]}</p></div>`).join('');
+ go(document.querySelector('.tab.active')?.id||'dashboard')}
+function addNode(){let text=$('nodeText').value.trim();if(!text)return alert('Digite o conteúdo');S.flow.nodes.push({type:$('nodeType').value,text});save();render()}
+function delNode(i){S.flow.nodes.splice(i,1);save();render()}
+function newFlow(){S.flow={name:$('flowName').value||'Novo fluxo',nodes:[]};save();render()}
+function exportFlow(){S.flow.name=$('flowName').value;save();let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S.flow,null,2)],{type:'application/json'}));a.download='playchat-fluxo.json';a.click()}
+async function importFlow(e){try{S.flow=JSON.parse(await e.target.files[0].text());save();render();alert('Fluxo importado')}catch{alert('JSON inválido')}}
+function addContact(){if(!$('cName').value)return alert('Nome');S.contacts.push({name:$('cName').value,channel:$('cChannel').value||'WhatsApp',tag:$('cTag').value||'lead',optin:true});save();render()}
+function addAuto(){if(!$('kw').value||!$('kwReply').value)return alert('Preencha');S.autos.push({kw:$('kw').value.toLowerCase(),reply:$('kwReply').value});save();render()}
+function simulate(){let t=$('simText').value.trim();if(!t)return;$('chat').innerHTML+=`<div class="msg me">${esc(t)}</div>`;
+ let a=S.autos.find(x=>t.toLowerCase().includes(x.kw));let r=a?a.reply:S.flow.nodes.filter(n=>n.type==='mensagem'||n.type==='botoes').map(n=>n.text).join(' ');
+ setTimeout(()=>{$('chat').innerHTML+=`<div class="msg">${esc(r)}</div>`;$('chat').scrollTop=9999},300);$('simText').value=''}
+if(sessionStorage.playchat&&S.admin)show();
+</script></body></html>
