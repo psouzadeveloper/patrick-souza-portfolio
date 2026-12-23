@@ -3,9 +3,10 @@
 <body><div class="wrap"><div class="brand"><b>Cred<span>Top</span></b><div>Crédito com confiança</div></div><main class="card" id="app"></main></div>
 <script>
 const $=s=>document.querySelector(s), token=new URLSearchParams(location.search).get('token')||'';
-const links=JSON.parse(localStorage.getItem('credtopDocLinks')||'[]'), link=links.find(x=>x.token===token);
+const links=JSON.parse(localStorage.getItem('credtopDocLinks')||'[]'), link=links.find(x=>x.token===token), jaUsado=link&&(link.usedAt||['pendente','aprovado','recusado'].includes(link.status)||JSON.parse(localStorage.getItem('credtopDocSubmissions')||'[]').some(x=>x.token===token));
 const fields=[['docFrente','📄 Documento — frente'],['docVerso','📄 Documento — verso'],['endereco','🏠 Comprovante de endereço'],['carteira','💼 Carteira de trabalho (foto)'],['rosto','📸 Foto do rosto'],['extrato','🏦 Extrato bancário do último mês']];
-if(!token||!link){$('#app').innerHTML=`<div class="err"><h2>Link inválido ou expirado</h2><p>Peça um novo link de documentos para a CredTop pelo WhatsApp.</p><p class="hint">Piloto local: o link precisa ser aberto no mesmo navegador onde foi gerado. Com backend Oracle, funcionará em qualquer aparelho.</p></div>`}
+if(jaUsado){$('#app').innerHTML=`<div class="err"><h2>🔒 Link já utilizado</h2><p>Este link era de uso único e expirou após a confirmação. Reutilização bloqueada.</p><p class="hint">Se precisar enviar novamente, peça um novo link para a CredTop pelo WhatsApp.</p></div>`}
+else if(!token||!link){$('#app').innerHTML=`<div class="err"><h2>Link inválido ou expirado</h2><p>Peça um novo link de documentos para a CredTop pelo WhatsApp.</p><p class="hint">Piloto local: o link precisa ser aberto no mesmo navegador onde foi gerado. Com backend Oracle, funcionará em qualquer aparelho.</p></div>`}
 else{$('#app').innerHTML=`<h1>Enviar documentos</h1><p class="hint">Olá, <b>${link.nome}</b>. Envie fotos nítidas ou PDF. Sem os documentos necessários, não liberamos crédito.</p>
 <form id="f"><label>Nome completo</label><input id="nome" value="${link.nome.replace(/"/g,'&quot;')}" required>
 <label>Seu WhatsApp</label><input id="whats" value="${(link.whatsapp||'').replace(/"/g,'&quot;')}" required inputmode="tel">
@@ -21,8 +22,8 @@ $('#f').onsubmit=async e=>{e.preventDefault();let btn=$('#send');btn.disabled=tr
  let subs=JSON.parse(localStorage.getItem('credtopDocSubmissions')||'[]').filter(x=>x.token!==token);
  subs.unshift({token,nome:$('#nome').value.trim(),whatsapp:$('#whats').value.trim(),instagram:$('#instagram').value.trim(),pix:$('#pix').value.trim(),contatos:[1,2].map(i=>({nome:$('#c'+i+'nome').value.trim(),telefone:$('#c'+i+'tel').value.trim(),relacao:$('#c'+i+'rel').value.trim()})),files,status:'pendente',submittedAt:Date.now()});
  localStorage.setItem('credtopDocSubmissions',JSON.stringify(subs));
- let ls=JSON.parse(localStorage.getItem('credtopDocLinks')||'[]'),l=ls.find(x=>x.token===token);if(l)l.status='pendente';localStorage.setItem('credtopDocLinks',JSON.stringify(ls));
- let db=JSON.parse(localStorage.getItem('gestorCredito')||'null');if(db){let dl=(db.docLinks||[]).find(x=>x.token===token);if(dl)dl.status='pendente';localStorage.setItem('gestorCredito',JSON.stringify(db))}
+ let ls=JSON.parse(localStorage.getItem('credtopDocLinks')||'[]'),l=ls.find(x=>x.token===token);if(l){l.status='pendente';l.usedAt=Date.now()}localStorage.setItem('credtopDocLinks',JSON.stringify(ls));
+ let db=JSON.parse(localStorage.getItem('gestorCredito')||'null');if(db){let dl=(db.docLinks||[]).find(x=>x.token===token);if(dl){dl.status='pendente';dl.usedAt=Date.now()}localStorage.setItem('gestorCredito',JSON.stringify(db))}
  $('#app').innerHTML=`<div class="ok"><h2>✅ Documentos enviados!</h2><p>Recebemos seus arquivos para análise. A CredTop entrará em contato pelo WhatsApp.</p></div>`;
  }catch(err){alert(err.message||'Erro ao enviar. Tente fotos menores.');btn.disabled=false;btn.textContent='Confirmar e enviar documentos'}}}
 async function readFile(file){if(!file)throw Error('Selecione todos os arquivos.');if(file.size>8*1024*1024)throw Error(file.name+' passou de 8 MB.');
