@@ -6,7 +6,7 @@ const {server,db}=require('./server');let cookie='';
 // Mock Pix: Asaas+MP+Efí+InfinitePay no mesmo servidor local (paths distintos)
 const mock={asaasPayments:0,asaasAmount:0,mpAmount:0,efiAmount:0,infCentavos:0,last:{}};
 const mockServer=http.createServer((req,res)=>{let ch=[];req.on('data',d=>ch.push(d));req.on('end',()=>{
- const body=ch.length?JSON.parse(Buffer.concat(ch)):{};const p=req.url;
+ let body={};try{body=ch.length?JSON.parse(Buffer.concat(ch)):{}}catch{body={raw:Buffer.concat(ch).toString()}}const p=req.url;
  const j=(code,o)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(o))};
  mock.last[p]={method:req.method,headers:req.headers,body};
  if(p==='/customers')return j(200,{id:'cus_1'});
@@ -31,13 +31,22 @@ const mockServer=http.createServer((req,res)=>{let ch=[];req.on('data',d=>ch.pus
  if(p==='/links'){mock.infCentavos=body.items[0].price;mock.infOrder=body.order_nsu;
   console.assert(req.headers['x-api-key']==='inf-secret-123'&&body.options?.single_payment===true,'mock infinite options');
   return j(200,{url:'https://infinite.example/checkout/1'})}
+ if(p==='/v1/oauth2/token'){console.assert(/^Basic /.test(req.headers.authorization||''),'mock paypal basic');
+  return j(200,{access_token:'pp-token-mock'})}
+ if(p==='/v2/checkout/orders'&&req.method==='POST'){mock.ppAmount=+body.purchase_units[0].amount.value;
+  console.assert(body.intent==='CAPTURE'&&body.purchase_units[0].amount.currency_code==='BRL','mock paypal order');
+  return j(201,{id:'PPORDER1',status:'CREATED',links:[{rel:'approve',href:'https://paypal.example/checkout/PPORDER1'}]})}
+ if(p==='/v2/checkout/orders/PPORDER1/capture')return j(201,{id:'PPORDER1',status:'COMPLETED',
+  purchase_units:[{amount:{currency_code:'BRL',value:mock.ppAmount.toFixed(2)},payments:{captures:[{id:'CAP1',status:'COMPLETED',amount:{currency_code:'BRL',value:mock.ppAmount.toFixed(2)}}]}}]});
+ if(p==='/v2/checkout/orders/PPORDER1')return j(200,{id:'PPORDER1',status:'APPROVED',
+  purchase_units:[{amount:{currency_code:'BRL',value:mock.ppAmount.toFixed(2)}}]});
  if(p==='/payment_check')return j(200,{paid:true,amount:mock.infCentavos,paid_amount:mock.infCentavos});
  return j(404,{message:'mock rota '+p})})});
 async function req(p,o={}){const r=await fetch(base+p,{...o,headers:{'Content-Type':'application/json',Cookie:cookie,...o.headers}});const c=r.headers.get('set-cookie');if(c)cookie=c.split(';')[0];const d=await r.json().catch(()=>({}));return{r,d}}
 let base;(async()=>{await new Promise(r=>mockServer.listen(0,'127.0.0.1',r));
  const mockBase='http://127.0.0.1:'+mockServer.address().port;
  process.env.PIX_ASAAS_BASE=mockBase;process.env.PIX_MP_BASE=mockBase;
- process.env.PIX_EFI_BASE=mockBase;process.env.PIX_INFINITE_BASE=mockBase;
+ process.env.PIX_EFI_BASE=mockBase;process.env.PIX_INFINITE_BASE=mockBase;process.env.PIX_PAYPAL_BASE=mockBase;
  await new Promise(r=>server.listen(0,'127.0.0.1',r));base='http://127.0.0.1:'+server.address().port;
 let x=await req('/api/health');console.assert(x.d.ok,'health');
 x=await req('/api/auth/setup');console.assert(x.d.needsSetup===true&&x.d.username==='patrick.adm','needsSetup');
@@ -119,7 +128,13 @@ x=await req('/api/whatsapp/queue/generate-resellers',{method:'POST',body:'{}'});
 console.assert(!x.d.some(q=>q.resellerId===rev.id),'fila plano sem duplicar');
 x=await req('/api/resellers/'+rev.id,{method:'PATCH',body:JSON.stringify({plan_expires:inDays(-1)})});
 x=await req('/api/resellers/alerts');console.assert(x.d.some(a=>a.kind==='plano_vencido'),'alerta plano vencido');
-x=await req('/api/resellers/'+rev.id,{method:'PATCH',body:JSON.stringify({plan_expires:inDays(30)})});
+x=await req('/api/resellers/'+rev.id,{method:'PATCH',body:JSON.stringify({plan:'gratis',plan_expires:inDays(-5),plan_value:99})});
+x=await req('/api/resellers/alerts');console.assert(!x.d.some(a=>a.resellerId===rev.id),'gratis sem alerta vencimento');
+x=await req('/api/resellers');const revG=x.d.find(r=>r.id===rev.id);
+console.assert(revG.plan==='gratis'&&revG.plan_expires===null&&revG.plan_value===0&&revG.limit===4,'gratis sem vencimento limite 4 '+JSON.stringify(revG));
+cookie='';x=await req('/api/auth/login',{method:'POST',body:JSON.stringify({login:rev.email,password:'rev-senha-123'})});
+console.assert(x.r.status===200,'gratis vencido antigo nao bloqueia login '+JSON.stringify(x.d));
+cookie=admCookie2;
 // Contrato: número único, multa R$10/dia, templates, pagamento juros/quitação
 const dAgo=n=>new Date(Date.now()-n*864e5).toISOString().slice(0,10);
 x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Patrick Souza Dos Santos',telefone:'35999998888',whatsapp:'35999998888',valor:600,prazo:15,parcelas:1,data:dAgo(18),optIn:true,status:'em dia'})});
@@ -146,7 +161,7 @@ x=await req('/api/contracts');const savedCt=x.d.find(c=>c.id===ct1.id);
 console.assert(savedCt.pago===750&&savedCt.saldo===0,'saldo persistido');
 // ---- Pix opcional: settings criptografadas, cobrança QR, lembrete, webhooks idempotentes ----
 x=await req('/api/pix/settings');
-console.assert(x.d.length===4&&x.d.every(s=>!s.hasCredentials&&s.webhookUrl.includes('/api/webhooks/pix/'+s.provider+'/')),'pix settings 4 provedores '+JSON.stringify(x.d));
+console.assert(x.d.length===5&&x.d.every(s=>!s.hasCredentials&&s.webhookUrl.includes('/api/webhooks/pix/'+s.provider+'/')),'pix settings 5 provedores '+JSON.stringify(x.d));
 const ownerId=x.d[0].webhookUrl.split('/').pop();
 x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Pix Cliente',telefone:'35999995555',whatsapp:'35999995555',email:'pix@cliente.com',cpf:'12345678901',valor:100,prazo:15,data:dAgo(15),optIn:true,status:'em dia'})});
 const ctPix=x.d;console.assert(ctPix.saldo===120,'ctPix saldo 120 '+JSON.stringify(ctPix));
@@ -157,7 +172,7 @@ let admCookie3=cookie;cookie='';
 x=await req('/api/auth/login',{method:'POST',body:JSON.stringify({login:'ger-adm',password:'gerente-123'})});
 x=await req('/api/pix/settings/asaas',{method:'PUT',body:JSON.stringify({enabled:true,credentials:{apiKey:'x'}})});
 console.assert(x.r.status===403,'gerente nao edita Pix');
-x=await req('/api/pix/settings');console.assert(x.d.length===4,'gerente ve settings mascaradas');
+x=await req('/api/pix/settings');console.assert(x.d.length===5,'gerente ve settings mascaradas');
 cookie=admCookie3;
 // Asaas padrão + segredo nunca vaza (resposta, GET, banco) + chave 0600
 x=await req('/api/pix/settings/asaas',{method:'PUT',body:JSON.stringify({enabled:true,isDefault:true,environment:'sandbox',credentials:{apiKey:'asaas-secret-123',webhookToken:'wh-secret-123'}})});
@@ -256,6 +271,20 @@ const ctTpl=x.d;
 x=await req('/api/whatsapp/render',{method:'POST',body:JSON.stringify({contractId:ctTpl.id,kind:'lembrete'})});
 console.assert(x.d.mensagem.split('ASAAS-PIX-PAYLOAD').length===2&&!x.d.mensagem.includes('{pixInfo}'),'template {pixInfo} substitui 1x '+x.d.mensagem);
 x=await req('/api/whatsapp/templates',{method:'POST',body:JSON.stringify({templates:{lembrete:tplOrig}})});
+// PayPal: checkout link, webhook APPROVED captura e credita 1x
+x=await req('/api/pix/settings/paypal',{method:'PUT',body:JSON.stringify({enabled:true,environment:'sandbox',credentials:{clientId:'pp-client',clientSecret:'pp-secret-123'}})});
+console.assert(x.d.hasCredentials&&!JSON.stringify(x.d).includes('pp-secret'),'PayPal settings sem vazar');
+x=await req('/api/pix/settings/paypal/test',{method:'POST',body:'{}'});console.assert(x.d.ok===true,'teste PayPal');
+x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'PP Cliente',telefone:'35999990000',valor:50,prazo:15,data:dAgo(0),optIn:true})});
+const ctPp=x.d;
+x=await req('/api/pix/charges',{method:'POST',body:JSON.stringify({contractId:ctPp.id,provider:'paypal'})});
+const chPp=x.d;console.assert(chPp.paymentUrl.includes('paypal.example')&&chPp.qrPayload===null&&mock.ppAmount===60,'cobranca PayPal link '+JSON.stringify(chPp));
+cookie='';x=await req('/api/webhooks/pix/paypal/'+ownerId,{method:'POST',body:JSON.stringify({id:'pp-evt1',event_type:'CHECKOUT.ORDER.APPROVED',resource:{id:'PPORDER1'}})});
+console.assert(x.d.ok&&x.d.credited,'webhook PayPal captura e credita '+JSON.stringify(x.d));
+x=await req('/api/webhooks/pix/paypal/'+ownerId,{method:'POST',body:JSON.stringify({id:'pp-evt1',event_type:'CHECKOUT.ORDER.APPROVED',resource:{id:'PPORDER1'}})});
+console.assert(x.d.duplicate,'webhook PayPal duplicado');
+cookie=admCookie2;x=await req('/api/contracts');savedPix=x.d.find(c=>c.id===ctPp.id);
+console.assert(savedPix.pagamentos.length===1&&savedPix.saldo===0,'PayPal creditou 1x');
 // revenda isolada: settings próprias, não vê as do ADM; clearCredentials apaga
 cookie=revCookie;
 x=await req('/api/pix/settings');
@@ -267,4 +296,4 @@ console.assert(!x.d.hasCredentials,'clearCredentials apaga');
 cookie=admCookie3;
 x=await req('/api/pix/settings');
 console.assert(x.d.find(s=>s.provider==='asaas').hasCredentials,'ADM intacto apos revenda mexer no dela');
-console.log('TESTES OK: contrato numero unico, multa R$10/dia, templates/fila WhatsApp, pagamento juros/quitação, setup ADM, login, token outro aparelho, uso único, análise, CRUD, relatório, CORS, revenda isolada/aprovação/permissões, Pix Asaas/MP/Efi/InfinitePay (settings criptografadas, QR/link, lembrete, webhooks idempotentes, isolamento)');server.close();mockServer.close()})().catch(e=>{console.error(e);process.exit(1)});
+console.log('TESTES OK: contrato numero unico, multa R$10/dia, templates/fila WhatsApp, pagamento juros/quitação, setup ADM, login, token outro aparelho, uso único, análise, CRUD, relatório, CORS, revenda isolada/aprovação/permissões, Pix Asaas/MP/Efi/InfinitePay/PayPal, plano grátis sem vencimento (settings criptografadas, QR/link, lembrete, webhooks idempotentes, isolamento)');server.close();mockServer.close()})().catch(e=>{console.error(e);process.exit(1)});

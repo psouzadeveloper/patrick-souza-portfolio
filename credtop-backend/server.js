@@ -21,7 +21,8 @@ const id=()=>crypto.randomUUID(),now=()=>new Date().toISOString(),sha=s=>crypto.
 const hashPw=p=>{const s=crypto.randomBytes(16).toString('hex');return s+':'+crypto.scryptSync(p,s,64).toString('hex')};
 const okPw=(p,h)=>{if(!h)return false;const[s,x]=h.split(':');return crypto.timingSafeEqual(Buffer.from(x,'hex'),crypto.scryptSync(p,s,64))};
 try{db.exec('ALTER TABLE users ADD COLUMN opt_in INTEGER DEFAULT 1')}catch{}
-const pub=u=>u&&({id:u.id,username:u.username,email:u.email,name:u.name,whatsapp:u.whatsapp,role:u.role,status:u.status,plan:u.plan,plan_value:u.plan_value,plan_expires:u.plan_expires,owner_id:u.owner_id,opt_in:u.opt_in!==0,owner_role:u.owner_id?(db.prepare('SELECT role FROM users WHERE id=?').get(u.owner_id)||{}).role:null});
+db.exec("UPDATE users SET plan_expires=NULL,plan_value=0 WHERE role='reseller' AND plan='gratis'"); // grátis: sem vencimento
+const pub=u=>u&&({id:u.id,username:u.username,email:u.email,name:u.name,whatsapp:u.whatsapp,role:u.role,status:u.status,plan:u.plan,plan_value:u.plan==='gratis'?0:u.plan_value,plan_expires:u.plan==='gratis'?null:u.plan_expires,owner_id:u.owner_id,opt_in:u.opt_in!==0,owner_role:u.owner_id?(db.prepare('SELECT role FROM users WHERE id=?').get(u.owner_id)||{}).role:null});
 const ADMIN_USER=process.env.ADMIN_USER||'patrick.adm';
 const adminExists=()=>!!db.prepare("SELECT id FROM users WHERE role='admin'").get();
 function seed(){const pw=process.env.ADMIN_PASSWORD;
@@ -36,10 +37,10 @@ function send(res,code,obj,headers={}){const b=typeof obj==='string'?obj:JSON.st
 const err=(res,c,m)=>send(res,c,{error:m});
 function body(req){return new Promise((res,rej)=>{let n=0,ch=[];req.on('data',d=>{n+=d.length;if(n>30e6){rej(Error('payload'));req.destroy()}ch.push(d)});req.on('end',()=>{try{res(ch.length?JSON.parse(Buffer.concat(ch)): {})}catch{rej(Error('json'))}});req.on('error',rej)})}
 function canAccess(u){if(!u||u.status!=='aprovado'||u.role==='cliente')return false;
- if(u.role==='reseller'&&u.plan_expires&&u.plan_expires<now().slice(0,10))return false;
+ if(u.role==='reseller'&&u.plan!=='gratis'&&u.plan_expires&&u.plan_expires<now().slice(0,10))return false;
  if(['gerente','cobrador'].includes(u.role)&&u.owner_id){const o=db.prepare('SELECT * FROM users WHERE id=?').get(u.owner_id);
   if(!o||o.status!=='aprovado')return false;
-  if(o.role==='reseller'&&o.plan_expires&&o.plan_expires<now().slice(0,10))return false}
+  if(o.role==='reseller'&&o.plan!=='gratis'&&o.plan_expires&&o.plan_expires<now().slice(0,10))return false}
  return true}
 function auth(req){const m=(req.headers.cookie||'').match(/credtop_session=([^;]+)/);if(!m)return null;
  const s=db.prepare('SELECT * FROM sessions WHERE token_hash=?').get(sha(m[1]));if(!s||s.expires<Date.now())return null;
@@ -100,7 +101,7 @@ function renderWa(owner,kind,c,extra={}){const k=contractCalc(c),tpl=waTemplates
   cobriu:extra.cobriu||'os juros',pixInfo:extra.pixInfo||'',
   statusPagamento:k.saldo<=0?'🎉 Dívida quitada!':`Faltam ${moneyBR(k.saldo)} para quitar.`};
  return tpl.replace(/\{(\w+)\}/g,(m,key)=>vars[key]!==undefined?String(vars[key]):m)}
-function planAlert(r,owner){if(!r.plan_expires)return null;const today=now().slice(0,10);
+function planAlert(r,owner){if(r.plan==='gratis'||!r.plan_expires)return null;const today=now().slice(0,10);
  const dias=Math.round((Date.parse(r.plan_expires)-Date.parse(today))/864e5);
  const kind=dias<0?'plano_vencido':dias<=1?'plano_1':dias<=3?'plano_3':dias<=7?'plano_7':null;if(!kind)return null;
  const vars={nome:r.name||'',plano:(r.plan||'').toUpperCase(),valor:moneyBR(r.plan_value),vencimento:dateBR(r.plan_expires),diasRestantes:dias};
@@ -111,9 +112,9 @@ function waLink(phone,msg){let tel=String(phone||'').replace(/\D/g,'');if(!tel)r
  return 'https://wa.me/'+tel+'?text='+encodeURIComponent(msg)}
 /* Pix opcional por dono (ADM/revenda isolados; gerente/cobrador usam o dono).
    Credenciais AES-256-GCM; chave de env ou DATA/.pix-key (0600). Nunca logar/retornar segredo. */
-const PIX_PROVIDERS=['asaas','efi','infinitepay','mercadopago'];
-const PIX_LABEL={asaas:'Asaas',efi:'Efí',infinitepay:'InfinitePay',mercadopago:'Mercado Pago'};
-const normProvider=p=>({asaas:'asaas',efi:'efi',gerencianet:'efi',infinitepay:'infinitepay',infinite:'infinitepay',mercadopago:'mercadopago',mercado_pago:'mercadopago',mp:'mercadopago'}[String(p||'').toLowerCase()]||null);
+const PIX_PROVIDERS=['asaas','efi','infinitepay','mercadopago','paypal'];
+const PIX_LABEL={asaas:'Asaas',efi:'Efí',infinitepay:'InfinitePay',mercadopago:'Mercado Pago',paypal:'PayPal'};
+const normProvider=p=>({asaas:'asaas',efi:'efi',gerencianet:'efi',infinitepay:'infinitepay',infinite:'infinitepay',mercadopago:'mercadopago',mercado_pago:'mercadopago',mp:'mercadopago',paypal:'paypal',pay_pal:'paypal'}[String(p||'').toLowerCase()]||null);
 let _pixKey=null;
 function pixKey(){if(_pixKey)return _pixKey;
  const env=process.env.CREDTOP_SECRET||process.env.PIX_CONFIG_KEY;
@@ -146,16 +147,16 @@ function pixSettingsView(owner,req){return PIX_PROVIDERS.map(provider=>{const ro
   environment:row?.environment||'production',hasCredentials:hasCreds(creds),publicFields,
   webhookUrl:webhookUrlFor(req,provider,owner),updatedAt:row?.updated||null}})}
 function pixBase(provider,environment){const sandbox=environment==='sandbox';
- const env={asaas:process.env.PIX_ASAAS_BASE,efi:process.env.PIX_EFI_BASE,infinitepay:process.env.PIX_INFINITE_BASE,mercadopago:process.env.PIX_MP_BASE}[provider];
+ const env={asaas:process.env.PIX_ASAAS_BASE,efi:process.env.PIX_EFI_BASE,infinitepay:process.env.PIX_INFINITE_BASE,mercadopago:process.env.PIX_MP_BASE,paypal:process.env.PIX_PAYPAL_BASE}[provider];
  if(env)return env.replace(/\/$/,'');
  return{asaas:sandbox?'https://api-sandbox.asaas.com/v3':'https://api.asaas.com/v3',
   efi:sandbox?'https://pix-h.api.efipay.com.br':'https://pix.api.efipay.com.br',
-  infinitepay:'https://api.checkout.infinitepay.io',mercadopago:'https://api.mercadopago.com'}[provider]}
+  infinitepay:'https://api.checkout.infinitepay.io',mercadopago:'https://api.mercadopago.com',paypal:sandbox?'https://api-m.sandbox.paypal.com':'https://api-m.paypal.com'}[provider]}
 const sanitize=(msg,creds)=>{let s=String(msg||'Erro no provedor Pix').slice(0,300);
  for(const v of Object.values(creds||{}))if(typeof v==='string'&&v.length>=4)s=s.split(v).join('***');return s};
 function providerReq(method,urlStr,headers,bodyObj,agent){return new Promise((resolve,reject)=>{
  const u=new URL(urlStr),lib=u.protocol==='https:'?https:http;
- const data=bodyObj===undefined?null:JSON.stringify(bodyObj);
+ const data=bodyObj===undefined?null:(typeof bodyObj==='string'?bodyObj:JSON.stringify(bodyObj));
  const opts={method,hostname:u.hostname,port:u.port||undefined,path:u.pathname+u.search,
   headers:{'Content-Type':'application/json','User-Agent':'CredTop',...headers}};
  if(agent&&u.protocol==='https:')opts.agent=agent; // mTLS só em https (mock http ignora certificado)
@@ -186,6 +187,13 @@ async function efiAuth(creds,environment){const base=pixBase('efi',environment),
 const chargeView=r=>r&&({id:r.id,contractId:r.contract_id,provider:r.provider,externalId:r.external_id,
  amount:r.amount,status:r.status,qrPayload:r.qr_payload||null,qrImage:r.qr_image||null,
  paymentUrl:r.payment_url||null,expiresAt:r.expires_at,idempotencyKey:r.idempotency_key,createdAt:r.created,updatedAt:r.updated});
+async function paypalAuth(creds,environment){const base=pixBase('paypal',environment);
+ if(!creds.clientId||!creds.clientSecret)throw Object.assign(Error('PayPal: clientId/clientSecret não configurados'),{status:400});
+ const basic=Buffer.from(creds.clientId+':'+creds.clientSecret).toString('base64');
+ const j=await providerCall('paypal',creds,'POST',base+'/v1/oauth2/token',
+  {Authorization:'Basic '+basic,'Content-Type':'application/x-www-form-urlencoded'},'grant_type=client_credentials');
+ if(!j.access_token)throw Object.assign(Error('PayPal: OAuth sem access_token'),{status:502});
+ return{base,headers:{Authorization:'Bearer '+j.access_token}}}
 async function adapterCreate(provider,creds,environment,c,amount,idem,webhookUrl){
  const desc=`Contrato ${c.numeroContrato||c.numero||c.id} - CredTop`,exp=in3d();
  if(provider==='asaas'){const base=pixBase(provider,environment),key=creds.apiKey||creds.accessToken;
@@ -227,6 +235,16 @@ async function adapterCreate(provider,creds,environment,c,amount,idem,webhookUrl
    qrPayload=q.qrcode||qrPayload;qrImage=qrImg(q.imagemQrcode)}
   return{external_id:txid,qr_payload:qrPayload,qr_image:qrImage,payment_url:null,
    expires_at:exp.toISOString(),status:cob.status==='CONCLUIDA'?'paid':'pending'}}
+ if(provider==='paypal'){const{base,headers}=await paypalAuth(creds,environment);
+  const j=await providerCall(provider,creds,'POST',base+'/v2/checkout/orders',
+   {...headers,'PayPal-Request-Id':idem},
+   {intent:'CAPTURE',purchase_units:[{reference_id:idem,custom_id:idem,description:desc.slice(0,127),
+     amount:{currency_code:'BRL',value:amount.toFixed(2)}}],
+    application_context:{brand_name:'CredTop',user_action:'PAY_NOW',shipping_preference:'NO_SHIPPING'}});
+  const link=(j.links||[]).find(l=>['approve','payer-action'].includes(l.rel))?.href;
+  if(!j.id||!link)throw Object.assign(Error('PayPal: resposta sem link de checkout'),{status:502});
+  return{external_id:String(j.id),qr_payload:null,qr_image:null,payment_url:link,
+   expires_at:exp.toISOString(),status:j.status==='COMPLETED'?'paid':'pending'}}
  // InfinitePay: API devolve link de checkout, NÃO devolve QR/copia-e-cola.
  if(!creds.handle)throw Object.assign(Error('InfinitePay: handle não configurado'),{status:400});
  const base=pixBase(provider,environment),h=creds.apiKey?{'X-Api-Key':creds.apiKey}:{};
@@ -291,6 +309,12 @@ async function adapterStatus(charge){const row=pixRow(charge.owner_id,charge.pro
  if(charge.provider==='efi'){const a=await efiAuth(creds,environment);
   const j=await providerCall('efi',creds,'GET',`${base}/v2/cob/${charge.external_id}`,a.headers,undefined,a.agent);
   return{status:j.status==='CONCLUIDA'?'paid':String(j.status||'').startsWith('REMOVIDA')?'cancelled':'pending',amount:+(j.valor?.original||0)||undefined}}
+ if(charge.provider==='paypal'){const a=await paypalAuth(creds,environment);
+  let j=await providerCall('paypal',creds,'GET',`${a.base}/v2/checkout/orders/${charge.external_id}`,a.headers);
+  if(j.status==='APPROVED')j=await providerCall('paypal',creds,'POST',`${a.base}/v2/checkout/orders/${charge.external_id}/capture`,a.headers,{});
+  const pu=j.purchase_units?.[0]||{},cap=pu.payments?.captures?.find(x=>x.status==='COMPLETED');
+  return{status:j.status==='COMPLETED'||cap?'paid':['VOIDED','CANCELLED'].includes(j.status)?'cancelled':'pending',
+   amount:+(cap?.amount?.value||pu.amount?.value||0)||undefined}}
  return{status:charge.status,note:'InfinitePay não permite consultar por order_nsu sem transaction_nsu/slug; confirmação vem pelo webhook (/payment_check).'}}
 async function testProvider(owner,provider){const row=pixRow(owner,provider),creds=pixCreds(row);
  if(!row||!hasCreds(creds))throw Object.assign(Error('Provedor não configurado'),{status:400});
@@ -298,6 +322,7 @@ async function testProvider(owner,provider){const row=pixRow(owner,provider),cre
  if(provider==='asaas')await providerCall(provider,creds,'GET',base+'/myAccount',{access_token:creds.apiKey||creds.accessToken,'User-Agent':'CredTop'});
  else if(provider==='mercadopago')await providerCall(provider,creds,'GET',base+'/users/me',{Authorization:'Bearer '+(creds.accessToken||creds.apiKey)});
  else if(provider==='efi')await efiAuth(creds,row.environment);
+ else if(provider==='paypal')await paypalAuth(creds,row.environment);
  else{ // InfinitePay não tem endpoint de consulta/teste: validar formato, sem criar link real.
   if(!/^[A-Za-z0-9_.-]{2,}$/.test(creds.handle||''))return{ok:false,provider,error:'Handle InfinitePay inválido'};
   return{ok:false,provider,needsRealCharge:true,
@@ -306,7 +331,7 @@ async function testProvider(owner,provider){const row=pixRow(owner,provider),cre
 async function lembreteComPix(owner,c0,req){const tpl=waTemplates(owner).lembrete||WA_DEFAULTS.lembrete;
  if(!(contractCalc(c0).saldo>0))return{mensagem:renderWa(owner,'lembrete',c0),pix:null,pixError:'Contrato sem saldo'};
  try{const ch=await createPixCharge(owner,c0,null,req);
-  const bloco=`💠 *Pagamento Pix* (${PIX_LABEL[ch.provider]})\nValor: ${moneyBR(ch.amount)}\n`+
+  const bloco=`${ch.qrPayload?'💠 *Pagamento Pix*':'💳 *Pagamento*'} (${PIX_LABEL[ch.provider]})\nValor: ${moneyBR(ch.amount)}\n`+
    (ch.qrPayload?`Pix copia e cola:\n${ch.qrPayload}`:`Pague pelo link:\n${ch.paymentUrl}`)+
    (ch.qrPayload&&ch.paymentUrl?`\nLink: ${ch.paymentUrl}`:'');
   const mensagem=tpl.includes('{pixInfo}')?renderWa(owner,'lembrete',c0,{pixInfo:bloco})
@@ -358,6 +383,22 @@ async function pixWebhook(req,res,providerRaw,ownerId,b){
      if(st.status==='paid'&&amountOk(charge,px.valor))credited=creditCharge(charge)||credited}
     record(eid,px.txid);any=any||!!charge}
    return send(res,200,{ok:true,credited,duplicate:duplicates>0&&!credited,ignored:!any})}
+  if(provider==='paypal'){
+   if(creds.webhookId){const a=await paypalAuth(creds,row?.environment);
+    const v=await providerCall(provider,creds,'POST',a.base+'/v1/notifications/verify-webhook-signature',a.headers,
+     {auth_algo:req.headers['paypal-auth-algo'],cert_url:req.headers['paypal-cert-url'],
+      transmission_id:req.headers['paypal-transmission-id'],transmission_sig:req.headers['paypal-transmission-sig'],
+      transmission_time:req.headers['paypal-transmission-time'],webhook_id:creds.webhookId,webhook_event:b});
+    if(v.verification_status!=='SUCCESS')return err(res,401,'Assinatura PayPal inválida')}
+   const eid=b.id||(b.event_type+':'+(b.resource?.id||''));
+   if(seen(eid))return send(res,200,{ok:true,duplicate:true});
+   const orderId=b.resource?.supplementary_data?.related_ids?.order_id||
+     (String(b.event_type||'').startsWith('CHECKOUT.ORDER')?b.resource?.id:null);
+   const charge=findCharge(orderId)||findCharge(b.resource?.custom_id);let credited=false;
+   if(charge&&['CHECKOUT.ORDER.APPROVED','PAYMENT.CAPTURE.COMPLETED','CHECKOUT.ORDER.COMPLETED'].includes(b.event_type)){
+    const st=await adapterStatus(charge); // captura/confirma no PayPal antes de creditar
+    if(st.status==='paid'&&amountOk(charge,st.amount))credited=creditCharge(charge)}
+   record(eid,orderId);return send(res,200,{ok:true,credited,ignored:!charge})}
   // InfinitePay: sem assinatura; confirmar via /payment_check antes de creditar.
   const eid=b.transaction_nsu||((b.order_nsu||'')+':'+(b.slug||b.invoice_slug||''));
   if(seen(eid))return send(res,200,{ok:true,duplicate:true});
@@ -504,9 +545,9 @@ async function api(req,res,p){
   return send(res,200,db.prepare("SELECT * FROM users WHERE role='reseller' ORDER BY created DESC").all().map(x=>({...pub(x),contracts:ent(x.id,'contracts').length,limit:PLANS[x.plan]?.limit})))}
  mm=p.match(/^\/api\/resellers\/([^/]+)$/);
  if(mm&&m==='PATCH'){if(u.role!=='admin')return err(res,403,'Só ADM');const r=db.prepare('SELECT * FROM users WHERE id=?').get(mm[1]);if(!r)return err(res,404,'Não encontrado');
-  const plan=PLANS[b.plan]?b.plan:r.plan;let exp=b.plan_expires!==undefined?b.plan_expires:r.plan_expires;
-  if(b.renewDays){const d=new Date(Math.max(Date.now(),exp?Date.parse(exp):0)+b.renewDays*864e5);exp=d.toISOString().slice(0,10)}
-  db.prepare('UPDATE users SET status=?,plan=?,plan_value=?,plan_expires=?,opt_in=? WHERE id=?').run(b.status||r.status,plan,b.plan_value!==undefined?b.plan_value:PLANS[plan].value,exp,b.opt_in!==undefined?(b.opt_in?1:0):(r.opt_in??1),r.id);
+  const plan=PLANS[b.plan]?b.plan:r.plan;let exp=plan==='gratis'?null:(b.plan_expires!==undefined?b.plan_expires:r.plan_expires);
+  if(b.renewDays&&plan!=='gratis'){const d=new Date(Math.max(Date.now(),exp?Date.parse(exp):0)+b.renewDays*864e5);exp=d.toISOString().slice(0,10)}
+  db.prepare('UPDATE users SET status=?,plan=?,plan_value=?,plan_expires=?,opt_in=? WHERE id=?').run(b.status||r.status,plan,plan==='gratis'?0:(b.plan_value!==undefined?b.plan_value:PLANS[plan].value),exp,b.opt_in!==undefined?(b.opt_in?1:0):(r.opt_in??1),r.id);
   return send(res,200,{ok:true})}
  // Usuários gerente/cobrador (ADM e revendedor criam os próprios, isolados por dono)
  if(p==='/api/users'&&m==='POST'){if(!['admin','reseller'].includes(u.role))return err(res,403,'Sem permissão');
