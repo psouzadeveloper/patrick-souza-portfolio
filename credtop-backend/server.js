@@ -1,6 +1,6 @@
 'use strict';
 /* CredTop backend — Node stdlib only (node:sqlite). Ponytail: zero deps. */
-const http=require('http'),https=require('https'),fs=require('fs'),path=require('path'),crypto=require('crypto'),url=require('url');
+const http=require('http'),https=require('https'),net=require('net'),tls=require('tls'),fs=require('fs'),path=require('path'),crypto=require('crypto'),url=require('url');
 const {DatabaseSync}=require('node:sqlite');
 const PORT=+process.env.PORT||3000,HOST=process.env.HOST||'0.0.0.0';
 const DATA=process.env.DATA_DIR||path.join(__dirname,'data'),UP=path.join(DATA,'uploads');
@@ -15,7 +15,8 @@ CREATE TABLE IF NOT EXISTS queue(id TEXT PRIMARY KEY,owner_id TEXT,data TEXT,cre
 CREATE TABLE IF NOT EXISTS contract_numbers(number TEXT PRIMARY KEY,owner_id TEXT,contract_id TEXT,created TEXT);
 CREATE TABLE IF NOT EXISTS pix_settings(owner_id TEXT,provider TEXT,enabled INTEGER DEFAULT 0,is_default INTEGER DEFAULT 0,environment TEXT DEFAULT 'production',credentials_enc TEXT,meta TEXT,updated TEXT,PRIMARY KEY(owner_id,provider));
 CREATE TABLE IF NOT EXISTS pix_charges(id TEXT PRIMARY KEY,owner_id TEXT,contract_id TEXT,provider TEXT,external_id TEXT,amount REAL,status TEXT,qr_payload TEXT,qr_image TEXT,payment_url TEXT,expires_at TEXT,idempotency_key TEXT UNIQUE,created TEXT,updated TEXT);
-CREATE TABLE IF NOT EXISTS webhook_events(id TEXT PRIMARY KEY,provider TEXT,owner_id TEXT,external_id TEXT,created TEXT);`);
+CREATE TABLE IF NOT EXISTS webhook_events(id TEXT PRIMARY KEY,provider TEXT,owner_id TEXT,external_id TEXT,created TEXT);
+CREATE TABLE IF NOT EXISTS email_queue(id TEXT PRIMARY KEY,owner_id TEXT,data TEXT,created TEXT);`);
 const PLANS={gratis:{limit:4,value:0},basico:{limit:40,value:44.9},profissional:{limit:100,value:89.9},empresarial:{limit:Infinity,value:159.9}};
 const id=()=>crypto.randomUUID(),now=()=>new Date().toISOString(),sha=s=>crypto.createHash('sha256').update(s).digest('hex');
 const hashPw=p=>{const s=crypto.randomBytes(16).toString('hex');return s+':'+crypto.scryptSync(p,s,64).toString('hex')};
@@ -329,6 +330,135 @@ async function sendWaOfficial(owner,itemId){
  catch(e){item.status='erro_oficial';item.lastError=sanitize(e.message,{accessToken:cfg.accessToken});queueSave(owner,item);
   return{sent:false,reason:'erro',error:item.lastError,item}}
  finally{waSending.delete(itemId)}}
+
+/* Notificações por e-mail (SMTP por dono ADM/revenda; equipe do painel recebe).
+   Eventos: cliente a vencer/vencido, contrato novo, lembrete, cliente cadastrado.
+   Fila criptografada + id determinístico = idempotente. Senha SMTP nunca volta. */
+const EMAIL_RE=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const emailQueueAll=owner=>db.prepare('SELECT data FROM email_queue WHERE owner_id=? ORDER BY created DESC').all(owner).map(r=>decJson(r.data,null)||{});
+const emailQueueGet=(owner,idq)=>{const r=db.prepare('SELECT data FROM email_queue WHERE id=? AND owner_id=?').get(idq,owner);return r?decJson(r.data,null):null};
+const emailQueueSave=(owner,item)=>db.prepare('UPDATE email_queue SET data=? WHERE id=? AND owner_id=?').run(encJson(item),item.id,owner);
+function emailSettings(owner){const saved=ent(owner,'email_settings').find(x=>x.id==='settings')||{};
+ const cfg={enabled:!!saved.enabled,host:String(saved.host||''),port:+saved.port||587,secure:!!saved.secure,
+  username:String(saved.username||''),password:String(saved.password||''),fromName:String(saved.fromName||'CredTop'),
+  fromEmail:String(saved.fromEmail||''),notifyEmail:String(saved.notifyEmail||''),updatedAt:saved.updatedAt||null};
+ if(!cfg.host&&process.env.SMTP_HOST){const u=db.prepare('SELECT role FROM users WHERE id=?').get(owner);
+  if(u?.role==='admin')Object.assign(cfg,{enabled:process.env.SMTP_ENABLED!=='0',host:process.env.SMTP_HOST,
+   port:+process.env.SMTP_PORT||587,secure:process.env.SMTP_SECURE==='1',username:process.env.SMTP_USER||'',
+   password:process.env.SMTP_PASS||'',fromName:process.env.SMTP_FROM_NAME||cfg.fromName,
+   fromEmail:process.env.SMTP_FROM||process.env.SMTP_USER||'',notifyEmail:process.env.ADMIN_EMAIL||''})}
+ return cfg}
+const emailSettingsView=owner=>{const c=emailSettings(owner);const me=db.prepare('SELECT email,role FROM users WHERE id=?').get(owner)||{};
+ return{enabled:c.enabled,host:c.host,port:c.port,secure:c.secure,username:c.username,hasPassword:!!c.password,
+  fromName:c.fromName,fromEmail:c.fromEmail,notifyEmail:c.notifyEmail||me.email||'',
+  configured:!!(c.enabled&&c.host&&c.fromEmail),updatedAt:c.updatedAt}};
+function validateEmailSettings(owner,b){const old=emailSettings(owner);
+ const cfg={id:'settings',enabled:b.enabled!==undefined?!!b.enabled:old.enabled,
+  host:String(b.host!==undefined?b.host:old.host).trim().slice(0,200),port:+((b.port!==undefined?b.port:old.port)||587),
+  secure:b.secure!==undefined?!!b.secure:old.secure,username:String(b.username!==undefined?b.username:old.username).trim().slice(0,200),
+  password:b.clearPassword?'':(String(b.password||'')||old.password),
+  fromName:String(b.fromName!==undefined?b.fromName:old.fromName).trim().slice(0,80)||'CredTop',
+  fromEmail:String(b.fromEmail!==undefined?b.fromEmail:old.fromEmail).trim().toLowerCase().slice(0,200),
+  notifyEmail:String(b.notifyEmail!==undefined?b.notifyEmail:old.notifyEmail).trim().toLowerCase().slice(0,200),updatedAt:now()};
+ if(cfg.host&&!/^[a-z0-9.-]+$/i.test(cfg.host))throw Object.assign(Error('Host SMTP inválido'),{status:400});
+ if(!(cfg.port>=1&&cfg.port<=65535))throw Object.assign(Error('Porta SMTP inválida'),{status:400});
+ if(cfg.fromEmail&&!EMAIL_RE.test(cfg.fromEmail))throw Object.assign(Error('E-mail remetente inválido'),{status:400});
+ if(cfg.notifyEmail&&!EMAIL_RE.test(cfg.notifyEmail))throw Object.assign(Error('E-mail de notificação inválido'),{status:400});
+ if(cfg.enabled&&(!cfg.host||!cfg.fromEmail))throw Object.assign(Error('Para ativar: host SMTP e e-mail remetente'),{status:400});
+ return cfg}
+function emailRecipients(owner){const cfg=emailSettings(owner);const rows=db.prepare(
+ "SELECT * FROM users WHERE (id=? OR owner_id=?) AND status='aprovado' AND role IN ('admin','reseller','gerente','cobrador')").all(owner,owner);
+ const seen=new Set(),out=[];
+ for(const r of rows){let em=String(r.email||'').trim().toLowerCase();
+  if(r.id===owner&&cfg.notifyEmail)em=cfg.notifyEmail;
+  if(!EMAIL_RE.test(em)||seen.has(em))continue;seen.add(em);
+  out.push({userId:r.id,name:r.name||'',role:r.role,email:em})}
+ if(cfg.notifyEmail&&EMAIL_RE.test(cfg.notifyEmail)&&!seen.has(cfg.notifyEmail))
+  out.push({userId:owner,name:'Responsável',role:'admin',email:cfg.notifyEmail});
+ return out}
+const EMAIL_LABEL={cliente_a_vencer:'Cliente a vencer',cliente_vencido:'Cliente vencido',contrato_novo:'Contrato novo criado',
+ lembrete_vencimento:'Lembrete de vencimento',cliente_cadastrado:'Cliente cadastrado'};
+function emailBody(owner,event,c,extra={}){const k=c?contractCalc(c):null;
+ const lines=[EMAIL_LABEL[event]||event,''];
+ if(c){lines.push('Cliente: '+(c.cliente||c.nome||'-'),'Contrato: #'+(c.numeroContrato||'-'),
+  'Valor: '+moneyBR(c.valor),'Total atualizado: '+moneyBR(k.totalAtualizado),'Saldo: '+moneyBR(k.saldo),
+  'Vencimento: '+dateBR(k.vencimento),'Telefone/WhatsApp: '+(c.telefone||c.whatsapp||'-'));
+  if(k.diasAtraso)lines.push('Atraso: '+k.diasAtraso+' dia(s) • Multa/mora: '+moneyBR(k.multa));
+  if(c.gerente)lines.push('Gerente: '+c.gerente);if(c.cobrador)lines.push('Cobrador: '+c.cobrador)}
+ if(extra.cliente&&!c)lines.push('Cliente: '+(extra.cliente.nome||extra.cliente.cliente||'-'),
+  'Telefone/WhatsApp: '+(extra.cliente.telefone||'-'));
+ lines.push('','Acesse o painel CredTop para agir. Lembrete ao cliente: botão manual no contrato (wa.me, opt-in).');
+ return lines.join('\n')}
+function enqueueEmail(owner,event,c,extra={}){const day=extra.day||now().slice(0,10);
+ const subject='[CredTop] '+(EMAIL_LABEL[event]||event)+(c?' — '+(c.cliente||'')+' #'+(c.numeroContrato||''):'');
+ const body=emailBody(owner,event,c,extra),recipients=emailRecipients(owner),out=[];
+ if(!recipients.length){const item={id:'email-'+sha(owner+'|'+event+'|'+(c?.id||extra.cliente?.id||'')+'|'+day+'|sem-email'),
+   type:'email',event,contractId:c?.id||null,numeroContrato:c?.numeroContrato||null,nome:c?.cliente||extra.cliente?.nome||'',
+   to:null,role:null,subject,body,status:'sem_email',attempts:0,createdAt:now()};
+  const r=db.prepare('INSERT OR IGNORE INTO email_queue VALUES(?,?,?,?)').run(item.id,owner,encJson(item),item.createdAt);
+  if(r.changes)out.push(item);return out}
+ for(const rc of recipients){const item={id:'email-'+sha(owner+'|'+event+'|'+(c?.id||extra.cliente?.id||extra.cliente?.nome||'')+'|'+day+'|'+rc.email),
+   type:'email',event,contractId:c?.id||null,numeroContrato:c?.numeroContrato||null,nome:c?.cliente||extra.cliente?.nome||'',
+   to:rc.email,role:rc.role,userId:rc.userId,subject,body,status:'pendente',attempts:0,createdAt:now()};
+  const r=db.prepare('INSERT OR IGNORE INTO email_queue VALUES(?,?,?,?)').run(item.id,owner,encJson(item),item.createdAt);
+  if(r.changes)out.push(item)}
+ for(const item of out)if(item.to)sendEmailItem(owner,item.id).catch(e=>console.error('E-mail:',e.message));
+ return out}
+function smtpSend(cfg,item){return new Promise((resolve,reject)=>{
+ const host=cfg.host,port=cfg.port,timeout=15000;let sock,buf='',step=0,done=false,ext='';
+ const fail=e=>{if(done)return;done=true;try{sock&&sock.destroy()}catch{}reject(e)};
+ const timer=setTimeout(()=>fail(Error('SMTP timeout')),timeout);
+ const sendLine=l=>sock.write(l+'\r\n');
+ const expect=(codes,next)=>{step={codes,next}};
+ function onData(d){buf+=d.toString('utf8');let lines=buf.split(/\r\n/);buf=lines.pop();
+  for(const line of lines){if(!/^\d{3}[ -]/.test(line))continue;ext+=line+'\n';if(line[3]==='-')continue;
+   const code=+line.slice(0,3);
+   if(step&&step.codes.includes(code)){const n=step.next;step=0;n(line)}
+   else if(code>=400)fail(Error('SMTP '+code+': '+line.slice(4,160)))}}
+ function wire(s){sock=s;sock.setTimeout(timeout,()=>fail(Error('SMTP timeout')));
+  sock.on('data',onData);sock.on('error',fail)}
+ const ehlo=()=>{expect([250],()=>{if(!cfg.secure&&port!==465&&!ehlo.done&&/STARTTLS/i.test(ext)){ehlo.done=true;ext='';
+   expect([220],()=>{const ts=tls.connect({socket:sock,servername:host},()=>{wire(ts);ehlo2()});
+     ts.on('error',fail)});sendLine('STARTTLS')}else auth()});sendLine('EHLO credtop.local')};
+ const ehlo2=()=>{expect([250],auth);sendLine('EHLO credtop.local')};
+ const auth=()=>{if(!cfg.username)return mail();
+  expect([334],()=>{expect([334],()=>{expect([235],mail);
+   sendLine(Buffer.from(cfg.password||'').toString('base64'))});
+   sendLine(Buffer.from(cfg.username).toString('base64'))});sendLine('AUTH LOGIN')};
+ const mail=()=>{expect([250],()=>{expect([250,251],()=>{expect([354],()=>{
+   const headers=['From: '+cfg.fromName.replace(/[\r\n<>]/g,'')+' <'+cfg.fromEmail+'>','To: <'+item.to+'>',
+    'Subject: =?UTF-8?B?'+Buffer.from(item.subject).toString('base64')+'?=','MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=UTF-8','Date: '+new Date().toUTCString(),''].join('\r\n');
+   sock.write(headers+'\r\n'+String(item.body).replace(/\r?\n/g,'\r\n').replace(/^\./gm,'..')+'\r\n.\r\n');
+   expect([250],()=>{expect([221],()=>{done=true;clearTimeout(timer);try{sock.end()}catch{}resolve(true)});sendLine('QUIT')})});
+   sendLine('DATA')});sendLine('RCPT TO:<'+item.to+'>')});sendLine('MAIL FROM:<'+cfg.fromEmail+'>')};
+ if(cfg.secure||port===465){const ts=tls.connect({host,port,servername:host},()=>{wire(ts);
+   expect([220],ehlo)});ts.on('error',fail)}
+ else{const s=net.connect({host,port},()=>{wire(s);expect([220],ehlo)});s.on('error',fail)}})}
+const emailSending=new Set();
+async function sendEmailItem(owner,itemId){if(emailSending.has(itemId))return{sent:false,reason:'enviando'};
+ const item=emailQueueGet(owner,itemId);if(!item)return{sent:false,reason:'nao_encontrado'};
+ if(item.status==='enviado')return{sent:false,duplicate:true,item};
+ if(!item.to)return{sent:false,reason:'sem_email',item};
+ const cfg=emailSettings(owner);
+ if(!(cfg.enabled&&cfg.host&&cfg.fromEmail)){item.status='pendente_sem_smtp';emailQueueSave(owner,item);
+  return{sent:false,reason:'smtp_nao_configurado',item}}
+ emailSending.add(itemId);
+ try{item.attempts=(item.attempts||0)+1;item.lastAttemptAt=now();item.status='enviando';emailQueueSave(owner,item);
+  await smtpSend(cfg,item);item.status='enviado';item.sentAt=now();delete item.lastError;emailQueueSave(owner,item);
+  return{sent:true,item}}
+ catch(e){item.status='erro';item.lastError=sanitize(e.message,{password:cfg.password});emailQueueSave(owner,item);
+  return{sent:false,reason:'erro',error:item.lastError,item}}
+ finally{emailSending.delete(itemId)}}
+function scanDueEmails(owner){const today=now().slice(0,10),tom=new Date(Date.now()+864e5).toISOString().slice(0,10),out=[];
+ for(const c0 of ent(owner,'contracts')){const c=enrichContract(c0);
+  if(['quitado','cancelado','excluido','finalizado'].includes(c.status)||c.saldo<=0||!c.vencimento)continue;
+  if(c.vencimento<today)out.push(...enqueueEmail(owner,'cliente_vencido',c0));
+  else if(c.vencimento===today||c.vencimento===tom)out.push(...enqueueEmail(owner,'cliente_a_vencer',c0))}
+ return out}
+function scanAllDueEmails(){try{for(const u of db.prepare("SELECT id FROM users WHERE role IN ('admin','reseller') AND status='aprovado'").all())
+  scanDueEmails(u.id)}catch(e){console.error('Scan e-mails vencimento:',e.message)}}
+
 /* Pix opcional por dono (ADM/revenda isolados; gerente/cobrador usam o dono).
    Credenciais AES-256-GCM; chave de env ou DATA/.pix-key (0600). Nunca logar/retornar segredo. */
 const PIX_PROVIDERS=['asaas','efi','infinitepay','mercadopago','paypal'];
@@ -867,7 +997,8 @@ async function api(req,res,p){
   if(!['admin','reseller','gerente'].includes(u.role))return err(res,403,'Sem permissão');
   if(m==='DELETE'){db.prepare('DELETE FROM users WHERE id=?').run(t.id);db.prepare('DELETE FROM sessions WHERE user_id=?').run(t.id);return send(res,200,{ok:true})}
   if(b.password&&String(b.password).length<8)return err(res,400,'Senha deve ter pelo menos 8 caracteres');
-  db.prepare('UPDATE users SET name=?,whatsapp=?,status=?,pass=? WHERE id=?').run(b.name||t.name,b.whatsapp!==undefined?b.whatsapp:t.whatsapp,b.status||t.status,b.password?hashPw(String(b.password)):t.pass,t.id);
+  if(b.email!==undefined&&b.email&&!EMAIL_RE.test(String(b.email).trim()))return err(res,400,'E-mail inválido');
+  try{db.prepare('UPDATE users SET name=?,whatsapp=?,status=?,pass=?,email=? WHERE id=?').run(b.name||t.name,b.whatsapp!==undefined?b.whatsapp:t.whatsapp,b.status||t.status,b.password?hashPw(String(b.password)):t.pass,b.email!==undefined?(String(b.email).trim().toLowerCase()||null):t.email,t.id)}catch{return err(res,409,'E-mail já em uso')}
   if(b.status&&b.status!=='aprovado')db.prepare('DELETE FROM sessions WHERE user_id=?').run(t.id);
   return send(res,200,pub(db.prepare('SELECT * FROM users WHERE id=?').get(t.id)))}
  // CRUD genérico isolado por dono
@@ -879,17 +1010,23 @@ async function api(req,res,p){
   if(m!=='GET'&&!['admin','reseller','gerente'].includes(u.role)&&!(u.role==='cobrador'&&m==='PUT'&&type==='contracts'))return err(res,403,'Sem permissão de escrita');
   if(m==='GET'&&!eid){let rows=ent(owner,type);if(type==='contracts')rows=rows.map(enrichContract);
    return send(res,200,rows)}
-  if(m==='POST'){if(type==='contracts'){const existing=b.id?ent(owner,type).find(x=>x.id===b.id):null;
+  if(m==='POST'){let existing=null;if(type==='contracts'){existing=b.id?ent(owner,type).find(x=>x.id===b.id):null;
     if(existing){for(const k of['valor','prazo','tipo','taxa','percent','juros','totalBase','total','cetAA','rateAA','multaPct','moraMesPct','lendingTerm'])if(existing[k]!==undefined)b[k]=existing[k]}
     else{try{applyLending(owner,b)}catch(e){return err(res,e.status||400,e.message)}}}
    if(type==='contracts'&&u.role==='reseller'){const lim=PLANS[u.plan]?.limit??4;
     if(ent(owner,'contracts').filter(c=>!['cancelado','excluido'].includes(c.status)).length>=lim)return err(res,403,'Limite de contratos do plano atingido')}
    if(type==='contracts'){b.id=b.id||id();b.numeroContrato=reserveNumber(owner,b.id,b.numeroContrato);b.parcelas=+b.parcelas||1;
     if(b.optIn===undefined)b.optIn=!!b.optin;const saved=saveEnt(owner,type,b);
+    let novoCliente=null;
     if(b.cliente&&!ent(owner,'clients').some(c=>String(c.telefone||'')===String(b.telefone||'')&&b.telefone||String(c.nome||'').toLowerCase()===String(b.cliente).toLowerCase()))
-     saveEnt(owner,'clients',{id:id(),nome:b.cliente,telefone:b.telefone||'',instagram:b.instagram||'',origem:'contrato'});const full=enrichContract(saved);
+     novoCliente=saveEnt(owner,'clients',{id:id(),nome:b.cliente,telefone:b.telefone||'',instagram:b.instagram||'',origem:'contrato'});
+    if(!existing){enqueueEmail(owner,'contrato_novo',saved);
+     if(novoCliente)enqueueEmail(owner,'cliente_cadastrado',null,{cliente:novoCliente,day:'cliente-'+novoCliente.id});
+     scanDueEmails(owner)}
+    const full=enrichContract(saved);
     return send(res,201,{...full,mensagemConfirmacao:renderWa(owner,'confirmacao',saved),whatsappLink:waLink(saved.telefone||saved.whatsapp,renderWa(owner,'confirmacao',saved))})}
-   return send(res,201,saveEnt(owner,type,b))}
+   const savedEnt=saveEnt(owner,type,b);if(type==='clients')enqueueEmail(owner,'cliente_cadastrado',null,{cliente:savedEnt,day:'cliente-'+savedEnt.id});
+   return send(res,201,savedEnt)}
   if(m==='PUT'&&eid){if(type==='contracts'){const old=ent(owner,type).find(x=>x.id===eid);
      if(old)for(const k of['valor','prazo','tipo','taxa','percent','juros','totalBase','total','cetAA','rateAA','multaPct','moraMesPct','lendingTerm'])if(old[k]!==undefined)b[k]=old[k];
      b.numeroContrato=reserveNumber(owner,eid,old?.numeroContrato||b.numeroContrato)}
@@ -1032,7 +1169,7 @@ async function api(req,res,p){
  // Renderizar mensagem WhatsApp (confirmação/lembrete/pagamento)
  if(p==='/api/whatsapp/render'&&m==='POST'){const c=ent(owner,'contracts').find(x=>x.id===b.contractId);
   if(!c)return err(res,404,'Contrato não encontrado');
-  if((b.kind||'lembrete')==='lembrete'){const r=await lembreteComPix(owner,c,req);
+  if((b.kind||'lembrete')==='lembrete'){enqueueEmail(owner,'lembrete_vencimento',c);const r=await lembreteComPix(owner,c,req);
    return send(res,200,{mensagem:r.mensagem,whatsappLink:waLink(c.telefone||c.whatsapp,r.mensagem),
     contract:enrichContract(c),pix:r.pix,pixError:r.pixError})}
   const msg=renderWa(owner,b.kind,c,b);
@@ -1040,6 +1177,26 @@ async function api(req,res,p){
  if(p==='/api/reports/summary'){if(u.role==='cobrador')return err(res,403,'Sem permissão');const c=ent(owner,'contracts'),e=ent(owner,'expenses');
   const sum=(a,f)=>a.reduce((s,x)=>s+(+f(x)||0),0);
   return send(res,200,{contracts:c.length,capital:sum(c,x=>x.valor),receber:sum(c.filter(x=>x.status!=='quitado'),x=>contractCalc(x).saldo),multas:sum(c,x=>contractCalc(x).multa),despesas:sum(e,x=>x.valor),clientes:ent(owner,'clients').length})}
+
+ // E-mail: SMTP seguro por dono + fila idempotente + scan vencimentos
+ if(p==='/api/email/settings'&&m==='GET'){if(u.role==='cobrador')return err(res,403,'Sem permissão');
+  return send(res,200,{...emailSettingsView(owner),recipients:emailRecipients(owner)})}
+ if(p==='/api/email/settings'&&m==='PUT'){if(!['admin','reseller'].includes(u.role))return err(res,403,'Só ADM/revendedor configura e-mail');
+  try{saveEnt(owner,'email_settings',validateEmailSettings(owner,b));
+   return send(res,200,{...emailSettingsView(owner),recipients:emailRecipients(owner)})}
+  catch(e){return err(res,e.status||400,e.message)}}
+ if(p==='/api/email/settings/test'&&m==='POST'){if(!['admin','reseller'].includes(u.role))return err(res,403,'Só ADM/revendedor testa e-mail');
+  const cfg=emailSettings(owner),to=String(b.to||cfg.notifyEmail||u.email||'').trim().toLowerCase();
+  if(!EMAIL_RE.test(to))return send(res,200,{ok:false,error:'Informe um e-mail de destino válido'});
+  if(!(cfg.enabled&&cfg.host&&cfg.fromEmail))return send(res,200,{ok:false,error:'SMTP não configurado/ativado'});
+  try{await smtpSend(cfg,{to,subject:'[CredTop] Teste de e-mail',body:'SMTP CredTop funcionando.\nEventos: cliente a vencer/vencido, contrato novo, lembrete e cliente cadastrado.'});
+   return send(res,200,{ok:true,to})}catch(e){return send(res,200,{ok:false,error:sanitize(e.message,{password:cfg.password})})}}
+ if(p==='/api/email/queue'&&m==='GET')return send(res,200,emailQueueAll(owner));
+ if(p==='/api/email/queue/generate'&&m==='POST'){const out=scanDueEmails(owner);
+  return send(res,201,{generated:out.length,items:out,queue:emailQueueAll(owner)})}
+ mm=p.match(/^\/api\/email\/queue\/([^/]+)\/send$/);
+ if(mm&&m==='POST'){const item=emailQueueGet(owner,decodeURIComponent(mm[1]));if(!item)return err(res,404,'Não encontrado');
+  return send(res,200,await sendEmailItem(owner,item.id))}
  // WhatsApp: templates + fila opt-in (envio manual wa.me / automação futura Cloud API)
  if(p==='/api/whatsapp/templates'&&m==='GET')return send(res,200,waTemplates(owner));
  if(p==='/api/whatsapp/templates'&&m==='POST'){const t={...waTemplates(owner),...(b.templates||b)};saveEnt(owner,'wa_templates',{id:'templates',templates:t});return send(res,201,t)}
@@ -1057,7 +1214,7 @@ async function api(req,res,p){
     valor:c.saldo,multa:c.multa,diasAtraso:c.diasAtraso,totalAtualizado:c.totalAtualizado,vencimento:due,kind,
     mensagem:r.mensagem,whatsappLink:waLink(c.whatsapp,r.mensagem),pix:r.pix,pixError:r.pixError,
     status:'pendente',optIn:true,createdAt:now()};
-   queueInsert(owner,item);out.push(item)}
+   queueInsert(owner,item);out.push(item);enqueueEmail(owner,'lembrete_vencimento',c0)}
   return send(res,201,out)}
  if(p==='/api/whatsapp/settings'&&m==='GET'){if(u.role==='cobrador')return err(res,403,'Sem permissão');
   return send(res,200,waSettingsView(owner))}
@@ -1101,5 +1258,6 @@ const server=http.createServer(async(req,res)=>{const p=new URL(req.url,'http://
    const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.svg':'image/svg+xml'};
    res.writeHead(200,{'Content-Type':types[path.extname(fp)]||'application/octet-stream'});return fs.createReadStream(fp).pipe(res)}
   send(res,404,'Não encontrado')}catch(e){console.error(e);err(res,500,e.message==='payload'?'Payload grande demais':'Erro interno')}});
-if(require.main===module)server.listen(PORT,HOST,()=>console.log(`CredTop backend http://${HOST}:${PORT}`));
+if(require.main===module){server.listen(PORT,HOST,()=>console.log(`CredTop backend http://${HOST}:${PORT}`));
+ setTimeout(scanAllDueEmails,30000).unref?.();setInterval(scanAllDueEmails,3600e3).unref?.()}
 module.exports={server,db};

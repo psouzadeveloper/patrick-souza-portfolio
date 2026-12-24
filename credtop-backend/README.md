@@ -41,3 +41,10 @@ Postgres: trocar camada entities/users se escalar; SQLite basta Oracle free 1 VM
 - Backup: copiar periodicamente todo `/app/data` para fora do Railway e testar restauração. Sem backup externo, perda do volume significa perda de banco/documentos.
 - WhatsApp automático oficial exige credenciais Meta; sem elas, envio é manual 1x1 com opt-in.
 - Taxas: servidor bloqueia CET acima de 12%/ano e multa de mora acima de 2%.
+
+## Avisos por e-mail (SMTP) + lembrete manual WhatsApp
+- Sem conexão WhatsApp por QR. Lembrete ao cliente é manual: botão no contrato/fila abre `wa.me` com a mensagem renderizada (opt-in).
+- Eventos por e-mail para ADM/revenda + gerente/cobrador do painel (e-mails cadastrados): cliente a vencer (hoje/amanhã), cliente vencido, contrato novo, lembrete de vencimento e cliente cadastrado.
+- Config por dono no painel (Configurações → SMTP) ou `PUT /api/email/settings` `{enabled,host,port,secure,username,password,fromEmail,fromName,notifyEmail}`; senha nunca volta na API e fica criptografada em repouso. Alternativa só ADM: env `SMTP_HOST,SMTP_PORT,SMTP_SECURE,SMTP_USER,SMTP_PASS,SMTP_FROM,ADMIN_EMAIL`.
+- Fila `GET /api/email/queue` criptografada e idempotente (mesmo evento/dia/destinatário não duplica); `POST /api/email/queue/generate` verifica vencimentos (também roda de hora em hora no servidor); `POST /api/email/queue/:id/send` reenvia pendente/erro sem duplicar enviado; `POST /api/email/settings/test` envia teste.
+- Sem SMTP configurado, avisos ficam `pendente_sem_smtp`; sem e-mail cadastrado, `sem_email` — nada é inventado/enviado.

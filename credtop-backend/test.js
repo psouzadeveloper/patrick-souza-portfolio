@@ -422,4 +422,60 @@ console.assert(x.r.status===200&&x.d.minuta.status==='validada'&&!x.d.sign,'minu
 x=await req('/api/minuta/'+minutaId+'/upload',{method:'POST',body:JSON.stringify({content:docText,assinar:true})});
 console.assert(x.r.status===200&&x.d.sign.signUrl.includes('/assinatura.html?token=')&&x.d.sign.code,'assinatura opcional apos validar');
 
-console.log('TESTES OK: contrato numero unico, condicoes primeiro acesso revenda/ADM teto12/CET/multa2, multa legal, templates/fila WhatsApp, pagamento juros/quitação, setup ADM, login, token outro aparelho, uso único, análise, CRUD, relatório, CORS, revenda isolada/aprovação/permissões, Pix Asaas/MP/Efi/InfinitePay/PayPal, plano grátis sem vencimento, promissória/minuta DOC editável validação anti-burla teto12/CET/multa2/assinatura/PDF (settings criptografadas, QR/link, lembrete, webhooks idempotentes + msg pagamento automatica opt-in/oficial, isolamento)');server.close();mockServer.close()})().catch(e=>{console.error(e);process.exit(1)});
+// E-mail SMTP: fila idempotente, eventos, destinatários equipe, sem vazar senha
+const net=require('net');const smtpMsgs=[];let smtpAuth=0;
+const smtpMock=net.createServer(sock=>{let buf='',dataMode=false,cur='',auth=0;
+ sock.write('220 mock ESMTP\r\n');
+ sock.on('data',d=>{buf+=d.toString();let lines=buf.split(/\r\n/);buf=lines.pop();
+  for(const line of lines){if(dataMode){if(line==='.'){dataMode=false;smtpMsgs.push(cur);cur='';sock.write('250 OK queued\r\n')}
+    else cur+=line+'\n';continue}
+   const up=line.toUpperCase();
+   if(up.startsWith('EHLO'))sock.write('250-mock\r\n250 AUTH LOGIN\r\n');
+   else if(up==='AUTH LOGIN'){auth++;sock.write('334 VXNlcm5hbWU6\r\n')}
+   else if(auth===1){auth=2;sock.write('334 UGFzc3dvcmQ6\r\n')}
+   else if(auth===2){auth=3;sock.write('235 OK\r\n')}
+   else if(up.startsWith('MAIL FROM')||up.startsWith('RCPT TO')){cur+=line+'\n';sock.write('250 OK\r\n')}
+   else if(up==='DATA'){dataMode=true;sock.write('354 End with .\r\n')}
+   else if(up==='QUIT')sock.write('221 Bye\r\n');
+   else sock.write('250 OK\r\n')}})});
+await new Promise(r=>smtpMock.listen(0,'127.0.0.1',r));
+const smtpPort=smtpMock.address().port;
+x=await req('/api/users',{method:'POST',body:JSON.stringify({name:'Cob Email',username:'cob-email',password:'cobrador-123',role:'cobrador',email:'cobrador@teste.com',whatsapp:'35911113333'})});
+console.assert(x.r.status===201&&x.d.email==='cobrador@teste.com','cobrador com email cadastrado');
+x=await req('/api/email/settings',{method:'PUT',body:JSON.stringify({enabled:true,host:'127.0.0.1',port:smtpPort,secure:false,username:'smtp-user',password:'smtp-secret-123',fromEmail:'credtop@teste.com',fromName:'CredTop',notifyEmail:'adm@teste.com'})});
+console.assert(x.r.status===200&&x.d.configured&&x.d.hasPassword&&!JSON.stringify(x.d).includes('smtp-secret-123'),'SMTP salvo sem vazar senha');
+console.assert(x.d.recipients.some(r=>r.email==='adm@teste.com')&&x.d.recipients.some(r=>r.email==='cobrador@teste.com'),'destinatarios ADM+cobrador '+JSON.stringify(x.d.recipients));
+x=await req('/api/email/settings/test',{method:'POST',body:JSON.stringify({to:'adm@teste.com'})});
+console.assert(x.d.ok&&smtpMsgs.some(m=>m.includes('SMTP CredTop funcionando')),'SMTP teste envia');
+x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Email Novo',telefone:'35999990001',valor:300,prazo:15,data:dAgo(0),optIn:true})});
+const ctEmail=x.d;await new Promise(r=>setTimeout(r,300));
+x=await req('/api/email/queue');
+console.assert(x.d.some(q=>q.event==='contrato_novo'&&q.contractId===ctEmail.id&&q.to==='adm@teste.com'&&q.status==='enviado'),'email contrato novo ADM');
+console.assert(x.d.some(q=>q.event==='contrato_novo'&&q.to==='cobrador@teste.com'&&q.status==='enviado'),'email contrato novo cobrador');
+console.assert(x.d.some(q=>q.event==='cliente_cadastrado'&&q.nome==='Email Novo'),'email cliente cadastrado');
+const rawEmail=db.prepare('SELECT data FROM email_queue LIMIT 1').get();
+console.assert(String(rawEmail.data).startsWith('enc:v1:'),'fila email criptografada');
+x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Email Vencido',telefone:'35999990002',valor:300,prazo:15,data:dAgo(20),optIn:true})});
+const ctVenc=x.d;await new Promise(r=>setTimeout(r,300));
+x=await req('/api/email/queue/generate',{method:'POST',body:'{}'});
+const gen1=x.d.generated;
+x=await req('/api/email/queue/generate',{method:'POST',body:'{}'});
+console.assert(x.d.generated===0,'scan vencimento idempotente');
+x=await req('/api/email/queue');
+console.assert(x.d.some(q=>q.event==='cliente_vencido'&&q.contractId===ctVenc.id&&q.status==='enviado'),'email cliente vencido');
+x=await req('/api/whatsapp/render',{method:'POST',body:JSON.stringify({contractId:ctVenc.id,kind:'lembrete'})});
+console.assert(x.d.whatsappLink.includes('wa.me')&&x.d.mensagem.includes('Email Vencido'),'lembrete manual wa.me mensagem certa');
+await new Promise(r=>setTimeout(r,300));
+x=await req('/api/email/queue');
+console.assert(x.d.some(q=>q.event==='lembrete_vencimento'&&q.contractId===ctVenc.id&&q.status==='enviado'),'email lembrete vencimento');
+const qEmail=x.d.find(q=>q.event==='lembrete_vencimento'&&q.contractId===ctVenc.id);
+const msgsAntes=smtpMsgs.length;
+x=await req('/api/email/queue/'+qEmail.id+'/send',{method:'POST',body:'{}'});
+console.assert(x.d.duplicate&&smtpMsgs.length===msgsAntes,'reenvio email duplicado bloqueado');
+x=await req('/api/clients',{method:'POST',body:JSON.stringify({nome:'Cliente Avulso Email',telefone:'35999990003'})});
+await new Promise(r=>setTimeout(r,300));
+x=await req('/api/email/queue');
+console.assert(x.d.some(q=>q.event==='cliente_cadastrado'&&q.nome==='Cliente Avulso Email'&&q.status==='enviado'),'email cliente avulso cadastrado');
+smtpMock.close();
+
+console.log('TESTES OK: contrato numero unico, condicoes primeiro acesso revenda/ADM teto12/CET/multa2, multa legal, templates/fila WhatsApp, pagamento juros/quitação, setup ADM, login, token outro aparelho, uso único, análise, CRUD, relatório, CORS, revenda isolada/aprovação/permissões, Pix Asaas/MP/Efi/InfinitePay/PayPal, plano grátis sem vencimento, promissória/minuta DOC editável validação anti-burla teto12/CET/multa2/assinatura/PDF (settings criptografadas, QR/link, lembrete, webhooks idempotentes + msg pagamento automatica opt-in/oficial, email SMTP eventos/fila idempotente/destinatarios, isolamento)');server.close();mockServer.close()})().catch(e=>{console.error(e);process.exit(1)});

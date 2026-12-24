@@ -209,7 +209,7 @@ function dashboard(){let oc=openContracts(),cap=oc.reduce((a,c)=>a+c.valor,0),re
  for(let d=1;d<=days;d++){let ds=`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`,list=oc.filter(c=>due(c)===ds);cal+=`<div class="day ${ds===today()?'today':''}"><b>${d}</b>${list.map(c=>`<div class="due">${esc(c.cliente)}<br>${money(calc(c).saldo)}</div>`).join('')}</div>`}
  $('#view').innerHTML=`${planBanner()}<div id="planAlerts"></div><div class="grid"><div class="kpi">Contratos abertos<b>${oc.length}</b></div><div class="kpi">Capital investido<b>${money(cap)}</b></div><div class="kpi">A receber<b>${money(oc.reduce((a,c)=>a+calc(c).saldo,0))}</b></div><div class="kpi">Recebido<b>${money(rec)}</b></div></div>
  ${leadBox()}<div class="box"><h3>Calendário vencimentos</h3><div class="cal">${cal}</div></div><div class="box"><h3>Próximos vencimentos</h3>${contractTable(oc.sort((a,b)=>due(a).localeCompare(due(b))).slice(0,10))}</div>`}
-function contractTable(list){return list.length?`<table><tr><th>Contrato</th><th>Cliente</th><th>Valor</th><th>Prazo/juros</th><th>Total atualizado</th><th>Saldo</th><th>Vence</th><th>Status</th><th>Ações</th></tr>${list.map(c=>{let k=calc(c);return `<tr><td><b>#${esc(c.numeroContrato||'—')}</b></td><td><b>${esc(c.cliente)}</b><br><small>${esc(c.telefone||'')}</small></td><td>${money(c.valor)}</td><td>${c.prazo}d / ${pctOf(c).toFixed(3).replace('.',',')}%<br><small>juros ${money(k.juros)}</small></td><td>${money(k.totalAtualizado)}${k.multa?`<br><small style="color:#b00">multa ${money(k.multa)} (${k.dias}d atraso)</small>`:''}</td><td><b>${money(k.saldo)}</b>${k.pago?`<br><small>pago ${money(k.pago)}</small>`:''}</td><td>${k.venc.split('-').reverse().join('/')}</td><td><span class="pill ${status(c)==='atrasado'?'bad':status(c)==='hoje'?'warn':''}">${status(c)}</span></td><td><button class="btn2" onclick="receive('${c.id}')">Receber</button> <button class="btn2" onclick="whats('${c.id}')">WhatsApp</button> <button class="btn2" onclick="sendConfirm('${c.id}')">Confirmação</button> ${c.valor>600?`<button class="btn2" onclick="promissoria('${c.id}')">📜 Promissória</button> <button class="btn2" onclick="minuta('${c.id}')">📄 Minuta DOC</button>`:''} <button class="btn2 danger" onclick="del('contratos','${c.id}')">Excluir</button></td></tr>`}).join('')}</table>`:'<p class="muted">Nada aqui ainda.</p>'}
+function contractTable(list){return list.length?`<table><tr><th>Contrato</th><th>Cliente</th><th>Valor</th><th>Prazo/juros</th><th>Total atualizado</th><th>Saldo</th><th>Vence</th><th>Status</th><th>Ações</th></tr>${list.map(c=>{let k=calc(c);return `<tr><td><b>#${esc(c.numeroContrato||'—')}</b></td><td><b>${esc(c.cliente)}</b><br><small>${esc(c.telefone||'')}</small></td><td>${money(c.valor)}</td><td>${c.prazo}d / ${pctOf(c).toFixed(3).replace('.',',')}%<br><small>juros ${money(k.juros)}</small></td><td>${money(k.totalAtualizado)}${k.multa?`<br><small style="color:#b00">multa ${money(k.multa)} (${k.dias}d atraso)</small>`:''}</td><td><b>${money(k.saldo)}</b>${k.pago?`<br><small>pago ${money(k.pago)}</small>`:''}</td><td>${k.venc.split('-').reverse().join('/')}</td><td><span class="pill ${status(c)==='atrasado'?'bad':status(c)==='hoje'?'warn':''}">${status(c)}</span></td><td><button class="btn2" onclick="receive('${c.id}')">Receber</button> <button class="btn2" onclick="whats('${c.id}')">📱 Enviar lembrete WhatsApp</button> <button class="btn2" onclick="sendConfirm('${c.id}')">Confirmação</button> ${c.valor>600?`<button class="btn2" onclick="promissoria('${c.id}')">📜 Promissória</button> <button class="btn2" onclick="minuta('${c.id}')">📄 Minuta DOC</button>`:''} <button class="btn2 danger" onclick="del('contratos','${c.id}')">Excluir</button></td></tr>`}).join('')}</table>`:'<p class="muted">Nada aqui ainda.</p>'}
 function contratos(){let sts=['todos','atrasado','hoje','amanhã','em dia','renovado','finalizado','renegociado','quitado','cancelado'];
  $('#view').innerHTML=`${planBanner()}<div class="box"><h3>Novo contrato</h3><form id="cf"><div class="row"><div><label>Cliente</label><input id="cCliente" list="cls" required><datalist id="cls">${db.clientes.map(x=>`<option value="${esc(x.nome)}">`).join('')}</datalist></div><div><label>Telefone/WhatsApp</label><input id="cTel"></div><div><label>Valor R$300–1.500</label><input id="cValor" type="number" min="300" max="1500" step="10" value="600" required></div><div><label>Tipo</label><select id="cTipo"><option value="pessoal">Pessoal</option><option value="cartao">Cartão de crédito</option></select></div><div><label>Prazo</label><select id="cPrazo">${termOptions()}</select></div><div><label>Data</label><input id="cData" type="date" value="${today()}"></div></div>
  <p id="cCalc"></p><h4>Checklist de análise — documentos obrigatórios</h4><p class="muted">Sem os documentos necessários, não liberamos crédito. Telefone reserva só será usado se ficarmos mais de 2 dias sem retorno. Acima de R$ 600, poderá ser solicitada garantia/bem empenhado que cubra o valor ou assinatura de minicontrato.</p><div class="check">${docs.map((d,i)=>`<label><input type="checkbox" class="doc" value="${esc(d)}"> ${d}</label>`).join('')}</div>
@@ -270,24 +270,14 @@ function adm(){if(me.role!=='adm')return $('#view').innerHTML='<div class="box">
   reg.users.push({id:uid(),name:$('#uNome').value,user,pass:await hash($('#uPass').value),role:$('#uRole').value,active:true,status:'aprovado'});saveReg();adm()}}
 function toggleUser(id){let u=reg.users.find(x=>x.id===id);u.active=u.active===false;saveReg();adm()}
 function delUser(id){if(confirm('Excluir usuário?')){reg.users=reg.users.filter(x=>x.id!==id);saveReg();adm()}}
-db.whats=db.whats||{};db.whats.status=db.whats.status||'desconectado';db.whats.optin=db.whats.optin||{};db.whats.sent=db.whats.sent||{};db.whats.templates={...WA_TPL,...(db.whats.templates||{})};save();
-function qrPlaceholder(){let cells='';for(let y=0;y<21;y++)for(let x=0;x<21;x++){let corner=(x<7&&y<7)||(x>13&&y<7)||(x<7&&y>13);let on=corner?((x%6!==0&&y%6!==0)||x===0||y===0||x===6||y===6||x===14||x===20||y===14||y===20):((x*x+y*7+x*y)%3===0);if(on)cells+=`<rect x="${x*10}" y="${y*10}" width="10" height="10" fill="#0b3d66"/>`}return `<svg width="210" height="210" viewBox="0 0 210 210" role="img" aria-label="WhatsApp oficial não conectado" style="opacity:.35">${cells}</svg>`}
+db.whats=db.whats||{};delete db.whats.status;db.whats.optin=db.whats.optin||{};db.whats.sent=db.whats.sent||{};db.whats.templates={...WA_TPL,...(db.whats.templates||{})};save();
 function waMsg(c){return renderTpl('lembrete',c)}
-function whatsapp(){let st=db.whats.status,fila=openContracts().filter(c=>['atrasado','hoje','amanhã'].includes(status(c))).sort((a,b)=>due(a).localeCompare(due(b)));
-let pill=st==='conectado'?'<span class="pill ok">🟢 Conectado</span>':st==='conectando'?'<span class="pill warn">🟡 Conectando — aguardando backend</span>':'<span class="pill bad">🔴 Desconectado</span>';
+function whatsapp(){let fila=openContracts().filter(c=>['atrasado','hoje','amanhã'].includes(status(c))).sort((a,b)=>due(a).localeCompare(due(b)));
 $('#view').innerHTML=`
-<div class="box"><h3>📱 Conexão WhatsApp — QR code do celular</h3><p>Status: ${pill}</p>
-<div class="row" style="align-items:start"><div class="qrbox">${qrPlaceholder()}<b>WhatsApp oficial não conectado</b><small class="muted">Use o envio manual da fila. Para automação, configure a API oficial Meta/WhatsApp no servidor.</small></div>
-<div><h4>Como conectar (quando o backend estiver no ar)</h4><ol>
-<li>Clique em <b>Conectar via QR</b> — o servidor gera o QR da sessão.</li>
-<li>No celular: WhatsApp → <b>Configurações → Aparelhos conectados → Conectar um aparelho</b>.</li>
-<li>Aponte a câmera para o QR desta tela.</li>
-<li>O status muda para <b>Conectado</b> e os lembretes automáticos são liberados.</li></ol>
-<p class="muted">Produção: lembretes são enviados pelo botão <b>Enviar no WhatsApp</b> da fila abaixo (wa.me), somente para clientes com opt-in. A conexão automática oficial depende de credenciais Meta/WhatsApp configuradas pelo responsável.</p>
-<button class="btn" onclick="waConnect()" ${st==='conectando'?'disabled':''}>Conectar via QR</button>
-<button class="btn2 danger" onclick="waDisconnect()" ${st==='desconectado'?'disabled':''}>Desconectar</button>
+<div class="box"><h3>📱 Lembretes WhatsApp — envio manual</h3>
+<p class="muted">Sem conexão por QR. Ao lado de cada contrato e na fila abaixo, o botão <b>Enviar lembrete no WhatsApp</b> abre o WhatsApp (wa.me) já com a mensagem certa para o cliente com <b>opt-in</b>. Você confirma e envia manualmente, 1x1.</p>
 <p><label>Número WhatsApp de atendimento</label><input id="waNum" value="${esc(db.config.whats||'')}" placeholder="(35) 99999-9999"></p>
-<button class="btn2" onclick="db.config.whats=$('#waNum').value;save();alert('Número salvo.')">Salvar número</button></div></div></div>
+<button class="btn2" onclick="db.config.whats=$('#waNum').value;save();alert('Número salvo.')">Salvar número</button></div>
 <div class="grid"><div class="kpi">Na fila de lembrete<b>${fila.length}</b></div><div class="kpi">Com opt-in<b>${fila.filter(c=>db.whats.optin[c.id]).length}</b></div><div class="kpi">Enviados (manual)<b>${fila.filter(c=>db.whats.sent[c.id]).length}</b></div></div>
 <div class="box"><h3>🔔 Fila de lembretes — vencimento amanhã, hoje e atrasado</h3>
 <p class="muted">Só envie para cliente com <b>opt-in</b> confirmado (autorizou lembretes no WhatsApp). Sem disparo em massa: um envio manual por cliente.</p>
@@ -304,10 +294,8 @@ ${fila.length?`<table><tr><th>Cliente</th><th>Total</th><th>Vence</th><th>Status
 <label>Plano revendedor — vencido</label><textarea id="tplPlanoVencido" rows="5">${esc(tplOf('plano_vencido'))}</textarea>
 <label>Pagamento — só juros/multa (saldo corrigido)</label><textarea id="tplJuros" rows="9">${esc(tplOf('pagamento_juros'))}</textarea>
 <button class="btn" onclick="waSaveTemplates()">Salvar modelos</button></div>
-<div class="box"><h3>🤖 Automação (próxima etapa)</h3>
-<p class="muted">Fluxo planejado: agendamento diário → monta a fila (amanhã/hoje/atrasado) → confere opt-in → envia template aprovado pela API oficial do WhatsApp → registra o envio aqui → resposta <b>SAIR</b> cancela os lembretes do cliente. Sem blast, sem número raspado, sem WhatsApp Web não oficial.</p></div>`}
-function waConnect(){db.whats.status='conectando';save();whatsapp();alert('Status: conectando. O QR real e a conexão de verdade dependem da conexão oficial do WhatsApp no servidor — nada foi conectado ainda.')}
-function waDisconnect(){db.whats.status='desconectado';save();whatsapp()}
+<div class="box"><h3>✉️ Avisos por e-mail + lembrete manual</h3>
+<p class="muted">Cliente a vencer/vencido, contrato novo, lembrete de vencimento e cliente cadastrado geram e-mail para ADM/revenda, gerente e cobrador do painel (e-mails cadastrados). Configure o SMTP em Configurações. O lembrete ao cliente continua manual pelo botão do contrato/fila (wa.me, opt-in).</p></div>`}
 function waOptin(id,v){db.whats.optin[id]=v;save();whatsapp()}
 async function waSaveTemplates(){db.whats.templates={confirmacao:$('#tplConfirmacao').value,lembrete:$('#tplLembrete').value,pagamento:$('#tplPagamento').value,pagamento_quitado:$('#tplQuitado').value,pagamento_juros:$('#tplJuros').value,plano_7:$('#tplPlano7').value,plano_3:$('#tplPlano3').value,plano_1:$('#tplPlano1').value,plano_vencido:$('#tplPlanoVencido').value};save();
  try{if(window.__ctReq)await window.__ctReq('/api/whatsapp/templates',{method:'POST',body:JSON.stringify(db.whats.templates)});alert('Modelos salvos no painel e no servidor.')}catch(e){alert('Modelos salvos neste aparelho; servidor: '+e.message)}}
@@ -469,15 +457,15 @@ function staffView(kind){const role=kind==='gerentes'?'gerente':'cobrador',label
  <div><label>Senha</label><input id="sPass" type="password" minlength="6" required></div>
  <div><label>WhatsApp</label><input id="sWhats" inputmode="tel" placeholder="(35) 99999-9999"></div>
  <button class="btn">Criar ${label.toLowerCase()}</button></div></form></div>
- <div class="box"><h3>${label}s (${list.length})</h3>${list.length?`<table><tr><th>Nome</th><th>Login</th><th>WhatsApp</th><th>Status</th><th>Ações</th></tr>
- ${list.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.username||x.email||'')}</td><td>${esc(x.whatsapp||'')}</td>
+ <div class="box"><h3>${label}s (${list.length})</h3>${list.length?`<table><tr><th>Nome</th><th>Login</th><th>E-mail</th><th>WhatsApp</th><th>Status</th><th>Ações</th></tr>
+ ${list.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.username||'')}</td><td>${esc(x.email||'—')}</td><td>${esc(x.whatsapp||'')}</td>
  <td><span class="pill ${x.status==='aprovado'?'ok':'bad'}">${esc(x.status)}</span></td>
  <td><button class="btn2" onclick="apiStaffPass('${x.id}')">Nova senha</button>
  <button class="btn2" onclick="apiStaffToggle('${x.id}','${x.status}')">${x.status==='aprovado'?'Desativar':'Ativar'}</button>
  <button class="btn2 danger" onclick="apiStaffDel('${x.id}')">Excluir</button></td></tr>`).join('')}</table>`
  :'<p class="muted">Nenhum cadastrado ainda.</p>'}</div>`;
  $('#sf').onsubmit=async e=>{e.preventDefault();
-  try{await req('/api/users',{method:'POST',body:JSON.stringify({name:$('#sNome').value,username:$('#sUser').value,password:$('#sPass').value,whatsapp:$('#sWhats').value,role})});
+  try{await req('/api/users',{method:'POST',body:JSON.stringify({name:$('#sNome').value,username:$('#sUser').value,password:$('#sPass').value,whatsapp:$('#sWhats').value,email:$('#sEmail').value,role})});
    await loadStaff();staffView(kind);alert(label+' criado. Ele já pode entrar com login e senha.')}
   catch(err){alert(err.message)}}}
 people=async function(kind){try{await loadStaff()}catch(e){return $('#view').innerHTML='<div class="box">Backend indisponível: '+esc(e.message)+'</div>'}staffView(kind)};
@@ -755,7 +743,7 @@ async function sendLembrete(id,checkOptin){
  $('#pixChargeBox')?.scrollIntoView({behavior:'smooth'});
 }
 waSend=function(id){sendLembrete(id,true)};
-whats=function(id){sendLembrete(id,false)};
+whats=function(id){sendLembrete(id,true)};
 
 
 /* Nota promissória digital c/ garantia (>R$600): % configurável até 12%/ano, CET,
@@ -975,5 +963,54 @@ window.waQueueOfficial=async id=>{try{const d=await window.__ctReq('/api/whatsap
 window.waQueueManual=id=>{window.__ctReq('/api/whatsapp/queue/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify({status:'enviado_manual'})})
  .then(()=>setTimeout(whatsapp,600)).catch(()=>{})};
 const _whatsappServer=whatsapp;whatsapp=function(){_whatsappServer();waServerBox()};
+</script>
+
+<script>
+/* E-mail SMTP + fila (Configurações) e avisos gerados (aba WhatsApp) */
+async function emailBox(){if(!window.__ctReq||!['adm','revendedor'].includes(me?.role))return;
+ let s;try{s=await window.__ctReq('/api/email/settings')}catch(e){return}
+ document.querySelector('#emailBox')?.remove();
+ $('#view').insertAdjacentHTML('beforeend',`<div class="box" id="emailBox"><h3>✉️ Avisos por e-mail — SMTP</h3>
+ <p class="muted">Eventos: cliente a vencer, cliente vencido, contrato novo, lembrete de vencimento e cliente cadastrado. Recebem: ADM/revenda, gerente e cobrador deste painel, nos e-mails cadastrados. Senha SMTP fica só no servidor (criptografada) e nunca é mostrada de volta.</p>
+ <p><b>Destinatários atuais:</b> ${s.recipients?.length?s.recipients.map(r=>esc(r.role)+': '+esc(r.email)).join(' • '):'<span style="color:#b00">nenhum e-mail cadastrado</span>'}</p>
+ <form id="emailForm"><div class="row">
+ <div><label>Seu e-mail de notificação (ADM/revenda)</label><input id="emNotify" type="email" value="${esc(s.notifyEmail||'')}" placeholder="voce@email.com"></div>
+ <div><label>Host SMTP</label><input id="emHost" value="${esc(s.host||'')}" placeholder="smtp.gmail.com"></div>
+ <div><label>Porta</label><input id="emPort" type="number" value="${s.port||587}"></div></div>
+ <div class="row"><div><label>Usuário SMTP</label><input id="emUser" value="${esc(s.username||'')}" autocomplete="off"></div>
+ <div><label>Senha SMTP ${s.hasPassword?'(já salva — deixe vazio p/ manter)':''}</label><input id="emPass" type="password" autocomplete="new-password"></div>
+ <div><label>E-mail remetente</label><input id="emFrom" type="email" value="${esc(s.fromEmail||'')}"></div>
+ <div><label>Nome remetente</label><input id="emFromName" value="${esc(s.fromName||'CredTop')}"></div></div>
+ <label style="display:block;margin:8px 0"><input type="checkbox" id="emSecure" style="width:auto" ${s.secure?'checked':''}> SSL direto (porta 465; desmarcado = STARTTLS 587)</label>
+ <label style="display:block;margin:8px 0"><input type="checkbox" id="emEnabled" style="width:auto" ${s.enabled?'checked':''}> Ativar envio de e-mails</label>
+ <button class="btn">Salvar SMTP</button> <button class="btn2" type="button" onclick="emailTest()">Enviar teste</button>
+ <button class="btn2" type="button" onclick="emailGenerate()">Verificar vencimentos agora</button></form>
+ <div id="emailQueue"></div></div>`);
+ $('#emailForm').onsubmit=async e=>{e.preventDefault();
+  try{await window.__ctReq('/api/email/settings',{method:'PUT',body:JSON.stringify({
+   enabled:$('#emEnabled').checked,host:$('#emHost').value.trim(),port:+$('#emPort').value,secure:$('#emSecure').checked,
+   username:$('#emUser').value.trim(),password:$('#emPass').value,fromEmail:$('#emFrom').value.trim(),
+   fromName:$('#emFromName').value.trim(),notifyEmail:$('#emNotify').value.trim()})});
+   alert('SMTP salvo.');config()}catch(err){alert(err.message)}};
+ emailQueueRender('#emailQueue')}
+async function emailQueueRender(sel){let q=[];try{q=await window.__ctReq('/api/email/queue')}catch(e){return}
+ const el=document.querySelector(sel);if(!el)return;const rows=q.slice(0,30);
+ el.innerHTML=`<h4>Fila de e-mails (${q.length})</h4>`+(rows.length?`<table><tr><th>Evento</th><th>Cliente</th><th>Para</th><th>Status</th><th>Ação</th></tr>
+ ${rows.map(x=>`<tr><td>${esc(x.event)}</td><td>${esc(x.nome||'')} ${x.numeroContrato?'#'+esc(x.numeroContrato):''}</td>
+ <td>${esc(x.to||'sem e-mail')} ${x.role?'('+esc(x.role)+')':''}</td><td>${esc(x.status)}${x.lastError?'<br><small style="color:#b00">'+esc(x.lastError)+'</small>':''}</td>
+ <td>${x.to&&x.status!=='enviado'?`<button class="btn2" onclick="emailSend('${x.id}')">Enviar/reenviar</button>`:''}</td></tr>`).join('')}</table>`
+ :'<p class="muted">Nenhum aviso gerado ainda.</p>')}
+window.emailTest=async()=>{try{const d=await window.__ctReq('/api/email/settings/test',{method:'POST',body:JSON.stringify({to:$('#emNotify').value.trim()})});
+ alert(d.ok?'Teste enviado para '+d.to:'Não enviado: '+(d.error||'verifique o SMTP'))}catch(e){alert(e.message)}};
+window.emailGenerate=async()=>{try{const d=await window.__ctReq('/api/email/queue/generate',{method:'POST',body:'{}'});
+ alert(d.generated?d.generated+' aviso(s) novo(s) gerado(s).':'Nenhum aviso novo (já gerados hoje ou sem vencimento próximo).');
+ emailQueueRender('#emailQueue')}catch(e){alert(e.message)}};
+window.emailSend=async id=>{try{const d=await window.__ctReq('/api/email/queue/'+encodeURIComponent(id)+'/send',{method:'POST',body:'{}'});
+ alert(d.sent?'E-mail enviado.':d.duplicate?'Já enviado — duplicado bloqueado.':'Não enviado: '+(d.error||d.reason||'configure o SMTP'));
+ if(cur==='config')emailQueueRender('#emailQueue');if(cur==='whatsapp')whatsapp()}catch(e){alert(e.message)}};
+const _configEmail=config;config=function(){_configEmail();emailBox()};
+const _whatsappEmail=whatsapp;whatsapp=function(){_whatsappEmail();
+ if(window.__ctReq){$('#view').insertAdjacentHTML('beforeend','<div class="box"><h3>✉️ Avisos por e-mail gerados</h3><p class="muted">Vencimento, contrato novo, lembrete e cliente cadastrado também vão para os e-mails da equipe. SMTP em Configurações.</p><p><button class="btn2" onclick="emailGenerate()">Verificar vencimentos agora</button></p><div id="emailQueueWa"></div></div>');
+  emailQueueRender('#emailQueueWa')}};
 </script>
 </body></html>
