@@ -1082,7 +1082,7 @@ async function api(req,res,p){
    item.status=b.status;if(b.status==='enviado_manual')item.sentAt=now()}
   queueSave(owner,item);return send(res,200,item)}
  return err(res,404,'Rota não encontrada')}
-const CORS=(process.env.CORS_ORIGINS||'https://psouzadeveloper.github.io').split(',');
+const CORS=(process.env.CORS_ORIGINS||'https://psouzadeveloper.github.io,https://credtop.pages.dev').split(',');
 const hits=new Map();
 function csrfBlocked(req,p){if(!['POST','PUT','PATCH','DELETE'].includes(req.method)||p.startsWith('/api/webhooks/'))return false;
  const org=req.headers.origin;if(org&&!CORS.includes(org)&&org!=='https://'+req.headers.host&&org!=='http://'+req.headers.host)return true;
@@ -1091,7 +1091,7 @@ function rateLimited(req,p){if(!/^\/api\/(auth\/(login|setup|reseller-register)|
  const ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim(),k=ip+':'+p.split('/').slice(0,4).join('/'),nowMs=Date.now();
  const a=(hits.get(k)||[]).filter(x=>nowMs-x<15*60e3);a.push(nowMs);hits.set(k,a);return a.length>30}
 const server=http.createServer(async(req,res)=>{const p=new URL(req.url,'http://x').pathname;
- res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Permissions-Policy','camera=(self), microphone=(), geolocation=()');res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' https://psouzadeveloper.github.io; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");if(req.headers['x-forwarded-proto']==='https')res.setHeader('Strict-Transport-Security','max-age=31536000; includeSubDomains');
+ res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Permissions-Policy','camera=(self), microphone=(), geolocation=()');res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' https://psouzadeveloper.github.io https://credtop.pages.dev; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");if(req.headers['x-forwarded-proto']==='https')res.setHeader('Strict-Transport-Security','max-age=31536000; includeSubDomains');
  const org=req.headers.origin;if(org&&CORS.includes(org)){res.setHeader('Access-Control-Allow-Origin',org);res.setHeader('Access-Control-Allow-Credentials','true');res.setHeader('Access-Control-Allow-Methods','GET,POST,PUT,PATCH,DELETE,OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type');res.setHeader('Vary','Origin')}
  if(req.method==='OPTIONS'){res.writeHead(204);return res.end()}
  try{if(csrfBlocked(req,p))return err(res,403,'Origem ou Content-Type inválido');if(rateLimited(req,p))return err(res,429,'Muitas tentativas. Aguarde 15 minutos.');if(p.startsWith('/api/'))return await api(req,res,p);
