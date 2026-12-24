@@ -86,8 +86,21 @@ x=await req('/api/resellers/'+rev.id,{method:'PATCH',body:JSON.stringify({status
 cookie='';
 x=await req('/api/auth/login',{method:'POST',body:JSON.stringify({login:'rev@teste.com',password:'rev-senha-123'})});
 console.assert(x.d.user.role==='reseller','revenda entra apos aprovacao');
+// Primeiro acesso revenda: condições obrigatórias, teto legal, isolamento por revenda
+x=await req('/api/lending-settings');console.assert(x.d.configured===false&&x.d.multaPct===2,'revenda primeiro acesso sem condicoes '+JSON.stringify(x.d));
+x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Sem Config',valor:300,prazo:15,data:new Date().toISOString().slice(0,10)})});
+console.assert(x.r.status===403&&/Primeiro acesso/.test(x.d.error),'contrato bloqueado sem configurar '+JSON.stringify(x.d));
+x=await req('/api/lending-settings',{method:'PUT',body:JSON.stringify({terms:[{days:15,percent:20}]})});
+console.assert(x.r.status===400&&/teto legal de 12%/.test(x.d.error),'20% em 15d bloqueado CET '+JSON.stringify(x.d));
+x=await req('/api/lending-settings',{method:'PUT',body:JSON.stringify({terms:[{days:15,percent:0.4},{days:20,percent:0.6},{days:30,percent:0.9}],multaPct:10})});
+console.assert(x.r.status===400&&/Multa de mora acima de 2%/.test(x.d.error),'multa acima 2 bloqueada');
+x=await req('/api/lending-settings',{method:'PUT',body:JSON.stringify({terms:[{days:15,percent:0.4},{days:20,percent:0.6},{days:30,percent:0.9}],multaPct:2})});
+console.assert(x.r.status===200&&x.d.configured===true&&x.d.terms[0].cetAA<12,'revenda salva condicoes legais '+JSON.stringify(x.d));
+x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Cliente Revenda Ct',telefone:'35977776666',valor:700,prazo:30,data:new Date().toISOString().slice(0,10),optIn:true})});
+console.assert(x.r.status===201&&x.d.juros===6.3&&x.d.totalBase===706.3&&x.d.multaPct===2&&x.d.cetAA<12,'contrato revenda usa % configurada '+JSON.stringify(x.d));
+const revCt=x.d;x=await req('/api/contracts/'+revCt.id,{method:'DELETE'});console.assert(x.d.ok,'limpa contrato teste revenda');
 x=await req('/api/clients',{method:'POST',body:JSON.stringify({nome:'Cliente da Revenda'})});console.assert(x.r.status===201,'revenda cria cliente proprio');
-x=await req('/api/clients');console.assert(x.d.length===1&&x.d[0].nome==='Cliente da Revenda','isolamento: nao ve cliente do ADM');
+x=await req('/api/clients');console.assert(x.d.some(c=>c.nome==='Cliente da Revenda')&&!x.d.some(c=>c.nome==='Cliente Teste'),'isolamento: nao ve cliente do ADM');
 x=await req('/api/expenses');console.assert(x.r.status===403,'revenda sem despesas/caixa');
 x=await req('/api/resellers');console.assert(x.r.status===403,'revenda sem revendedores');
 x=await req('/api/tokens',{method:'POST',body:JSON.stringify({purpose:'reseller'})});console.assert(x.r.status===403,'revenda nao convida revenda');
@@ -103,7 +116,7 @@ console.assert(x.r.status===400,'cliente nao e usuario do painel');
 let revCookie=cookie;cookie='';
 x=await req('/api/auth/login',{method:'POST',body:JSON.stringify({login:'GERENTE-X',password:'gerente-123'})});
 console.assert(x.r.status===200&&x.d.user.role==='gerente'&&x.d.user.owner_role==='reseller','gerente da revenda entra '+JSON.stringify(x.d));
-x=await req('/api/clients');console.assert(x.d.length===1&&x.d[0].nome==='Cliente da Revenda','gerente ve dados isolados da revenda');
+x=await req('/api/clients');console.assert(x.d.some(c=>c.nome==='Cliente da Revenda')&&!x.d.some(c=>c.nome==='Cliente Teste'),'gerente ve dados isolados da revenda');
 x=await req('/api/users');console.assert(x.d.length===1&&x.d[0].role==='cobrador','gerente lista cobradores do dono');
 cookie='';
 x=await req('/api/auth/login',{method:'POST',body:JSON.stringify({login:'cob-rev',password:'cobrador-123'})});
@@ -135,12 +148,16 @@ console.assert(revG.plan==='gratis'&&revG.plan_expires===null&&revG.plan_value==
 cookie='';x=await req('/api/auth/login',{method:'POST',body:JSON.stringify({login:rev.email,password:'rev-senha-123'})});
 console.assert(x.r.status===200,'gratis vencido antigo nao bloqueia login '+JSON.stringify(x.d));
 cookie=admCookie2;
-// Contrato: número único, multa R$10/dia, templates, pagamento juros/quitação
+// ADM também configura no primeiro acesso (isolado da revenda)
+x=await req('/api/lending-settings');console.assert(x.d.configured===false,'ADM condicoes isoladas da revenda');
+x=await req('/api/lending-settings',{method:'PUT',body:JSON.stringify({terms:[{days:15,percent:0.4},{days:20,percent:0.6},{days:30,percent:0.9}],multaPct:2})});
+console.assert(x.r.status===200&&x.d.configured===true,'ADM salva condicoes');
+// Contrato: número único, multa legal 2%+mora, templates, pagamento juros/quitação
 const dAgo=n=>new Date(Date.now()-n*864e5).toISOString().slice(0,10);
 x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Patrick Souza Dos Santos',telefone:'35999998888',whatsapp:'35999998888',valor:600,prazo:15,parcelas:1,data:dAgo(18),optIn:true,status:'em dia'})});
 console.assert(x.r.status===201&&/^\d{9}$/.test(x.d.numeroContrato),'numero contrato '+JSON.stringify(x.d));
-console.assert(x.d.diasAtraso===3&&x.d.multa===30&&x.d.totalAtualizado===750&&x.d.saldo===750,'multa automatica '+JSON.stringify(x.d));
-console.assert(/Seu contrato foi criado/.test(x.d.mensagemConfirmacao)&&x.d.mensagemConfirmacao.includes(x.d.numeroContrato)&&/MULTA DIARIA/.test(x.d.mensagemConfirmacao),'msg confirmacao');
+console.assert(x.d.diasAtraso===3&&x.d.juros===2.4&&x.d.totalBase===602.4&&x.d.multa===12.65&&x.d.totalAtualizado===615.05&&x.d.saldo===615.05,'multa legal 2%+mora '+JSON.stringify(x.d));
+console.assert(/Seu contrato foi criado/.test(x.d.mensagemConfirmacao)&&x.d.mensagemConfirmacao.includes(x.d.numeroContrato)&&/MULTA DE MORA DE 2%/.test(x.d.mensagemConfirmacao),'msg confirmacao');
 const ct1=x.d;
 x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Outro',telefone:'35999997777',valor:300,prazo:15,data:dAgo(0),numeroContrato:ct1.numeroContrato,optIn:true})});
 console.assert(x.d.numeroContrato!==ct1.numeroContrato,'numero nunca repete');
@@ -150,21 +167,21 @@ x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Tercei
 console.assert(x.d.numeroContrato!==ct2.numeroContrato,'numero excluido nao reutiliza');
 x=await req('/api/whatsapp/templates');console.assert(/parcela \{parcela\}/.test(x.d.lembrete)&&x.d.pagamento_juros,'templates padrao');
 x=await req('/api/whatsapp/queue/generate',{method:'POST',body:'{}'});
-console.assert(x.d.some(q=>q.contractId===ct1.id&&q.multa===30&&/multa de R\$10,00/.test(q.mensagem)&&q.whatsappLink.includes('wa.me')),'fila lembrete multa');
+console.assert(x.d.some(q=>q.contractId===ct1.id&&q.multa===12.65&&/multa de mora de 2%/.test(q.mensagem)&&q.whatsappLink.includes('wa.me')),'fila lembrete multa');
 x=await req('/api/whatsapp/queue/generate',{method:'POST',body:'{}'});
 console.assert(!x.d.some(q=>q.contractId===ct1.id),'fila sem duplicar no dia');
-x=await req('/api/contracts/'+ct1.id+'/payments',{method:'POST',body:JSON.stringify({valor:150})});
+x=await req('/api/contracts/'+ct1.id+'/payments',{method:'POST',body:JSON.stringify({valor:15.05})});
 console.assert(x.r.status===201&&x.d.soJuros===true&&x.d.contract.saldo===600&&/Saldo corrigido/.test(x.d.mensagem),'pagou so juros+multa saldo corrigido '+JSON.stringify(x.d));
 x=await req('/api/contracts/'+ct1.id+'/payments',{method:'POST',body:JSON.stringify({valor:600})});
 console.assert(x.d.quitou===true&&x.d.contract.saldo===0&&x.d.contract.status==='quitado'&&/QUITADO/.test(x.d.mensagem),'quitacao');
 x=await req('/api/contracts');const savedCt=x.d.find(c=>c.id===ct1.id);
-console.assert(savedCt.pago===750&&savedCt.saldo===0,'saldo persistido');
+console.assert(savedCt.pago===615.05&&savedCt.saldo===0,'saldo persistido');
 // ---- Pix opcional: settings criptografadas, cobrança QR, lembrete, webhooks idempotentes ----
 x=await req('/api/pix/settings');
 console.assert(x.d.length===5&&x.d.every(s=>!s.hasCredentials&&s.webhookUrl.includes('/api/webhooks/pix/'+s.provider+'/')),'pix settings 5 provedores '+JSON.stringify(x.d));
 const ownerId=x.d[0].webhookUrl.split('/').pop();
 x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Pix Cliente',telefone:'35999995555',whatsapp:'35999995555',email:'pix@cliente.com',cpf:'12345678901',valor:100,prazo:15,data:dAgo(15),optIn:true,status:'em dia'})});
-const ctPix=x.d;console.assert(ctPix.saldo===120,'ctPix saldo 120 '+JSON.stringify(ctPix));
+const ctPix=x.d;console.assert(ctPix.saldo===100.4,'ctPix saldo legal '+JSON.stringify(ctPix));
 x=await req('/api/whatsapp/render',{method:'POST',body:JSON.stringify({contractId:ctPix.id,kind:'lembrete'})});
 console.assert(x.d.pix===null&&x.d.pixError&&!/copia e cola/i.test(x.d.mensagem),'lembrete sem config = padrao sem Pix '+JSON.stringify(x.d));
 // gerente não edita settings
@@ -187,7 +204,7 @@ x=await req('/api/pix/settings/asaas/test',{method:'POST',body:'{}'});
 console.assert(x.d.ok===true,'teste Asaas sem cobranca '+JSON.stringify(x.d));
 // cobrança saldo + idempotência (reutiliza pendente)
 x=await req('/api/pix/charges',{method:'POST',body:JSON.stringify({contractId:ctPix.id})});
-const chAsaas=x.d;console.assert(x.r.status===201&&chAsaas.provider==='asaas'&&chAsaas.amount===120&&chAsaas.qrPayload==='ASAAS-PIX-PAYLOAD'&&chAsaas.qrImage.startsWith('data:image/png'),'cobranca Asaas QR '+JSON.stringify(chAsaas));
+const chAsaas=x.d;console.assert(x.r.status===201&&chAsaas.provider==='asaas'&&chAsaas.amount===100.4&&chAsaas.qrPayload==='ASAAS-PIX-PAYLOAD'&&chAsaas.qrImage.startsWith('data:image/png'),'cobranca Asaas QR '+JSON.stringify(chAsaas));
 x=await req('/api/pix/charges',{method:'POST',body:JSON.stringify({contractId:ctPix.id})});
 console.assert(x.d.id===chAsaas.id&&mock.asaasPayments===1,'cobranca idempotente reutiliza');
 x=await req('/api/pix/charges?contractId='+ctPix.id);
@@ -198,13 +215,13 @@ const qPix=x.d.find(q=>q.contractId===ctPix.id);
 console.assert(qPix&&qPix.pix.provider==='asaas'&&qPix.pix.qrPayload==='ASAAS-PIX-PAYLOAD'&&qPix.mensagem.includes('ASAAS-PIX-PAYLOAD'),'fila lembrete com Pix '+JSON.stringify(qPix));
 // webhook Asaas: token errado 401; certo credita 1x mesmo repetindo
 cookie='';
-x=await req('/api/webhooks/pix/asaas/'+ownerId,{method:'POST',headers:{'asaas-access-token':'errado'},body:JSON.stringify({id:'evt1',event:'PAYMENT_RECEIVED',payment:{id:'pay_asaas1',value:120}})});
+x=await req('/api/webhooks/pix/asaas/'+ownerId,{method:'POST',headers:{'asaas-access-token':'errado'},body:JSON.stringify({id:'evt1',event:'PAYMENT_RECEIVED',payment:{id:'pay_asaas1',value:100.4}})});
 console.assert(x.r.status===401,'webhook Asaas token invalido');
-x=await req('/api/webhooks/pix/asaas/'+ownerId,{method:'POST',headers:{'asaas-access-token':'wh-secret-123'},body:JSON.stringify({id:'evt1',event:'PAYMENT_RECEIVED',payment:{id:'pay_asaas1',value:120}})});
+x=await req('/api/webhooks/pix/asaas/'+ownerId,{method:'POST',headers:{'asaas-access-token':'wh-secret-123'},body:JSON.stringify({id:'evt1',event:'PAYMENT_RECEIVED',payment:{id:'pay_asaas1',value:100.4}})});
 console.assert(x.d.ok&&x.d.credited,'webhook Asaas credita '+JSON.stringify(x.d));
-x=await req('/api/webhooks/pix/asaas/'+ownerId,{method:'POST',headers:{'asaas-access-token':'wh-secret-123'},body:JSON.stringify({id:'evt1',event:'PAYMENT_RECEIVED',payment:{id:'pay_asaas1',value:120}})});
+x=await req('/api/webhooks/pix/asaas/'+ownerId,{method:'POST',headers:{'asaas-access-token':'wh-secret-123'},body:JSON.stringify({id:'evt1',event:'PAYMENT_RECEIVED',payment:{id:'pay_asaas1',value:100.4}})});
 console.assert(x.d.duplicate,'webhook Asaas duplicado');
-x=await req('/api/webhooks/pix/asaas/'+ownerId,{method:'POST',headers:{'asaas-access-token':'wh-secret-123'},body:JSON.stringify({id:'evt2',event:'PAYMENT_CONFIRMED',payment:{id:'pay_asaas1',value:120}})});
+x=await req('/api/webhooks/pix/asaas/'+ownerId,{method:'POST',headers:{'asaas-access-token':'wh-secret-123'},body:JSON.stringify({id:'evt2',event:'PAYMENT_CONFIRMED',payment:{id:'pay_asaas1',value:100.4}})});
 console.assert(x.d.ok&&!x.d.credited,'webhook Asaas 2o evento nao credita de novo');
 cookie=admCookie3;
 x=await req('/api/contracts');let savedPix=x.d.find(c=>c.id===ctPix.id);
@@ -216,7 +233,7 @@ x=await req('/api/pix/settings/mercadopago/test',{method:'POST',body:'{}'});cons
 x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'MP Cliente',telefone:'35999994444',valor:200,prazo:15,data:dAgo(0),optIn:true})});
 const ctMp=x.d;
 x=await req('/api/pix/charges',{method:'POST',body:JSON.stringify({contractId:ctMp.id,provider:'mercadopago'})});
-console.assert(x.d.qrPayload==='MP-PIX-PAYLOAD'&&x.d.amount===240&&x.d.paymentUrl.includes('mp.example'),'cobranca MP QR '+JSON.stringify(x.d));
+console.assert(x.d.qrPayload==='MP-PIX-PAYLOAD'&&x.d.amount===200.8&&x.d.paymentUrl.includes('mp.example'),'cobranca MP QR '+JSON.stringify(x.d));
 const ts=String(Date.now());
 const manifest=`id:12345;request-id:req-1;ts:${ts};`;
 const sig=crypto.createHmac('sha256','mp-wh-secret').update(manifest).digest('hex');
@@ -235,11 +252,11 @@ x=await req('/api/pix/settings/efi/test',{method:'POST',body:'{}'});console.asse
 x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Efi Cliente',telefone:'35999993333',cpf:'12345678901',valor:50,prazo:15,data:dAgo(0),optIn:true})});
 const ctEfi=x.d;
 x=await req('/api/pix/charges',{method:'POST',body:JSON.stringify({contractId:ctEfi.id,provider:'efi'})});
-const chEfi=x.d;console.assert(chEfi.qrPayload==='EFI-PIX-PAYLOAD'&&chEfi.amount===60,'cobranca Efi QR '+JSON.stringify(chEfi));
+const chEfi=x.d;console.assert(chEfi.qrPayload==='EFI-PIX-PAYLOAD'&&chEfi.amount===50.2,'cobranca Efi QR '+JSON.stringify(chEfi));
 cookie='';
-x=await req('/api/webhooks/pix/efi/'+ownerId,{method:'POST',body:JSON.stringify({pix:[{txid:chEfi.externalId,endToEndId:'E123456',valor:'60.00'}]})});
+x=await req('/api/webhooks/pix/efi/'+ownerId,{method:'POST',body:JSON.stringify({pix:[{txid:chEfi.externalId,endToEndId:'E123456',valor:'50.20'}]})});
 console.assert(x.d.ok&&x.d.credited,'webhook Efi credita apos GET cob '+JSON.stringify(x.d));
-x=await req('/api/webhooks/pix/efi/'+ownerId,{method:'POST',body:JSON.stringify({pix:[{txid:chEfi.externalId,endToEndId:'E123456',valor:'60.00'}]})});
+x=await req('/api/webhooks/pix/efi/'+ownerId,{method:'POST',body:JSON.stringify({pix:[{txid:chEfi.externalId,endToEndId:'E123456',valor:'50.20'}]})});
 console.assert(x.d.duplicate&&!x.d.credited,'webhook Efi duplicado');
 cookie=admCookie3;
 x=await req('/api/pix/charges/'+chEfi.id+'/refresh',{method:'POST',body:'{}'});
@@ -254,11 +271,11 @@ console.assert(x.d.ok===false&&x.d.needsRealCharge===true,'teste Infinite honest
 x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Inf Cliente',telefone:'35999992222',valor:80,prazo:15,data:dAgo(0),optIn:true})});
 const ctInf=x.d;
 x=await req('/api/pix/charges',{method:'POST',body:JSON.stringify({contractId:ctInf.id,provider:'infinitepay'})});
-const chInf=x.d;console.assert(chInf.paymentUrl.includes('infinite.example')&&chInf.qrPayload===null&&mock.infCentavos===9600,'cobranca Infinite link sem QR '+JSON.stringify(chInf));
+const chInf=x.d;console.assert(chInf.paymentUrl.includes('infinite.example')&&chInf.qrPayload===null&&mock.infCentavos===8032,'cobranca Infinite link sem QR '+JSON.stringify(chInf));
 cookie='';
-x=await req('/api/webhooks/pix/infinitepay/'+ownerId,{method:'POST',body:JSON.stringify({order_nsu:chInf.idempotencyKey,transaction_nsu:'txn-1',slug:'slug-1',paid_amount:9600})});
+x=await req('/api/webhooks/pix/infinitepay/'+ownerId,{method:'POST',body:JSON.stringify({order_nsu:chInf.idempotencyKey,transaction_nsu:'txn-1',slug:'slug-1',paid_amount:8032})});
 console.assert(x.d.ok&&x.d.credited,'webhook Infinite credita apos payment_check '+JSON.stringify(x.d));
-x=await req('/api/webhooks/pix/infinitepay/'+ownerId,{method:'POST',body:JSON.stringify({order_nsu:chInf.idempotencyKey,transaction_nsu:'txn-1',slug:'slug-1',paid_amount:9600})});
+x=await req('/api/webhooks/pix/infinitepay/'+ownerId,{method:'POST',body:JSON.stringify({order_nsu:chInf.idempotencyKey,transaction_nsu:'txn-1',slug:'slug-1',paid_amount:8032})});
 console.assert(x.d.duplicate,'webhook Infinite duplicado');
 cookie=admCookie3;
 x=await req('/api/contracts');savedPix=x.d.find(c=>c.id===ctInf.id);
@@ -278,7 +295,7 @@ x=await req('/api/pix/settings/paypal/test',{method:'POST',body:'{}'});console.a
 x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'PP Cliente',telefone:'35999990000',valor:50,prazo:15,data:dAgo(0),optIn:true})});
 const ctPp=x.d;
 x=await req('/api/pix/charges',{method:'POST',body:JSON.stringify({contractId:ctPp.id,provider:'paypal'})});
-const chPp=x.d;console.assert(chPp.paymentUrl.includes('paypal.example')&&chPp.qrPayload===null&&mock.ppAmount===60,'cobranca PayPal link '+JSON.stringify(chPp));
+const chPp=x.d;console.assert(chPp.paymentUrl.includes('paypal.example')&&chPp.qrPayload===null&&mock.ppAmount===50.2,'cobranca PayPal link '+JSON.stringify(chPp));
 cookie='';x=await req('/api/webhooks/pix/paypal/'+ownerId,{method:'POST',body:JSON.stringify({id:'pp-evt1',event_type:'CHECKOUT.ORDER.APPROVED',resource:{id:'PPORDER1'}})});
 console.assert(x.d.ok&&x.d.credited,'webhook PayPal captura e credita '+JSON.stringify(x.d));
 x=await req('/api/webhooks/pix/paypal/'+ownerId,{method:'POST',body:JSON.stringify({id:'pp-evt1',event_type:'CHECKOUT.ORDER.APPROVED',resource:{id:'PPORDER1'}})});
@@ -304,14 +321,14 @@ x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Devedo
 const ctNota=x.d;
 x=await req('/api/contracts/'+ctNota.id+'/promissory',{method:'POST',body:JSON.stringify({rateAA:30,testemunhas:[{nome:'T1',cpf:'11111111111'},{nome:'T2',cpf:'22222222222'}]})});
 console.assert(x.r.status===400&&/teto legal/.test(x.d.error),'acima 12% bloqueado '+JSON.stringify(x.d));
-x=await req('/api/contracts/'+ctNota.id+'/promissory',{method:'POST',body:JSON.stringify({rateAA:12,testemunhas:[{nome:'T1',cpf:'11111111111'}]})});
+x=await req('/api/contracts/'+ctNota.id+'/promissory',{method:'POST',body:JSON.stringify({testemunhas:[{nome:'T1',cpf:'11111111111'}]})});
 console.assert(x.r.status===400,'2 testemunhas obrigatorias');
-x=await req('/api/contracts/'+ctNota.id+'/promissory',{method:'POST',body:JSON.stringify({rateAA:12,testemunhas:[{nome:'Testemunha Um',cpf:'111.111.111-11'},{nome:'Testemunha Dois',cpf:'222.222.222-22'}]})});
-console.assert(x.r.status===201&&x.d.note.total===706.55&&x.d.note.cetAA===12&&x.d.note.multaPct===2,'nota 700/30d 12%aa = 706.55 '+JSON.stringify(x.d.note));
+x=await req('/api/contracts/'+ctNota.id+'/promissory',{method:'POST',body:JSON.stringify({testemunhas:[{nome:'Testemunha Um',cpf:'111.111.111-11'},{nome:'Testemunha Dois',cpf:'222.222.222-22'}]})});
+console.assert(x.r.status===201&&x.d.note.total===706.3&&x.d.note.cetAA<12&&x.d.note.multaPct===2,'nota 700/30d CET configurado = 706.30 '+JSON.stringify(x.d.note));
 console.assert(x.d.note.credor.nome.includes('CredTop')&&x.d.note.devedor.cpf==='123.456.789-09'&&x.d.signUrl.includes('/assinatura.html?token='),'credor/devedor auto + link');
 const nota=x.d,signToken=nota.signUrl.split('token=')[1];
 const savedCookie=cookie;cookie='';
-x=await req('/api/sign/'+signToken);console.assert(x.d.note.total===706.55&&x.d.note.texto.includes('CET'),'sign GET texto/CET');
+x=await req('/api/sign/'+signToken);console.assert(x.d.note.total===706.3&&x.d.note.texto.includes('CET'),'sign GET texto/CET');
 const selfie='data:image/jpeg;base64,'+Buffer.from('fake-jpeg-selfie').toString('base64');
 x=await req('/api/sign/'+signToken,{method:'POST',body:JSON.stringify({cpf:'12345678909',code:'000000',selfie})});
 console.assert(x.r.status===400,'codigo errado bloqueia');
@@ -333,13 +350,13 @@ console.assert(x.r.status===400&&/acima de R\$ 600/.test(x.d.error),'<=600 sem p
 
 
 // Minuta DOC editável: baixar, subir editada, validar teto/conteúdo, assinatura opcional
-x=await req('/api/contracts/'+ctNota.id+'/minuta',{method:'POST',body:JSON.stringify({rateAA:12,testemunhas:[{nome:'Testemunha Um',cpf:'111.111.111-11'},{nome:'Testemunha Dois',cpf:'222.222.222-22'}]})});
-console.assert(x.r.status===201&&x.d.minuta.total===706.55&&x.d.docUrl.includes('/doc'),'minuta gerada '+JSON.stringify(x.d));
+x=await req('/api/contracts/'+ctNota.id+'/minuta',{method:'POST',body:JSON.stringify({testemunhas:[{nome:'Testemunha Um',cpf:'111.111.111-11'},{nome:'Testemunha Dois',cpf:'222.222.222-22'}]})});
+console.assert(x.r.status===201&&x.d.minuta.total===706.3&&x.d.docUrl.includes('/doc'),'minuta gerada '+JSON.stringify(x.d));
 const minutaId=x.d.minuta.id;
 const docRes=await fetch(base+x.d.docUrl,{headers:{Cookie:cookie}});
 const docText=await docRes.text();
-console.assert(docRes.status===200&&docText.includes('MUTUO')&&docText.includes('706,55')&&docText.includes('CET'),'DOC editavel baixa');
-const burlada=docText.replace('706,55','910,00').replace('12% ao ano','30% ao ano');
+console.assert(docRes.status===200&&docText.includes('MUTUO')&&docText.includes('706,30')&&docText.includes('CET'),'DOC editavel baixa');
+const burlada=docText.replace('706,30','910,00').replace(/11,517371% ao ano/g,'30% ao ano');
 x=await req('/api/minuta/'+minutaId+'/upload',{method:'POST',body:JSON.stringify({content:burlada,assinar:true})});
 console.assert(x.r.status===422&&/recusada/.test(x.d.error),'minuta burlada recusada '+JSON.stringify(x.d));
 const semCet=docText.replace(/CET[^<]*/g,'');
@@ -350,4 +367,4 @@ console.assert(x.r.status===200&&x.d.minuta.status==='validada'&&!x.d.sign,'minu
 x=await req('/api/minuta/'+minutaId+'/upload',{method:'POST',body:JSON.stringify({content:docText,assinar:true})});
 console.assert(x.r.status===200&&x.d.sign.signUrl.includes('/assinatura.html?token=')&&x.d.sign.code,'assinatura opcional apos validar');
 
-console.log('TESTES OK: contrato numero unico, multa R$10/dia, templates/fila WhatsApp, pagamento juros/quitação, setup ADM, login, token outro aparelho, uso único, análise, CRUD, relatório, CORS, revenda isolada/aprovação/permissões, Pix Asaas/MP/Efi/InfinitePay/PayPal, plano grátis sem vencimento, promissória/minuta DOC editável validação anti-burla teto12/CET/multa2/assinatura/PDF (settings criptografadas, QR/link, lembrete, webhooks idempotentes, isolamento)');server.close();mockServer.close()})().catch(e=>{console.error(e);process.exit(1)});
+console.log('TESTES OK: contrato numero unico, condicoes primeiro acesso revenda/ADM teto12/CET/multa2, multa legal, templates/fila WhatsApp, pagamento juros/quitação, setup ADM, login, token outro aparelho, uso único, análise, CRUD, relatório, CORS, revenda isolada/aprovação/permissões, Pix Asaas/MP/Efi/InfinitePay/PayPal, plano grátis sem vencimento, promissória/minuta DOC editável validação anti-burla teto12/CET/multa2/assinatura/PDF (settings criptografadas, QR/link, lembrete, webhooks idempotentes, isolamento)');server.close();mockServer.close()})().catch(e=>{console.error(e);process.exit(1)});

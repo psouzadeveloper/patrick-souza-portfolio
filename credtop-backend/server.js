@@ -56,18 +56,18 @@ const moneyBR=v=>'R$ '+(+v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,m
 const dateBR=d=>d?String(d).slice(0,10).split('-').reverse().join('/'):'';
 const dateLong=d=>{if(!d)return'';const dt=new Date(String(d).slice(0,10)+'T12:00:00Z');return dt.toLocaleDateString('pt-BR',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})};
 function contractCalc(c,todayStr=now().slice(0,10)){
- const valor=+c.valor||0,rate=RATES[c.prazo]??(+c.taxa||0),juros=+(valor*rate).toFixed(2);
+ const valor=+c.valor||0,rate=c.taxa!==undefined&&c.taxa!==null?+c.taxa:(RATES[c.prazo]??0),juros=c.juros!==undefined&&c.juros!==null?+c.juros:+(valor*rate).toFixed(2);
  const base=+(c.totalBase??c.total??(valor+juros)).toFixed(2);
  let venc=c.vencimento?String(c.vencimento).slice(0,10):null;
  if(!venc&&c.data){const d=new Date(String(c.data).slice(0,10)+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+(+c.prazo||0));venc=d.toISOString().slice(0,10)}
  const quitado=['quitado','cancelado','excluido','finalizado'].includes(c.status)||c.recebido===true&&!(c.pagamentos||[]).length;
  const diasAtraso=(!quitado&&venc&&venc<todayStr)?Math.round((Date.parse(todayStr)-Date.parse(venc))/864e5):0;
- const multa=diasAtraso*MULTA_DIA,totalAtualizado=+(base+multa).toFixed(2);
+ const multa=c.multaPct!==undefined&&c.multaPct!==null?(diasAtraso?+(base*Math.min(2,+c.multaPct||0)/100+base*0.01*diasAtraso/30).toFixed(2):0):diasAtraso*MULTA_DIA,totalAtualizado=+(base+multa).toFixed(2);
  const pagamentos=Array.isArray(c.pagamentos)?c.pagamentos:[];
  let pago=+pagamentos.reduce((a,x)=>a+(+x.valor||0),0).toFixed(2);
  if(c.recebido===true&&!pagamentos.length)pago=base;
  const saldo=Math.max(0,+(totalAtualizado-pago).toFixed(2));
- return{juros,totalBase:base,vencimento:venc,diasAtraso,multaDiaria:MULTA_DIA,multa,totalAtualizado,pago,saldo,parcelas:+c.parcelas||1}}
+ return{juros,totalBase:base,vencimento:venc,diasAtraso,multaDiaria:c.multaPct!=null?0:MULTA_DIA,multaPct:c.multaPct!=null?Math.min(2,+c.multaPct||0):null,cetAA:c.cetAA??null,multa,totalAtualizado,pago,saldo,parcelas:+c.parcelas||1}}
 function enrichContract(c){const k=contractCalc(c);return{...c,...k,total:k.totalBase,whatsapp:c.whatsapp||c.telefone||'',optIn:!!(c.optIn??c.optin)}}
 function reserveNumber(owner,contractId,wanted){const existing=db.prepare('SELECT number FROM contract_numbers WHERE contract_id=?').get(contractId);if(existing)return existing.number;
  const tryNum=n=>{try{db.prepare('INSERT INTO contract_numbers VALUES(?,?,?,?)').run(String(n),owner,contractId,now());return String(n)}catch{return null}};
@@ -83,6 +83,35 @@ function reserveNumber(owner,contractId,wanted){const existing=db.prepare('SELEC
    Advogado/Contador: acima do teto é BLOQUEADO no servidor. */
 const MAX_RATE_AA=12;
 function creditorProfile(owner){return ent(owner,'creditor_profile')[0]||{id:'profile',nome:'',documento:'',endereco:'',cidadeUf:''}}
+/* Condições de trabalho por dono (ADM/revenda): dias de recebimento + % do período.
+   Advogado/Contador: CET anualizado <=12%/ano (mútuo civil), multa de mora 2% (CDC),
+   mora 1%/mês. Acima do teto o servidor bloqueia; contrato guarda snapshot. */
+const maxPctForDays=d=>(Math.pow(1+MAX_RATE_AA/100,d/365)-1)*100;
+const cetFor=(days,percent)=>(Math.pow(1+percent/100,365/days)-1)*100;
+function lendingView(owner){const saved=ent(owner,'lending_settings').find(x=>x.id==='lending');
+ if(saved&&saved.configured)return saved;
+ return{id:'lending',configured:false,multaPct:2,moraMesPct:1,maxRateAA:MAX_RATE_AA,
+  terms:[15,20,30].map(days=>({days,percent:+maxPctForDays(days).toFixed(3),maxPercent:+maxPctForDays(days).toFixed(3),cetAA:MAX_RATE_AA}))}}
+function validateLending(b){const terms=Array.isArray(b.terms)?b.terms:[];
+ if(!terms.length||terms.length>6)throw Object.assign(Error('Informe de 1 a 6 opções de dias de recebimento'),{status:400});
+ if(b.multaPct!==undefined&&+b.multaPct>2)throw Object.assign(Error('Multa de mora acima de 2% é bloqueada (CDC)'),{status:400});
+ const seen=new Set(),out=[];
+ for(const t of terms){const days=+t.days,percent=+t.percent;
+  if(!Number.isInteger(days)||days<1||days>365)throw Object.assign(Error('Dias de recebimento devem ser inteiro entre 1 e 365'),{status:400});
+  if(seen.has(days))throw Object.assign(Error('Dias de recebimento duplicados: '+days),{status:400});seen.add(days);
+  if(!(percent>=0))throw Object.assign(Error('Porcentagem inválida para '+days+' dias'),{status:400});
+  const max=maxPctForDays(days),cet=cetFor(days,percent);
+  if(percent>max+1e-9||cet>MAX_RATE_AA+1e-6)throw Object.assign(Error(`Porcentagem de ${percent}% em ${days} dias equivale a CET de ${cet.toFixed(2)}% ao ano, acima do teto legal de 12% ao ano (máximo ${max.toFixed(3)}% nesse prazo)`),{status:400});
+  out.push({days,percent:+percent.toFixed(6),maxPercent:+max.toFixed(6),cetAA:+cet.toFixed(6)})}
+ return{id:'lending',configured:true,terms:out.sort((a,b)=>a.days-b.days),multaPct:2,moraMesPct:1,maxRateAA:MAX_RATE_AA,updatedAt:now()}}
+function applyLending(owner,c){const cfg=lendingView(owner);
+ if(!cfg.configured)throw Object.assign(Error('Primeiro acesso: configure as porcentagens e os dias de recebimento antes de criar contratos'),{status:403,code:'LENDING_SETUP_REQUIRED'});
+ const term=cfg.terms.find(t=>t.days===+c.prazo);
+ if(!term)throw Object.assign(Error('Prazo de '+c.prazo+' dias não está nas opções configuradas ('+cfg.terms.map(t=>t.days).join(', ')+' dias)'),{status:400});
+ const valor=+c.valor||0,juros=+(valor*term.percent/100).toFixed(2);
+ Object.assign(c,{prazo:term.days,taxa:term.percent/100,percent:term.percent,juros,totalBase:+(valor+juros).toFixed(2),
+  total:+(valor+juros).toFixed(2),cetAA:term.cetAA,rateAA:term.cetAA,multaPct:2,moraMesPct:1,
+  lendingTerm:{days:term.days,percent:term.percent,cetAA:term.cetAA}});return c}
 function noteCalc(valor,dias,rateAA){const juros=+(valor*(Math.pow(1+rateAA/100,dias/365)-1)).toFixed(2);
  return{juros,total:+(valor+juros).toFixed(2),cetAA:rateAA,multaPct:2,moraMesPct:1}}
 function noteText(n){const c=n.credor,d=n.devedor;
@@ -167,15 +196,15 @@ function validateMinuta(min,content){const text=stripDoc(content),low=text.toLow
  return{ok:!erros.length,erros,text}}
 
 const WA_DEFAULTS={
- confirmacao:`👋 Olá {nome} !\n\nSeu contrato foi criado, veja os detalhes!\n📆 Data: {data}\n\n🔢 Nº do contrato: {contrato}\n💵 Valor: {valor}\n🔢 Nº Parcelas: {parcelas}\n📅 Vencimento: {vencimento}\n💰 Total a pagar: {total}\n\nDINHEIRO EMPRESTADO NAO É DADO, NAO ATRAZE PRA NAO GERAR CONSTRANGIMENTO E MULTA DIARIA NO VALOR DE R$ 10,00`,
- lembrete:`Falaê, {nome}!\n\nEstou entrando em contato sobre a parcela {parcela}/{parcelas} do contrato #{contrato}.\n\n📋 *Detalhes da Parcela*\nValor: {valor}\nVencimento: {vencimentoLongo}\n{atrasoInfo}\nRealize o pagamento até a data de vencimento para evitar juros e multas.\nMantenha seu crédito em dia e continue aproveitando nossos serviços!\n\nLembrando que a cada dia de atraso gera uma multa de R$10,00\n\nOBRIGADO`,
+ confirmacao:`👋 Olá {nome} !\n\nSeu contrato foi criado, veja os detalhes!\n📆 Data: {data}\n\n🔢 Nº do contrato: {contrato}\n💵 Valor: {valor}\n🔢 Nº Parcelas: {parcelas}\n📅 Vencimento: {vencimento}\n💰 Total a pagar: {total}\n\nDINHEIRO EMPRESTADO NAO É DADO, NAO ATRAZE PRA NAO GERAR CONSTRANGIMENTO E MULTA DE MORA DE 2% + JUROS DE MORA DE 1% AO MES`,
+ lembrete:`Falaê, {nome}!\n\nEstou entrando em contato sobre a parcela {parcela}/{parcelas} do contrato #{contrato}.\n\n📋 *Detalhes da Parcela*\nValor: {valor}\nVencimento: {vencimentoLongo}\n{atrasoInfo}\nRealize o pagamento até a data de vencimento para evitar juros e multas.\nMantenha seu crédito em dia e continue aproveitando nossos serviços!\n\nLembrando: atraso gera multa de mora de 2% + juros de mora de 1% ao mês\n\nOBRIGADO`,
  pagamento:`👋 Olá {nome}!\n\n✅ Pagamento recebido!\n🔢 Contrato: #{contrato}\n💵 Valor pago: {valorPago}\n📆 Data: {dataPagamento}\n\n💰 Saldo restante da dívida: {saldo}\n{statusPagamento}\n\nObrigado!`,
  pagamento_quitado:`👋 Olá {nome}!\n\n✅ Pagamento recebido e contrato QUITADO! 🎉\n🔢 Contrato: #{contrato}\n💵 Valor pago: {valorPago}\n📆 Data: {dataPagamento}\n\n💰 Saldo restante da dívida: R$ 0,00\nSua dívida foi quitada. Obrigado pela confiança!`,
  plano_7:`👋 Olá {nome}!\n\n⏰ Seu plano CredTop {plano} vence em 7 dias ({vencimento}).\n💵 Valor: {valor}\nRenove para continuar usando o sistema sem interrupção. Obrigado!`,
  plano_3:`👋 Olá {nome}!\n\n⏰ Seu plano CredTop {plano} vence em 3 dias ({vencimento}).\n💵 Valor: {valor}\nRenove para continuar usando o sistema sem interrupção. Obrigado!`,
  plano_1:`👋 Olá {nome}!\n\n🚨 Seu plano CredTop {plano} vence amanhã ({vencimento}).\n💵 Valor: {valor}\nRenove hoje para não perder o acesso. Obrigado!`,
  plano_vencido:`👋 Olá {nome}!\n\n🚨 Seu plano CredTop {plano} venceu em {vencimento}.\n💵 Valor para renovar: {valor}\nFale com a gente para reativar seu acesso. Obrigado!`,
- pagamento_juros:`👋 Olá {nome}!\n\n✅ Pagamento recebido!\n🔢 Contrato: #{contrato}\n💵 Valor pago: {valorPago}\n📆 Data: {dataPagamento}\n\nEsse pagamento cobriu {cobriu} (juros de {juros}{multaInfo}).\n💰 Saldo corrigido restante da dívida: {saldo}\n📅 Vencimento: {vencimento}\n\nLembrando que a cada dia de atraso gera uma multa de R$10,00.\nObrigado!`};
+ pagamento_juros:`👋 Olá {nome}!\n\n✅ Pagamento recebido!\n🔢 Contrato: #{contrato}\n💵 Valor pago: {valorPago}\n📆 Data: {dataPagamento}\n\nEsse pagamento cobriu {cobriu} (juros de {juros}{multaInfo}).\n💰 Saldo corrigido restante da dívida: {saldo}\n📅 Vencimento: {vencimento}\n\nLembrando: atraso gera multa de mora de 2% + juros de mora de 1% ao mês.\nObrigado!`};
 function waTemplates(owner){const rows=ent(owner,'wa_templates');const saved=rows.find(x=>x.id==='templates')||rows[0]||{};
  return{...WA_DEFAULTS,...(saved.templates||saved)}}
 function renderWa(owner,kind,c,extra={}){const k=contractCalc(c),tpl=waTemplates(owner)[kind]||WA_DEFAULTS.lembrete;
@@ -696,7 +725,10 @@ async function api(req,res,p){
   if(m!=='GET'&&!['admin','reseller','gerente'].includes(u.role)&&!(u.role==='cobrador'&&m==='PUT'&&type==='contracts'))return err(res,403,'Sem permissão de escrita');
   if(m==='GET'&&!eid){let rows=ent(owner,type);if(type==='contracts')rows=rows.map(enrichContract);
    return send(res,200,rows)}
-  if(m==='POST'){if(type==='contracts'&&u.role==='reseller'){const lim=PLANS[u.plan]?.limit??4;
+  if(m==='POST'){if(type==='contracts'){const existing=b.id?ent(owner,type).find(x=>x.id===b.id):null;
+    if(existing){for(const k of['valor','prazo','taxa','percent','juros','totalBase','total','cetAA','rateAA','multaPct','moraMesPct','lendingTerm'])if(existing[k]!==undefined)b[k]=existing[k]}
+    else{try{applyLending(owner,b)}catch(e){return err(res,e.status||400,e.message)}}}
+   if(type==='contracts'&&u.role==='reseller'){const lim=PLANS[u.plan]?.limit??4;
     if(ent(owner,'contracts').filter(c=>!['cancelado','excluido'].includes(c.status)).length>=lim)return err(res,403,'Limite de contratos do plano atingido')}
    if(type==='contracts'){b.id=b.id||id();b.numeroContrato=reserveNumber(owner,b.id,b.numeroContrato);b.parcelas=+b.parcelas||1;
     if(b.optIn===undefined)b.optIn=!!b.optin;const saved=saveEnt(owner,type,b);
@@ -705,11 +737,16 @@ async function api(req,res,p){
     return send(res,201,{...full,mensagemConfirmacao:renderWa(owner,'confirmacao',saved),whatsappLink:waLink(saved.telefone||saved.whatsapp,renderWa(owner,'confirmacao',saved))})}
    return send(res,201,saveEnt(owner,type,b))}
   if(m==='PUT'&&eid){if(type==='contracts'){const old=ent(owner,type).find(x=>x.id===eid);
+     if(old)for(const k of['valor','prazo','taxa','percent','juros','totalBase','total','cetAA','rateAA','multaPct','moraMesPct','lendingTerm'])if(old[k]!==undefined)b[k]=old[k];
      b.numeroContrato=reserveNumber(owner,eid,old?.numeroContrato||b.numeroContrato)}
     const saved=saveEnt(owner,type,{...b,id:eid});return send(res,200,type==='contracts'?enrichContract(saved):saved)}
   if(m==='DELETE'&&eid){db.prepare('DELETE FROM entities WHERE owner_id=? AND type=? AND id=?').run(owner,type,eid);return send(res,200,{ok:true})}}
 
 
+ // Condições de trabalho: primeiro acesso ADM/revenda (obrigatório p/ contratos)
+ if(p==='/api/lending-settings'&&m==='GET')return send(res,200,lendingView(owner));
+ if(p==='/api/lending-settings'&&m==='PUT'){if(!['admin','reseller'].includes(u.role))return err(res,403,'Só ADM/revendedor configura porcentagens e dias');
+  try{return send(res,200,saveEnt(owner,'lending_settings',validateLending(b)))}catch(e){return err(res,e.status||400,e.message)}}
  // Credor (CNPJ empresa ou CPF nome) do cadastro do painel — ADM/revenda editam
  if(p==='/api/creditor-profile'&&m==='GET')return send(res,200,creditorProfile(owner));
  if(p==='/api/creditor-profile'&&m==='PUT'){if(!['admin','reseller'].includes(u.role))return err(res,403,'Só ADM/revendedor edita o credor');
@@ -724,8 +761,10 @@ async function api(req,res,p){
  if(mm&&m==='POST'){if(!['admin','reseller','gerente'].includes(u.role))return err(res,403,'Sem permissão');
   const c=ent(owner,'contracts').find(x=>x.id===mm[1]);if(!c)return err(res,404,'Contrato não encontrado');
   if(!(+c.valor>600))return err(res,400,'Nota promissória com garantia é só para valor acima de R$ 600');
-  const rateAA=b.rateAA===undefined?12:+b.rateAA;
-  if(!(rateAA>=0)||rateAA>MAX_RATE_AA)return err(res,400,'Juros acima do teto legal de 12% ao ano são bloqueados');
+  const cfgTerm=lendingView(owner).terms.find(t=>t.days===+c.prazo);
+  const rateCap=Math.min(MAX_RATE_AA,c.cetAA??cfgTerm?.cetAA??MAX_RATE_AA);
+  const rateAA=b.rateAA===undefined?rateCap:+b.rateAA;
+  if(!(rateAA>=0)||rateAA>rateCap+1e-9)return err(res,400,'Juros acima do configurado/teto legal de '+rateCap.toFixed(2)+'% ao ano são bloqueados');
   const credor=creditorProfile(owner);
   if(!credor.nome||![11,14].includes(digits(credor.documento).length))
    return err(res,400,'Cadastre o credor (nome + CPF/CNPJ) em Configurações antes de gerar');
@@ -759,8 +798,10 @@ async function api(req,res,p){
  if(mm&&m==='POST'){if(!['admin','reseller','gerente'].includes(u.role))return err(res,403,'Sem permissão');
   const c=ent(owner,'contracts').find(x=>x.id===mm[1]);if(!c)return err(res,404,'Contrato não encontrado');
   if(!(+c.valor>600))return err(res,400,'Minuta com garantia é só para valor acima de R$ 600');
-  const rateAA=b.rateAA===undefined?12:+b.rateAA;
-  if(!(rateAA>=0)||rateAA>MAX_RATE_AA)return err(res,400,'Juros acima do teto legal de 12% ao ano são bloqueados');
+  const cfgTerm=lendingView(owner).terms.find(t=>t.days===+c.prazo);
+  const rateCap=Math.min(MAX_RATE_AA,c.cetAA??cfgTerm?.cetAA??MAX_RATE_AA);
+  const rateAA=b.rateAA===undefined?rateCap:+b.rateAA;
+  if(!(rateAA>=0)||rateAA>rateCap+1e-9)return err(res,400,'Juros acima do configurado/teto legal de '+rateCap.toFixed(2)+'% ao ano são bloqueados');
   const credor=creditorProfile(owner);
   if(!credor.nome||![11,14].includes(digits(credor.documento).length))
    return err(res,400,'Cadastre o credor (nome + CPF/CNPJ) em Configurações antes de gerar');
