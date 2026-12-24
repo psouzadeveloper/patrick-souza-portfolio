@@ -88,7 +88,7 @@ html{-webkit-text-size-adjust:100%}body{overflow-x:hidden}img,video{max-width:10
 }
 </style><style id="credtop-panel-contrast-final">body{color:#0b1f35}.muted,small,p,li,label{color:#24384f}h1,h2,h3{color:#071f38}input,select,textarea{color:#0b1f35!important}::placeholder{color:#40566d!important;opacity:1}:focus-visible{outline:3px solid #ffb020;outline-offset:3px}</style></head><body>
 <section id="login"><form class="card" id="loginForm" autocomplete="off"><div class="logo" role="img" aria-label="CredTop — Crédito com confiança"></div><h2 id="loginTitle">Área protegida</h2><p class="muted" id="loginText">Entre com seu usuário. ADM, revendedor, gerente ou cobrador: o sistema abre sua área conforme permissão. Cliente é cadastrado no contrato, sem login.</p>
-<label>Usuário / e-mail</label><input id="lu" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Digite seu usuário ou e-mail" required><label>Senha</label><input id="lp" type="password" autocomplete="off" placeholder="Digite sua senha" required>
+<label>Usuário / e-mail</label><input id="lu" name="ct_field_x7f9a" value="" readonly autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Digite seu usuário ou e-mail" required><label>Senha</label><input id="lp" name="ct_field_q4m8z" type="password" value="" readonly autocomplete="off" placeholder="Digite sua senha" required>
 <button class="btn full">Entrar</button><p style="text-align:center"><a href="../revendedor/">🤝 Quero ser revendedor — ver planos e cadastrar com token</a></p><p class="muted">Acesso seguro pelo servidor. Digite sua senha para entrar.</p></form></section>
 
 <div id="app"><aside><div class="brand"><div role="img" aria-label="CredTop — Crédito com confiança"></div></div><span class="role" id="who"></span><nav id="nav"></nav><a class="btn2" style="margin-top:18px;width:100%;display:block;text-align:center;text-decoration:none" href="../credito-cliente/">← Voltar ao site</a><button class="btn2" style="margin-top:10px;width:100%" onclick="logout()">Sair</button></aside>
@@ -130,7 +130,10 @@ function perms(u){if(!u)return[];if(u.role==='adm')return tabs.map(x=>x[0]);
  if(u.role==='gerente')return['dashboard','contratos','documentos','whatsapp','simulador','receber','despesas','cobradores','relatorios','caixa','config'];
  if(u.role==='revendedor')return['dashboard','contratos','documentos','whatsapp','simulador','receber','gerentes','cobradores','config'];
  return['dashboard','contratos','whatsapp','receber']}function homeFor(u){return 'dashboard'}
-function loginScreen(){$('#lu').value='';$('#lp').value=''}addEventListener('pageshow',loginScreen);
+let loginTouched=false,loginClearTimer=null;
+function loginScreen(){loginTouched=false;['#lu','#lp'].forEach((sel,i)=>{const el=$(sel);el.value='';el.readOnly=true;el.name='ct_field_'+Math.random().toString(36).slice(2,10)+i});clearInterval(loginClearTimer);let ticks=0;loginClearTimer=setInterval(()=>{if(!loginTouched){$('#lu').value='';$('#lp').value=''}if(++ticks>=30)clearInterval(loginClearTimer)},100)}
+['#lu','#lp'].forEach(sel=>{const el=$(sel);const unlock=()=>{if(!loginTouched){el.value=''}loginTouched=true;el.readOnly=false};el.addEventListener('pointerdown',unlock);el.addEventListener('focus',unlock);el.addEventListener('keydown',unlock)});
+loginScreen();addEventListener('pageshow',loginScreen);
 $('#loginForm').onsubmit=async e=>{e.preventDefault();let u=$('#lu').value.trim().toLowerCase(),p=await hash($('#lp').value);
  let seed=reg.users.find(x=>x.user==='patrick.adm');if(u==='patrick.adm'&&seed&&!seed.pass){seed.pass=p;saveReg()}
  let found=reg.users.find(x=>x.user===u&&x.pass===p);if(!found)return alert('Usuário/e-mail ou senha inválidos.');
