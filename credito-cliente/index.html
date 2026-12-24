@@ -124,7 +124,7 @@ document.querySelectorAll('.mobile-nav a').forEach(a=>a.addEventListener('click'
  const tp=document.querySelector('#termos p');if(tp&&s.termosText)tp.textContent=s.termosText;
  const pp=document.querySelector('#privacidade p');if(pp&&s.privacidadeText)pp.textContent=s.privacidadeText;
  const foot=document.querySelector('footer .foot b');if(foot)foot.textContent=s.brandName;
- const waNum=String(s.whatsapp||'').replace(/\D/g,'');
+ let waNum=String(s.whatsapp||'').replace(/\D/g,'');if(waNum.length===10||waNum.length===11)waNum='55'+waNum;window.__ctWa=waNum;window.__ctPlanoMsg=s.planoMsg;
  document.querySelectorAll('a[href*="wa.me/"]').forEach(a=>{if(a.id==='waPlano')return;a.href='https://wa.me/'+waNum+'?text='+encodeURIComponent(s.atendimentoMsg||'Olá!')});
  document.querySelectorAll('a').forEach(a=>{if(/falar com atendente/i.test(a.textContent)&&s.ctaText)a.textContent=s.ctaText});
  const grid=document.querySelector('#revendas .plano')?.parentElement;
@@ -133,7 +133,7 @@ document.querySelectorAll('.mobile-nav a').forEach(a=>a.addEventListener('click'
   const h=document.createElement('h3');h.textContent=p.name;const pr=document.createElement('p');const b=document.createElement('b');b.style.cssText='font-size:28px;color:#075ea8';b.textContent=p.price;pr.append(b,document.createTextNode(p.period));
   const ul=document.createElement('ul');[p.limit,...String(p.features||'').split('\n')].filter(Boolean).forEach(x=>{const li=document.createElement('li');li.textContent=x;ul.appendChild(li)});
   a.append(h,pr,ul);a.onclick=()=>escolherPlano(a);a.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();escolherPlano(a)}};return a}));
-  window.__ctPlanoMsg=s.planoMsg;window.__ctWa=waNum;escolherPlano(grid.querySelector('.plano'))}
+  escolherPlano(grid.querySelector('.plano'))}else if(document.querySelector('.plano'))escolherPlano(document.querySelector('.plano'))
 }catch(e){}})();
 </script>
 </body></html>

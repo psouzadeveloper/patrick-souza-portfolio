@@ -100,14 +100,14 @@ const SITE_DEFAULT={brandName:'CredTop',slogan:'Crédito com confiança',logoDat
  {name:'Empresarial',price:'R$ 159,90',period:'/mês',limit:'Contratos ilimitados',features:'Checklist de documentos\nDashboard\nRelatórios completos\nWhatsApp\nSuporte WhatsApp'}]};
 function siteSettings(owner){const s=ent(owner,'site_settings').find(x=>x.id==='site');return{...SITE_DEFAULT,...(s||{}),colors:{...SITE_DEFAULT.colors,...(s?.colors||{})},plans:s?.plans?.length?s.plans:SITE_DEFAULT.plans}}
 function validateSite(b){const str=(v,max)=>String(v??'').slice(0,max),color=v=>/^#[0-9a-fA-F]{6}$/.test(v||'')?v:null;
- const out={id:'site',brandName:str(b.brandName,60)||'CredTop',slogan:str(b.slogan,100),whatsapp:digits(b.whatsapp).slice(0,15),
+ const out={id:'site',brandName:str(b.brandName,60)||'CredTop',slogan:str(b.slogan,100),whatsapp:(()=>{let d=digits(b.whatsapp);if(d.length===10||d.length===11)d='55'+d;return d.slice(0,15)})(),
   colors:{primary:color(b.colors?.primary)||SITE_DEFAULT.colors.primary,accent:color(b.colors?.accent)||SITE_DEFAULT.colors.accent,
   background:color(b.colors?.background)||SITE_DEFAULT.colors.background,text:color(b.colors?.text)||SITE_DEFAULT.colors.text},
   heroEyebrow:str(b.heroEyebrow,120),heroTitle:str(b.heroTitle,180),heroSubtitle:str(b.heroSubtitle,500),ctaText:str(b.ctaText,60),
   tiposText:str(b.tiposText,800),documentosText:str(b.documentosText,800),comoText:str(b.comoText,800),faqText:str(b.faqText,800),
   revendasTitle:str(b.revendasTitle,140),revendasText:str(b.revendasText,800),termosText:str(b.termosText,3000),privacidadeText:str(b.privacidadeText,3000),
   atendimentoMsg:str(b.atendimentoMsg,800),planoMsg:str(b.planoMsg,800),logoDataUrl:''};
- if(out.whatsapp.length<10)throw Object.assign(Error('WhatsApp com DDD obrigatório'),{status:400});
+ if(!/^55\d{10,11}$/.test(out.whatsapp))throw Object.assign(Error('WhatsApp de contato inválido: informe DDD + número'),{status:400});
  if(b.logoDataUrl){const m=String(b.logoDataUrl).match(/^data:(image\/(png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
   if(!m)throw Object.assign(Error('Logo deve ser PNG, JPG ou WebP'),{status:400});
   const buf=Buffer.from(m[3],'base64');if(buf.length>500000)throw Object.assign(Error('Logo acima de 500 KB'),{status:413});
