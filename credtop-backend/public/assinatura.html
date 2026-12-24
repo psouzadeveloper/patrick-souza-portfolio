@@ -1,0 +1,34 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CredTop — Assinar nota promissória</title>
+<style>body{font-family:system-ui,sans-serif;background:#0b2a5b;margin:0;padding:16px;color:#122}
+.card{background:#fff;border-radius:16px;max-width:640px;margin:auto;padding:20px;box-shadow:0 10px 30px #0006}
+pre{white-space:pre-wrap;background:#f4f7fc;border-radius:10px;padding:12px;font-size:13px;max-height:40vh;overflow:auto}
+label{display:block;margin:12px 0 4px;font-weight:600}input{width:100%;padding:12px;border:1px solid #bbb;border-radius:10px;box-sizing:border-box;font-size:16px}
+button{width:100%;padding:14px;margin-top:16px;border:0;border-radius:12px;background:#0b5ed7;color:#fff;font-size:16px;font-weight:700}
+img{max-width:160px;border-radius:10px;margin-top:8px}.muted{color:#567;font-size:13px}</style></head>
+<body><div class="card"><h2>📜 Nota promissória digital com garantia</h2>
+<p class="muted">Leia o documento, confirme seu CPF, tire uma selfie e informe o código recebido. A assinatura registra IP, data/hora e hash do documento (Lei 14.063/2020).</p>
+<div id="doc">Carregando…</div>
+<label>Seu CPF</label><input id="cpf" inputmode="numeric" placeholder="000.000.000-00">
+<label>Selfie (foto do rosto)</label><input id="selfie" type="file" accept="image/*" capture="user"><img id="prev" alt="">
+<label>Código de assinatura</label><input id="code" inputmode="numeric" placeholder="6 dígitos">
+<button id="btn">Assinar eletronicamente</button><p id="msg" class="muted"></p></div>
+<script>
+const token=new URLSearchParams(location.search).get('token')||'';
+const $=s=>document.querySelector(s);
+fetch('/api/sign/'+token).then(r=>r.json()).then(d=>{
+ if(d.error||d.used){$('#doc').innerHTML='<b>'+(d.error||'Link já utilizado.')+'</b>';$('#btn').disabled=true;return}
+ $('#doc').innerHTML='<pre></pre>';$('#doc pre').textContent=d.note.texto;
+}).catch(()=>$('#doc').textContent='Erro ao carregar. Tente de novo.');
+$('#selfie').onchange=e=>{const f=e.target.files[0];if(f)$('#prev').src=URL.createObjectURL(f)};
+$('#btn').onclick=async()=>{
+ const f=$('#selfie').files[0];if(!f)return $('#msg').textContent='Tire a selfie para assinar.';
+ const selfie=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(f)});
+ $('#btn').disabled=true;$('#msg').textContent='Assinando…';
+ const r=await fetch('/api/sign/'+token,{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({cpf:$('#cpf').value,code:$('#code').value.trim(),selfie})});
+ const d=await r.json();
+ $('#msg').textContent=r.ok?('✅ Assinado! Hash: '+d.hash):('⚠️ '+(d.error||'Erro'));
+ if(!r.ok)$('#btn').disabled=false;
+};
+</script></body></html>

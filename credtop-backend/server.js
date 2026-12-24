@@ -76,6 +76,53 @@ function reserveNumber(owner,contractId,wanted){const existing=db.prepare('SELEC
   const got=tryNum(wanted);if(got)return got}
  for(let i=0;i<50;i++){const n=String(crypto.randomInt(100000000,1000000000));const got=tryNum(n);if(got)return got}
  throw Error('Não foi possível gerar número de contrato')}
+
+/* Nota promissória digital c/ garantia (>R$600): juros configurável até teto legal
+   12%/ano (mútuo civil), CET explícito, multa de mora 2% (CDC art.52 §1º),
+   assinatura eletrônica privada (CPF+selfie+código+IP+hash+trilha), 2 testemunhas.
+   Advogado/Contador: acima do teto é BLOQUEADO no servidor. */
+const MAX_RATE_AA=12;
+function creditorProfile(owner){return ent(owner,'creditor_profile')[0]||{id:'profile',nome:'',documento:'',endereco:'',cidadeUf:''}}
+function noteCalc(valor,dias,rateAA){const juros=+(valor*(Math.pow(1+rateAA/100,dias/365)-1)).toFixed(2);
+ return{juros,total:+(valor+juros).toFixed(2),cetAA:rateAA,multaPct:2,moraMesPct:1}}
+function noteText(n){const c=n.credor,d=n.devedor;
+ return['NOTA PROMISSORIA DIGITAL COM GARANTIA','',
+ 'No. '+n.numero+'  Contrato: #'+(n.numeroContrato||'-')+'  Emissao: '+dateBR(n.created),
+ 'Vencimento: '+dateBR(n.vencimento),'',
+ 'Credor (beneficiario): '+c.nome+' - '+(digits(c.documento).length>11?'CNPJ ':'CPF ')+(c.documento||'-'),
+ c.endereco?('Endereco: '+c.endereco+(c.cidadeUf?' - '+c.cidadeUf:'')):'',
+ 'Devedor (emitente): '+d.nome+' - CPF '+(d.cpf||'-'),
+ d.endereco?('Endereco: '+d.endereco+(d.cidadeUf?' - '+d.cidadeUf:'')):'',
+ 'Telefone: '+(d.telefone||'-'),'', 
+ 'Pelo presente instrumento, o devedor promete pagar ao credor, no vencimento acima,',
+ 'a quantia de '+moneyBR(n.total)+' ('+moneyBR(n.valor)+' de principal + '+moneyBR(n.juros)+' de juros).',
+ 'Prazo: '+n.dias+' dias. Juros remuneratorios: '+n.rateAA+'% ao ano. CET: '+n.cetAA+'% ao ano',
+ '(sem tarifas adicionais; CET = taxa efetiva anual da operacao).',
+ 'Atraso: multa de mora de 2% sobre a prestacao + juros de mora de 1% ao mes,',
+ 'sem capitalizacao vedada e sem cobranca constrangedora (CDC).','',
+ 'Garantia: '+(n.garantia||'-'),
+ 'Garantia real (hipoteca/alienacao fiduciaria) so vale contra terceiros com forma e',
+ 'registro proprios; vedado pacto comissorio (ficar automaticamente com o bem).','',
+ 'Testemunha 1: '+n.testemunhas[0].nome+' - CPF '+n.testemunhas[0].cpf,
+ 'Testemunha 2: '+n.testemunhas[1].nome+' - CPF '+n.testemunhas[1].cpf,'',
+ 'Assinatura eletronica privada do devedor (CPF + selfie + codigo + IP + hash + trilha),',
+ 'nos termos da MP 2.200-2/2001 e da Lei 14.063/2020.',
+ n.assinatura?('ASSINADO em '+n.assinatura.at+' IP '+n.assinatura.ip+' CPF '+n.assinatura.cpf):'AGUARDANDO ASSINATURA',
+ n.assinatura?('Hash da assinatura: '+n.assinatura.hash):'',
+ 'Hash do documento: '+n.hash].filter(x=>x!=='').join('\n')}
+function makePdf(text){const esc=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\\/g,'\\\\').replace(/\(/g,'\\(').replace(/\)/g,'\\)');
+ const lines=[];for(const raw of text.split('\n')){let l=raw;while(l.length>95){lines.push(l.slice(0,95));l=l.slice(95)}lines.push(l)}
+ const stream='BT /F1 11 Tf 50 800 Td 14 TL '+lines.map(l=>'('+esc(l)+') Tj T*').join(' ')+' ET';
+ const objs=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+  '<< /Length '+Buffer.byteLength(stream)+' >>\nstream\n'+stream+'\nendstream',
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+ let pdf='%PDF-1.4\n',off=[];objs.forEach((o,i)=>{off.push(Buffer.byteLength(pdf));pdf+=(i+1)+' 0 obj\n'+o+'\nendobj\n'});
+ const xref=Buffer.byteLength(pdf);pdf+='xref\n0 '+(objs.length+1)+'\n0000000000 65535 f \n'+off.map(o=>String(o).padStart(10,'0')+' 00000 n ').join('\n')+'\ntrailer\n<< /Size '+(objs.length+1)+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF';
+ return Buffer.from(pdf)}
+function publicBase(req){const base=(process.env.PUBLIC_API||'').replace(/\/$/,'');if(base)return base;
+ const proto=req.headers['x-forwarded-proto']||'http';return proto+'://'+(req.headers.host||'localhost')}
+
 const WA_DEFAULTS={
  confirmacao:`👋 Olá {nome} !\n\nSeu contrato foi criado, veja os detalhes!\n📆 Data: {data}\n\n🔢 Nº do contrato: {contrato}\n💵 Valor: {valor}\n🔢 Nº Parcelas: {parcelas}\n📅 Vencimento: {vencimento}\n💰 Total a pagar: {total}\n\nDINHEIRO EMPRESTADO NAO É DADO, NAO ATRAZE PRA NAO GERAR CONSTRANGIMENTO E MULTA DIARIA NO VALOR DE R$ 10,00`,
  lembrete:`Falaê, {nome}!\n\nEstou entrando em contato sobre a parcela {parcela}/{parcelas} do contrato #{contrato}.\n\n📋 *Detalhes da Parcela*\nValor: {valor}\nVencimento: {vencimentoLongo}\n{atrasoInfo}\nRealize o pagamento até a data de vencimento para evitar juros e multas.\nMantenha seu crédito em dia e continue aproveitando nossos serviços!\n\nLembrando que a cada dia de atraso gera uma multa de R$10,00\n\nOBRIGADO`,
@@ -467,6 +514,32 @@ async function api(req,res,p){
    const sub={instagram:b.instagram,pix:b.pix,contatos:contatos.map(c=>({nome:String(c.nome).trim(),telefone:String(c.telefone).trim(),relacao:String(c.relacao).trim()})),files,submittedAt:now()};
    db.prepare("UPDATE tokens SET status='pendente',used_at=?,submission=? WHERE token_hash=?").run(now(),JSON.stringify(sub),tk.token_hash);
    return send(res,201,{ok:true,message:'Documentos enviados'})}}
+
+ // Assinatura eletrônica da promissória: público por token uso único + código
+ mm=p.match(/^\/api\/sign\/([A-Za-z0-9_-]+)$/);
+ if(mm){const tk=db.prepare("SELECT * FROM tokens WHERE token_hash=? AND purpose='promissory_sign'").get(sha(mm[1]));
+  if(!tk)return err(res,404,'Link inválido');
+  const meta=JSON.parse(tk.meta||'{}');
+  const note=ent(tk.owner_id,'promissory_notes').find(x=>x.id===meta.noteId);
+  if(!note)return err(res,404,'Nota não encontrada');
+  if(m==='GET')return send(res,200,{status:tk.status,used:tk.status!=='ativo',note:{numero:note.numero,credor:note.credor.nome,devedor:note.devedor.nome,valor:note.valor,juros:note.juros,total:note.total,rateAA:note.rateAA,cetAA:note.cetAA,vencimento:note.vencimento,garantia:note.garantia,hash:note.hash,texto:noteText(note)}});
+  if(m==='POST'){if(tk.status!=='ativo')return err(res,410,'Link já utilizado');
+   if(sha(String(b.code||''))!==meta.codeHash)return err(res,400,'Código de assinatura inválido');
+   const cpf=digits(b.cpf);if(cpf.length!==11)return err(res,400,'CPF do devedor obrigatório (11 dígitos)');
+   if(note.devedor.cpf&&digits(note.devedor.cpf)!==cpf)return err(res,400,'CPF não confere com o cadastro do cliente');
+   const mSelfie=String(b.selfie||'').match(/^data:(image\/(jpeg|png|webp));base64,(.+)$/);
+   if(!mSelfie)return err(res,400,'Selfie obrigatória para assinar');
+   const buf=Buffer.from(mSelfie[3],'base64');if(buf.length>3e6)return err(res,413,'Selfie acima de 3MB');
+   const fn='selfie-'+crypto.randomBytes(16).toString('hex')+MIME[mSelfie[1]];
+   fs.writeFileSync(path.join(UP,fn),buf);
+   const ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();
+   const at=now(),selfieHash=sha(buf);
+   note.assinatura={cpf,ip,userAgent:String(req.headers['user-agent']||'').slice(0,300),at,selfieFile:fn,selfieHash,
+    hash:sha(note.hash+'|'+cpf+'|'+ip+'|'+at+'|'+selfieHash)};
+   note.status='assinada';saveEnt(tk.owner_id,'promissory_notes',note);
+   db.prepare("UPDATE tokens SET status='usado',used_at=?,submission=? WHERE token_hash=?")
+    .run(at,JSON.stringify({noteId:note.id,assinatura:note.assinatura}),tk.token_hash);
+   return send(res,201,{ok:true,message:'Nota promissória assinada',hash:note.assinatura.hash})}}
  mm=p.match(/^\/api\/webhooks\/pix\/([^/]+)\/([^/]+)$/);
  if(mm&&m==='POST')return pixWebhook(req,res,mm[1],decodeURIComponent(mm[2]),b);
  const u=auth(req);if(!u)return err(res,401,'Não autenticado');
@@ -593,6 +666,56 @@ async function api(req,res,p){
     const saved=saveEnt(owner,type,{...b,id:eid});return send(res,200,type==='contracts'?enrichContract(saved):saved)}
   if(m==='DELETE'&&eid){db.prepare('DELETE FROM entities WHERE owner_id=? AND type=? AND id=?').run(owner,type,eid);return send(res,200,{ok:true})}}
 
+
+ // Credor (CNPJ empresa ou CPF nome) do cadastro do painel — ADM/revenda editam
+ if(p==='/api/creditor-profile'&&m==='GET')return send(res,200,creditorProfile(owner));
+ if(p==='/api/creditor-profile'&&m==='PUT'){if(!['admin','reseller'].includes(u.role))return err(res,403,'Só ADM/revendedor edita o credor');
+  const doc=digits(b.documento);if(!String(b.nome||'').trim()||![11,14].includes(doc.length))
+   return err(res,400,'Credor: nome e CPF (11) ou CNPJ (14) obrigatórios');
+  return send(res,200,saveEnt(owner,'creditor_profile',{id:'profile',nome:String(b.nome).trim(),
+   documento:String(b.documento).trim(),tipo:doc.length===14?'CNPJ':'CPF',
+   endereco:String(b.endereco||'').trim(),cidadeUf:String(b.cidadeUf||'').trim()}))}
+ // Nota promissória digital c/ garantia: só contrato >R$600, % até 12%/ano
+ mm=p.match(/^\/api\/contracts\/([^/]+)\/promissory$/);
+ if(mm&&m==='GET')return send(res,200,ent(owner,'promissory_notes').filter(x=>x.contractId===mm[1]));
+ if(mm&&m==='POST'){if(!['admin','reseller','gerente'].includes(u.role))return err(res,403,'Sem permissão');
+  const c=ent(owner,'contracts').find(x=>x.id===mm[1]);if(!c)return err(res,404,'Contrato não encontrado');
+  if(!(+c.valor>600))return err(res,400,'Nota promissória com garantia é só para valor acima de R$ 600');
+  const rateAA=b.rateAA===undefined?12:+b.rateAA;
+  if(!(rateAA>=0)||rateAA>MAX_RATE_AA)return err(res,400,'Juros acima do teto legal de 12% ao ano são bloqueados');
+  const credor=creditorProfile(owner);
+  if(!credor.nome||![11,14].includes(digits(credor.documento).length))
+   return err(res,400,'Cadastre o credor (nome + CPF/CNPJ) em Configurações antes de gerar');
+  const cli=ent(owner,'clients').find(x=>String(x.nome||'').toLowerCase()===String(c.cliente||'').toLowerCase())||{};
+  const devedor={nome:c.cliente||cli.nome||'',cpf:c.cpf||cli.cpf||'',telefone:c.telefone||c.whatsapp||cli.telefone||'',
+   endereco:c.endereco||cli.endereco||'',cidadeUf:c.cidadeUf||cli.cidadeUf||''};
+  if(!devedor.nome)return err(res,400,'Cliente do contrato sem nome');
+  const garantia=String(b.garantia||c.garantia||'').trim();
+  if(!garantia)return err(res,400,'Descreva a garantia (bem que cobre o valor)');
+  const test=Array.isArray(b.testemunhas)?b.testemunhas:[];
+  if(test.length!==2||test.some(t=>!String(t.nome||'').trim()||digits(t.cpf).length!==11))
+   return err(res,400,'2 testemunhas com nome e CPF são obrigatórias');
+  const dias=+c.prazo||30,k=contractCalc(c),calc=noteCalc(+c.valor,dias,rateAA);
+  const note={id:id(),contractId:c.id,numeroContrato:c.numeroContrato,numero:String(crypto.randomInt(100000000,1000000000)),
+   valor:+c.valor,dias,rateAA,...calc,vencimento:k.vencimento,garantia,credor,devedor,
+   testemunhas:test.map(t=>({nome:String(t.nome).trim(),cpf:String(t.cpf).trim()})),
+   status:'aguardando_assinatura',created:now()};
+  note.hash=sha(JSON.stringify({...note,hash:undefined}));
+  saveEnt(owner,'promissory_notes',note);
+  const token=crypto.randomBytes(24).toString('base64url');
+  const code=String(crypto.randomInt(100000,1000000));
+  db.prepare('INSERT INTO tokens VALUES(?,?,?,?,?,?,?,?)').run(sha(token),'promissory_sign',owner,
+   JSON.stringify({noteId:note.id,codeHash:sha(code)}),'ativo',null,null,now());
+  const signUrl=publicBase(req)+'/assinatura.html?token='+token;
+  const msg='Olá '+devedor.nome+'! Segue sua nota promissória digital com garantia para assinatura: '+signUrl+' Código de assinatura: '+code+' Total: '+moneyBR(note.total)+' (CET '+rateAA+'% ao ano).';
+  return send(res,201,{note,signUrl,code,mensagem:msg,whatsappLink:waLink(devedor.telefone,msg),
+   pdfUrl:'/api/promissory/'+note.id+'/pdf'})}
+ mm=p.match(/^\/api\/promissory\/([^/]+)\/pdf$/);
+ if(mm&&m==='GET'){const note=ent(owner,'promissory_notes').find(x=>x.id===mm[1]);
+  if(!note)return err(res,404,'Nota não encontrada');
+  const pdf=makePdf(noteText(note));
+  res.writeHead(200,{'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="nota-promissoria-'+note.numero+'.pdf"','Content-Length':pdf.length});
+  return res.end(pdf)}
  // Pagamento (parcial/juros/quitação) com saldo corrigido + mensagem
  mm=p.match(/^\/api\/contracts\/([^/]+)\/payments$/);
  if(mm&&m==='POST'){
