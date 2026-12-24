@@ -1,3 +1,4 @@
+console.assert=(c,m)=>{if(!c)throw Error('ASSERT: '+m)};
 const fs=require('fs'),os=require('os'),path=require('path');process.env.DATA_DIR=fs.mkdtempSync(path.join(os.tmpdir(),'credtop-'));delete process.env.ADMIN_PASSWORD;process.env.PORT='0';
 const {server}=require('./server');let cookie='';
 async function req(p,o={}){const r=await fetch(base+p,{...o,headers:{'Content-Type':'application/json',Cookie:cookie,...o.headers}});const c=r.headers.get('set-cookie');if(c)cookie=c.split(';')[0];const d=await r.json().catch(()=>({}));return{r,d}}
@@ -47,11 +48,42 @@ x=await req('/api/resellers');console.assert(x.r.status===403,'revenda sem reven
 x=await req('/api/tokens',{method:'POST',body:JSON.stringify({purpose:'reseller'})});console.assert(x.r.status===403,'revenda nao convida revenda');
 x=await req('/api/tokens',{method:'POST',body:JSON.stringify({purpose:'docs',clientName:'Cliente da Revenda',whatsapp:'35977776666'})});
 console.assert(x.r.status===201&&x.d.token,'revenda gera token documentos proprio');
-x=await req('/api/users',{method:'POST',body:JSON.stringify({username:'gerente-x',password:'gerente-123',role:'gerente'})});
-console.assert(x.r.status===403,'revenda nao cria gerente');
+x=await req('/api/users',{method:'POST',body:JSON.stringify({name:'Ger Rev',username:'gerente-x',password:'gerente-123',role:'gerente'})});
+console.assert(x.r.status===201&&x.d.role==='gerente','revenda cria gerente proprio '+JSON.stringify(x.d));
+const revGerente=x.d;
+x=await req('/api/users',{method:'POST',body:JSON.stringify({name:'Cob Rev',username:'cob-rev',password:'cobrador-123',role:'cobrador',whatsapp:'35911112222'})});
+console.assert(x.r.status===201&&x.d.role==='cobrador','revenda cria cobrador proprio');
+x=await req('/api/users',{method:'POST',body:JSON.stringify({name:'Cli',username:'cli-x',password:'cliente-123',role:'cliente'})});
+console.assert(x.r.status===400,'cliente nao e usuario do painel');
+let revCookie=cookie;cookie='';
+x=await req('/api/auth/login',{method:'POST',body:JSON.stringify({login:'GERENTE-X',password:'gerente-123'})});
+console.assert(x.r.status===200&&x.d.user.role==='gerente'&&x.d.user.owner_role==='reseller','gerente da revenda entra '+JSON.stringify(x.d));
+x=await req('/api/clients');console.assert(x.d.length===1&&x.d[0].nome==='Cliente da Revenda','gerente ve dados isolados da revenda');
+x=await req('/api/users');console.assert(x.d.length===1&&x.d[0].role==='cobrador','gerente lista cobradores do dono');
+cookie='';
+x=await req('/api/auth/login',{method:'POST',body:JSON.stringify({login:'cob-rev',password:'cobrador-123'})});
+console.assert(x.r.status===200&&x.d.user.role==='cobrador','cobrador da revenda entra');
+cookie=revCookie;
 cookie=admCookie;
 x=await req('/api/clients');console.assert(x.d.length===1&&x.d[0].nome==='Cliente Teste','ADM nao mistura cliente da revenda');
 
+// ADM cria gerente/cobrador que entram; alertas plano revenda 7/3/1/vencido
+x=await req('/api/users',{method:'POST',body:JSON.stringify({name:'Ger ADM',username:'ger-adm',password:'gerente-123',role:'gerente'})});
+console.assert(x.r.status===201,'ADM cria gerente');
+let admCookie2=cookie;cookie='';
+x=await req('/api/auth/login',{method:'POST',body:JSON.stringify({login:'ger-adm',password:'gerente-123'})});
+console.assert(x.r.status===200&&x.d.user.role==='gerente','gerente ADM entra');
+cookie=admCookie2;
+const inDays=n=>new Date(Date.now()+n*864e5).toISOString().slice(0,10);
+x=await req('/api/resellers/'+rev.id,{method:'PATCH',body:JSON.stringify({plan_expires:inDays(3),opt_in:true})});
+x=await req('/api/resellers/alerts');console.assert(x.d.some(a=>a.resellerId===rev.id&&a.kind==='plano_3'&&/vence em 3 dias/.test(a.mensagem)&&a.whatsappLink.includes('wa.me')),'alerta plano 3 dias '+JSON.stringify(x.d));
+x=await req('/api/whatsapp/queue/generate-resellers',{method:'POST',body:'{}'});
+console.assert(x.d.some(q=>q.type==='plano'&&q.kind==='plano_3'&&q.optIn),'fila WhatsApp plano opt-in');
+x=await req('/api/whatsapp/queue/generate-resellers',{method:'POST',body:'{}'});
+console.assert(!x.d.some(q=>q.resellerId===rev.id),'fila plano sem duplicar');
+x=await req('/api/resellers/'+rev.id,{method:'PATCH',body:JSON.stringify({plan_expires:inDays(-1)})});
+x=await req('/api/resellers/alerts');console.assert(x.d.some(a=>a.kind==='plano_vencido'),'alerta plano vencido');
+x=await req('/api/resellers/'+rev.id,{method:'PATCH',body:JSON.stringify({plan_expires:inDays(30)})});
 // Contrato: número único, multa R$10/dia, templates, pagamento juros/quitação
 const dAgo=n=>new Date(Date.now()-n*864e5).toISOString().slice(0,10);
 x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Patrick Souza Dos Santos',telefone:'35999998888',whatsapp:'35999998888',valor:600,prazo:15,parcelas:1,data:dAgo(18),optIn:true,status:'em dia'})});
