@@ -82,6 +82,38 @@ function reserveNumber(owner,contractId,wanted){const existing=db.prepare('SELEC
    assinatura eletrônica privada (CPF+selfie+código+IP+hash+trilha), 2 testemunhas.
    Advogado/Contador: acima do teto é BLOQUEADO no servidor. */
 const MAX_RATE_AA=12;
+const SITE_DEFAULT={brandName:'CredTop',slogan:'Crédito com confiança',logoDataUrl:'',whatsapp:'5535998176644',
+ colors:{primary:'#063763',accent:'#ffb020',background:'#f6faff',text:'#16283d'},
+ heroEyebrow:'Atendimento humano • Todo o Brasil',heroTitle:'Dinheiro rápido, atendimento humano antes de contratar',
+ heroSubtitle:'Empréstimos de R$ 300 a R$ 1.500, pessoal ou com cartão de crédito. Fale com um atendente e receba as condições por escrito.',
+ ctaText:'Falar com atendente',tiposText:'Escolha a opção e receba orientação do atendente antes de contratar. Condições, CET e encargos são apresentados por escrito no contrato.',
+ documentosText:'Depois do primeiro contato no WhatsApp, o atendente envia um link exclusivo para envio dos documentos. Cada link é de uso único. Sem os documentos, o crédito não é liberado.',
+ comoText:'',faqText:'',revendasTitle:'Revendas — contrate o sistema',revendasText:'Gerencie seus próprios contratos em painel isolado, com documentos por link, equipe e lembretes.',
+ termosText:'A solicitação não garante aprovação. Antes de contratar, o cliente recebe por escrito valor, prazo, vencimento, juros, CET, multa de mora de até 2%, juros de mora e total devido. Não cobramos taxa antecipada para análise.',
+ privacidadeText:'Dados e documentos são usados para análise, contratação, cobrança e obrigações legais, com acesso restrito e links de uso único. Não vendemos dados pessoais.',
+ atendimentoMsg:'Olá! Quero fazer uma simulação com um atendente (empréstimo pessoal ou com cartão de crédito). Pode me passar as condições por escrito antes de contratar?',
+ planoMsg:'Olá! Quero o sistema.\nPlano escolhido: {plano}\nValor: {valor}\nLimite: {limite}',
+ plans:[{name:'Grátis',price:'R$ 0',period:'/sempre',limit:'Até 4 contratos',features:'Checklist de documentos\nDashboard\nRelatórios simples\nWhatsApp\nSuporte por e-mail'},
+ {name:'Básico',price:'R$ 44,90',period:'/mês',limit:'Até 40 contratos',features:'Checklist de documentos\nDashboard\nRelatórios completos\nWhatsApp\nSuporte WhatsApp'},
+ {name:'Profissional',price:'R$ 89,90',period:'/mês',limit:'Até 100 contratos',features:'Checklist de documentos\nDashboard\nRelatórios completos\nWhatsApp\nSuporte WhatsApp'},
+ {name:'Empresarial',price:'R$ 159,90',period:'/mês',limit:'Contratos ilimitados',features:'Checklist de documentos\nDashboard\nRelatórios completos\nWhatsApp\nSuporte WhatsApp'}]};
+function siteSettings(owner){const s=ent(owner,'site_settings').find(x=>x.id==='site');return{...SITE_DEFAULT,...(s||{}),colors:{...SITE_DEFAULT.colors,...(s?.colors||{})},plans:s?.plans?.length?s.plans:SITE_DEFAULT.plans}}
+function validateSite(b){const str=(v,max)=>String(v??'').slice(0,max),color=v=>/^#[0-9a-fA-F]{6}$/.test(v||'')?v:null;
+ const out={id:'site',brandName:str(b.brandName,60)||'CredTop',slogan:str(b.slogan,100),whatsapp:digits(b.whatsapp).slice(0,15),
+  colors:{primary:color(b.colors?.primary)||SITE_DEFAULT.colors.primary,accent:color(b.colors?.accent)||SITE_DEFAULT.colors.accent,
+  background:color(b.colors?.background)||SITE_DEFAULT.colors.background,text:color(b.colors?.text)||SITE_DEFAULT.colors.text},
+  heroEyebrow:str(b.heroEyebrow,120),heroTitle:str(b.heroTitle,180),heroSubtitle:str(b.heroSubtitle,500),ctaText:str(b.ctaText,60),
+  tiposText:str(b.tiposText,800),documentosText:str(b.documentosText,800),comoText:str(b.comoText,800),faqText:str(b.faqText,800),
+  revendasTitle:str(b.revendasTitle,140),revendasText:str(b.revendasText,800),termosText:str(b.termosText,3000),privacidadeText:str(b.privacidadeText,3000),
+  atendimentoMsg:str(b.atendimentoMsg,800),planoMsg:str(b.planoMsg,800),logoDataUrl:''};
+ if(out.whatsapp.length<10)throw Object.assign(Error('WhatsApp com DDD obrigatório'),{status:400});
+ if(b.logoDataUrl){const m=String(b.logoDataUrl).match(/^data:(image\/(png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if(!m)throw Object.assign(Error('Logo deve ser PNG, JPG ou WebP'),{status:400});
+  const buf=Buffer.from(m[3],'base64');if(buf.length>500000)throw Object.assign(Error('Logo acima de 500 KB'),{status:413});
+  if(!validMagic(m[1],buf))throw Object.assign(Error('Conteúdo da logo não confere com o tipo'),{status:400});
+  out.logoDataUrl='data:'+m[1]+';base64,'+buf.toString('base64')}
+ out.plans=(Array.isArray(b.plans)?b.plans:[]).slice(0,8).map(x=>({name:str(x.name,60),price:str(x.price,40),period:str(x.period,30),limit:str(x.limit,80),features:str(x.features,1000)})).filter(x=>x.name);
+ if(!out.plans.length)out.plans=SITE_DEFAULT.plans;return out}
 function creditorProfile(owner){return ent(owner,'creditor_profile')[0]||{id:'profile',nome:'',documento:'',endereco:'',cidadeUf:''}}
 /* Condições de trabalho por dono (ADM/revenda): dias de recebimento + % do período.
    Advogado/Contador: CET anualizado <=12%/ano (mútuo civil), multa de mora 2% (CDC),
@@ -564,6 +596,8 @@ const MIME={'image/jpeg':'.jpg','image/png':'.png','image/webp':'.webp','applica
 async function api(req,res,p){
  const m=req.method;let b={};if(['POST','PUT','PATCH'].includes(m))b=await body(req);
  if(p==='/api/health')return send(res,200,{ok:true,service:'credtop',environment:'production',version:'1.0.0',time:now()});
+ if(p==='/api/public/site-settings'&&m==='GET'){const adm=db.prepare("SELECT id FROM users WHERE role='admin'").get();
+  return send(res,200,adm?siteSettings(adm.id):SITE_DEFAULT)}
  if(p==='/api/public/lending-settings'&&m==='GET'){const adm=db.prepare("SELECT id FROM users WHERE role='admin'").get();
   if(!adm)return send(res,200,{configured:false,terms:[],cardTerms:[]});
   const cfg=lendingView(adm.id);
@@ -779,6 +813,9 @@ async function api(req,res,p){
   if(m==='DELETE'&&eid){db.prepare('DELETE FROM entities WHERE owner_id=? AND type=? AND id=?').run(owner,type,eid);return send(res,200,{ok:true})}}
 
 
+ if(p==='/api/site-settings'&&m==='GET')return send(res,200,siteSettings(owner));
+ if(p==='/api/site-settings'&&m==='PUT'){if(!['admin','reseller'].includes(u.role))return err(res,403,'Só ADM/revendedor edita marca e site');
+  try{return send(res,200,saveEnt(owner,'site_settings',validateSite(b)))}catch(e){return err(res,e.status||400,e.message)}}
  // Condições de trabalho: primeiro acesso ADM/revenda (obrigatório p/ contratos)
  if(p==='/api/lending-settings'&&m==='GET')return send(res,200,lendingView(owner));
  if(p==='/api/lending-settings'&&m==='PUT'){if(!['admin','reseller'].includes(u.role))return err(res,403,'Só ADM/revendedor configura porcentagens e dias');

@@ -890,5 +890,37 @@ window.__ctReq=req;window.__ctApi=API;
 /* Login sempre manual: sessão anterior não entra sozinha */
 sessionStorage.removeItem('gcMe');
 })();
+/* Marca/site editável sem código (ADM/revenda) */
+async function brandBox(){if(!['adm','revendedor'].includes(me.role))return;let s;try{s=await req('/api/site-settings')}catch(e){return}
+ const f=(id,label,val,area)=>`<label>${label}</label>${area?`<textarea id="${id}" rows="3">${esc(val||'')}</textarea>`:`<input id="${id}" value="${esc(val||'')}">`}`;
+ $('#view').insertAdjacentHTML('beforeend',`<div class="box"><h3>🎨 Marca e site — editável sem código</h3>
+ <p class="muted">Nome, logo, cores, textos, planos e mensagens do site. Condições (%/dias) ficam em “Condições de trabalho” abaixo; mensagens de contrato/lembrete/pagamento ficam na aba WhatsApp.</p>
+ <form id="brandForm"><div class="row"><div>${f('brName','Nome da marca',s.brandName)}</div><div>${f('brSlogan','Slogan',s.slogan)}</div><div>${f('brWhats','WhatsApp (com DDD)',s.whatsapp)}</div></div>
+ <label>Logo PNG/JPG/WebP até 500 KB</label><input id="brLogo" type="file" accept="image/png,image/jpeg,image/webp">
+ ${s.logoDataUrl?`<img src="${s.logoDataUrl}" alt="Logo atual" style="max-width:260px;max-height:100px;object-fit:contain;background:#fff;border-radius:12px;padding:8px">`:''}
+ <div class="row"><div><label>Cor principal</label><input id="brPrimary" type="color" value="${esc(s.colors.primary)}"></div>
+ <div><label>Cor destaque</label><input id="brAccent" type="color" value="${esc(s.colors.accent)}"></div>
+ <div><label>Fundo</label><input id="brBg" type="color" value="${esc(s.colors.background)}"></div>
+ <div><label>Texto</label><input id="brText" type="color" value="${esc(s.colors.text)}"></div></div>
+ ${f('brEyebrow','Texto pequeno do topo',s.heroEyebrow)}${f('brHeroTitle','Título principal',s.heroTitle)}${f('brHeroSub','Subtítulo principal',s.heroSubtitle,1)}
+ ${f('brCta','Texto do botão atendente',s.ctaText)}${f('brTipos','Texto Tipos de crédito',s.tiposText,1)}${f('brDocs','Texto Documentos',s.documentosText,1)}
+ ${f('brRevTitle','Título Revendas',s.revendasTitle)}${f('brRevText','Texto Revendas',s.revendasText,1)}
+ ${f('brTermos','Termos de uso',s.termosText,1)}${f('brPriv','Privacidade/LGPD',s.privacidadeText,1)}
+ ${f('brMsgAtend','Mensagem WhatsApp atendente',s.atendimentoMsg,1)}${f('brMsgPlano','Mensagem WhatsApp plano ({plano} {valor} {limite})',s.planoMsg,1)}
+ <h4>Planos do site</h4><div id="brPlans">${s.plans.map((p,i)=>`<div class="box"><b>Plano ${i+1}</b><div class="row">
+ <div><label>Nome</label><input class="bp-name" value="${esc(p.name)}"></div><div><label>Preço</label><input class="bp-price" value="${esc(p.price)}"></div>
+ <div><label>Período</label><input class="bp-period" value="${esc(p.period)}"></div><div><label>Limite</label><input class="bp-limit" value="${esc(p.limit)}"></div></div>
+ <label>Benefícios (um por linha)</label><textarea class="bp-features" rows="5">${esc(p.features)}</textarea></div>`).join('')}</div>
+ <button class="btn full">Salvar marca e site</button></form></div>`);
+ $('#brandForm').onsubmit=async e=>{e.preventDefault();let logo=s.logoDataUrl||'';const file=$('#brLogo').files[0];
+  if(file){if(file.size>500000)return alert('Logo acima de 500 KB');logo=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(file)})}
+  const plans=[...document.querySelectorAll('#brPlans .box')].map(x=>({name:x.querySelector('.bp-name').value,price:x.querySelector('.bp-price').value,period:x.querySelector('.bp-period').value,limit:x.querySelector('.bp-limit').value,features:x.querySelector('.bp-features').value}));
+  try{await req('/api/site-settings',{method:'PUT',body:JSON.stringify({brandName:$('#brName').value,slogan:$('#brSlogan').value,whatsapp:$('#brWhats').value,logoDataUrl:logo,
+   colors:{primary:$('#brPrimary').value,accent:$('#brAccent').value,background:$('#brBg').value,text:$('#brText').value},
+   heroEyebrow:$('#brEyebrow').value,heroTitle:$('#brHeroTitle').value,heroSubtitle:$('#brHeroSub').value,ctaText:$('#brCta').value,
+   tiposText:$('#brTipos').value,documentosText:$('#brDocs').value,revendasTitle:$('#brRevTitle').value,revendasText:$('#brRevText').value,
+   termosText:$('#brTermos').value,privacidadeText:$('#brPriv').value,atendimentoMsg:$('#brMsgAtend').value,planoMsg:$('#brMsgPlano').value,plans})});
+   alert('Marca e site salvos. Recarregue o site para ver.')}catch(err){alert(err.message)}}}
+const _configBrand=config;config=function(){_configBrand();brandBox()};
 </script>
 </body></html>
