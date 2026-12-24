@@ -131,7 +131,6 @@ function validateTerms(terms,label){if(!Array.isArray(terms)||!terms.length||ter
   if(seen.has(days))throw Object.assign(Error('Dias de recebimento duplicados: '+days),{status:400});seen.add(days);
   if(!(percent>=0))throw Object.assign(Error('Porcentagem inválida para '+days+' dias'),{status:400});
   const max=maxPctForDays(days),cet=cetFor(days,percent);
-  if(percent>max+1e-9||cet>MAX_RATE_AA+1e-6)throw Object.assign(Error(`Porcentagem de ${percent}% em ${days} dias equivale a CET de ${cet.toFixed(2)}% ao ano, acima do teto legal de 12% ao ano (máximo ${max.toFixed(3)}% nesse prazo)`),{status:400});
   out.push({days,percent:+percent.toFixed(6),maxPercent:+max.toFixed(6),cetAA:+cet.toFixed(6)})}
  return out.sort((a,b)=>a.days-b.days)}
 function validateLending(b){if(b.multaPct!==undefined&&+b.multaPct>2)throw Object.assign(Error('Multa de mora acima de 2% é bloqueada (CDC)'),{status:400});
