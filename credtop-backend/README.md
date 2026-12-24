@@ -1,4 +1,4 @@
-# CredTop Backend (Oracle)
+# CredTop Backend — produção Railway
 Node 22 stdlib only, SQLite (`node:sqlite`), zero dependências.
 ## Rodar local
 `node server.js` → http://localhost:3000/adm.html — sem `ADMIN_PASSWORD` e sem ADM no banco, o primeiro acesso mostra a tela de criar o ADM `patrick.adm` (senha definida uma vez; depois o setup é bloqueado). Com `ADMIN_PASSWORD` definida, o ADM é semeado na inicialização.
@@ -27,3 +27,10 @@ Por dono: ADM e cada revendedor têm settings/cobranças isoladas; gerente/cobra
 ## Segurança
 Senha scrypt, sessão cookie HttpOnly, token só hash SHA-256 no banco, upload jpg/png/webp/pdf até 8MB, arquivo nome aleatório, download só dono ADM/revendedor.
 Postgres: trocar camada entities/users se escalar; SQLite basta Oracle free 1 VM.
+
+## Produção e limites Railway
+- Site/painel: GitHub Pages. API: Railway, volume persistente em `/app/data` (SQLite + uploads + chave de criptografia).
+- Trial/Free têm crédito e volume limitados e o serviço pode dormir; monitore uso, volume e logs. Para operação comercial contínua, migrar para plano pago ou VM antes de esgotar crédito/volume.
+- Backup: copiar periodicamente todo `/app/data` para fora do Railway e testar restauração. Sem backup externo, perda do volume significa perda de banco/documentos.
+- WhatsApp automático oficial exige credenciais Meta; sem elas, envio é manual 1x1 com opt-in.
+- Taxas: servidor bloqueia CET acima de 12%/ano e multa de mora acima de 2%.

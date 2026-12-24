@@ -42,7 +42,7 @@ function canAccess(u){if(!u||u.status!=='aprovado'||u.role==='cliente')return fa
   if(!o||o.status!=='aprovado')return false;
   if(o.role==='reseller'&&o.plan!=='gratis'&&o.plan_expires&&o.plan_expires<now().slice(0,10))return false}
  return true}
-function auth(req){const m=(req.headers.cookie||'').match(/credtop_session=([^;]+)/);if(!m)return null;
+function auth(req){db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now());const m=(req.headers.cookie||'').match(/credtop_session=([^;]+)/);if(!m)return null;
  const s=db.prepare('SELECT * FROM sessions WHERE token_hash=?').get(sha(m[1]));if(!s||s.expires<Date.now())return null;
  const u=db.prepare('SELECT * FROM users WHERE id=?').get(s.user_id);
  return canAccess(u)?u:null}
@@ -50,24 +50,24 @@ const ownerOf=u=>['admin','reseller'].includes(u.role)?u.id:(u.owner_id||u.id); 
 const ent=(o,t)=>db.prepare('SELECT data FROM entities WHERE owner_id=? AND type=?').all(o,t).map(r=>JSON.parse(r.data));
 function saveEnt(o,t,obj){obj.id=obj.id||id();db.prepare('INSERT INTO entities VALUES(?,?,?,?,?,?) ON CONFLICT(owner_id,type,id) DO UPDATE SET data=excluded.data,updated=excluded.updated').run(obj.id,o,t,JSON.stringify(obj),now(),now());return obj}
 
-/* Contratos: número único global (nunca repete, mesmo se excluir), multa R$10/dia */
-const RATES={15:.20,20:.25,30:.30},MULTA_DIA=10;
+/* Contratos: número único global. Produção: teto legal CET 12%/ano; multa mora 2% + 1%/mês. */
+const legalRate=d=>Math.pow(1.12,(+d||0)/365)-1;
 const moneyBR=v=>'R$ '+(+v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const dateBR=d=>d?String(d).slice(0,10).split('-').reverse().join('/'):'';
 const dateLong=d=>{if(!d)return'';const dt=new Date(String(d).slice(0,10)+'T12:00:00Z');return dt.toLocaleDateString('pt-BR',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})};
 function contractCalc(c,todayStr=now().slice(0,10)){
- const valor=+c.valor||0,rate=c.taxa!==undefined&&c.taxa!==null?+c.taxa:(RATES[c.prazo]??0),juros=c.juros!==undefined&&c.juros!==null?+c.juros:+(valor*rate).toFixed(2);
+ const valor=+c.valor||0,rate=Math.min(c.taxa!==undefined&&c.taxa!==null?+c.taxa:legalRate(c.prazo),legalRate(c.prazo)),juros=c.juros!==undefined&&c.juros!==null?+c.juros:+(valor*rate).toFixed(2);
  const base=+(c.totalBase??c.total??(valor+juros)).toFixed(2);
  let venc=c.vencimento?String(c.vencimento).slice(0,10):null;
  if(!venc&&c.data){const d=new Date(String(c.data).slice(0,10)+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+(+c.prazo||0));venc=d.toISOString().slice(0,10)}
  const quitado=['quitado','cancelado','excluido','finalizado'].includes(c.status)||c.recebido===true&&!(c.pagamentos||[]).length;
  const diasAtraso=(!quitado&&venc&&venc<todayStr)?Math.round((Date.parse(todayStr)-Date.parse(venc))/864e5):0;
- const multa=c.multaPct!==undefined&&c.multaPct!==null?(diasAtraso?+(base*Math.min(2,+c.multaPct||0)/100+base*0.01*diasAtraso/30).toFixed(2):0):diasAtraso*MULTA_DIA,totalAtualizado=+(base+multa).toFixed(2);
+ const multa=diasAtraso?+(base*Math.min(2,c.multaPct??2)/100+base*0.01*diasAtraso/30).toFixed(2):0,totalAtualizado=+(base+multa).toFixed(2);
  const pagamentos=Array.isArray(c.pagamentos)?c.pagamentos:[];
  let pago=+pagamentos.reduce((a,x)=>a+(+x.valor||0),0).toFixed(2);
  if(c.recebido===true&&!pagamentos.length)pago=base;
  const saldo=Math.max(0,+(totalAtualizado-pago).toFixed(2));
- return{juros,totalBase:base,vencimento:venc,diasAtraso,multaDiaria:c.multaPct!=null?0:MULTA_DIA,multaPct:c.multaPct!=null?Math.min(2,+c.multaPct||0):null,cetAA:c.cetAA??null,multa,totalAtualizado,pago,saldo,parcelas:+c.parcelas||1}}
+ return{juros,totalBase:base,vencimento:venc,diasAtraso,multaDiaria:0,multaPct:Math.min(2,c.multaPct??2),cetAA:c.cetAA??null,multa,totalAtualizado,pago,saldo,parcelas:+c.parcelas||1}}
 function enrichContract(c){const k=contractCalc(c);return{...c,...k,total:k.totalBase,whatsapp:c.whatsapp||c.telefone||'',optIn:!!(c.optIn??c.optin)}}
 function reserveNumber(owner,contractId,wanted){const existing=db.prepare('SELECT number FROM contract_numbers WHERE contract_id=?').get(contractId);if(existing)return existing.number;
  const tryNum=n=>{try{db.prepare('INSERT INTO contract_numbers VALUES(?,?,?,?)').run(String(n),owner,contractId,now());return String(n)}catch{return null}};
@@ -538,7 +538,7 @@ async function pixWebhook(req,res,providerRaw,ownerId,b){
 const MIME={'image/jpeg':'.jpg','image/png':'.png','image/webp':'.webp','application/pdf':'.pdf'};
 async function api(req,res,p){
  const m=req.method;let b={};if(['POST','PUT','PATCH'].includes(m))b=await body(req);
- if(p==='/api/health')return send(res,200,{ok:true,service:'credtop',time:now()});
+ if(p==='/api/health')return send(res,200,{ok:true,service:'credtop',environment:'production',version:'1.0.0',time:now()});
  if(p==='/api/public/lending-settings'&&m==='GET'){const adm=db.prepare("SELECT id FROM users WHERE role='admin'").get();
   if(!adm)return send(res,200,{configured:false,terms:[],cardTerms:[]});
   const cfg=lendingView(adm.id);
@@ -915,11 +915,15 @@ async function api(req,res,p){
   const item={...JSON.parse(r.data),...b};db.prepare('UPDATE queue SET data=? WHERE id=?').run(JSON.stringify(item),mm[1]);return send(res,200,item)}
  return err(res,404,'Rota não encontrada')}
 const CORS=(process.env.CORS_ORIGINS||'https://psouzadeveloper.github.io').split(',');
+const hits=new Map();
+function rateLimited(req,p){if(!/^\/api\/(auth\/(login|setup|reseller-register)|docs\/|sign\/)/.test(p)||req.method!=='POST')return false;
+ const ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim(),k=ip+':'+p.split('/').slice(0,4).join('/'),nowMs=Date.now();
+ const a=(hits.get(k)||[]).filter(x=>nowMs-x<15*60e3);a.push(nowMs);hits.set(k,a);return a.length>30}
 const server=http.createServer(async(req,res)=>{const p=new URL(req.url,'http://x').pathname;
- res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
+ res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Permissions-Policy','camera=(self), microphone=(), geolocation=()');res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' https://psouzadeveloper.github.io; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");if(req.headers['x-forwarded-proto']==='https')res.setHeader('Strict-Transport-Security','max-age=31536000; includeSubDomains');
  const org=req.headers.origin;if(org&&CORS.includes(org)){res.setHeader('Access-Control-Allow-Origin',org);res.setHeader('Access-Control-Allow-Credentials','true');res.setHeader('Access-Control-Allow-Methods','GET,POST,PUT,PATCH,DELETE,OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type');res.setHeader('Vary','Origin')}
  if(req.method==='OPTIONS'){res.writeHead(204);return res.end()}
- try{if(p.startsWith('/api/'))return await api(req,res,p);
+ try{if(rateLimited(req,p))return err(res,429,'Muitas tentativas. Aguarde 15 minutos.');if(p.startsWith('/api/'))return await api(req,res,p);
   if(p==='/config.js')return send(res,200,`window.CREDTOP_API=${JSON.stringify(process.env.PUBLIC_API||'')};`,{'Content-Type':'text/javascript'});
   const fp=path.join(__dirname,'public',p==='/'?'index.html':p);
   if(fp.startsWith(path.join(__dirname,'public'))&&fs.existsSync(fp)&&fs.statSync(fp).isFile()){
