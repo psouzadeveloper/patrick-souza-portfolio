@@ -4,7 +4,7 @@ const DATA_DIR=fs.mkdtempSync(path.join(os.tmpdir(),'credtop-'));process.env.DAT
 delete process.env.ADMIN_PASSWORD;delete process.env.CREDTOP_SECRET;delete process.env.PIX_CONFIG_KEY;process.env.PORT='0';
 const {server,db}=require('./server');let cookie='';
 // Mock Pix: Asaas+MP+Efí+InfinitePay no mesmo servidor local (paths distintos)
-const mock={asaasPayments:0,asaasAmount:0,mpAmount:0,efiAmount:0,infCentavos:0,last:{}};
+const mock={asaasPayments:0,asaasAmount:0,mpAmount:0,efiAmount:0,infCentavos:0,waSends:0,last:{}};
 const mockServer=http.createServer((req,res)=>{let ch=[];req.on('data',d=>ch.push(d));req.on('end',()=>{
  let body={};try{body=ch.length?JSON.parse(Buffer.concat(ch)):{}}catch{body={raw:Buffer.concat(ch).toString()}}const p=req.url;
  const j=(code,o)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(o))};
@@ -41,12 +41,16 @@ const mockServer=http.createServer((req,res)=>{let ch=[];req.on('data',d=>ch.pus
  if(p==='/v2/checkout/orders/PPORDER1')return j(200,{id:'PPORDER1',status:'APPROVED',
   purchase_units:[{amount:{currency_code:'BRL',value:mock.ppAmount.toFixed(2)}}]});
  if(p==='/payment_check')return j(200,{paid:true,amount:mock.infCentavos,paid_amount:mock.infCentavos});
+ if(p.startsWith('/v21.0/123456789/messages')&&req.method==='POST'){mock.waSends++;
+  console.assert(req.headers.authorization==='Bearer wa-secret-123'&&body.type==='template'&&body.template.name==='pagamento_recebido'&&body.template.components[0].parameters.length===4,'mock WhatsApp oficial template');
+  return j(200,{messages:[{id:'wamid.'+mock.waSends}]})}
+ if(p.startsWith('/v21.0/123456789'))return j(200,{verified_name:'CredTop Teste',display_phone_number:'+55 35 99999-0000',quality_rating:'GREEN'});
  return j(404,{message:'mock rota '+p})})});
 async function req(p,o={}){const r=await fetch(base+p,{...o,headers:{'Content-Type':'application/json',Cookie:cookie,...o.headers}});const c=r.headers.get('set-cookie');if(c)cookie=c.split(';')[0];const d=await r.json().catch(()=>({}));return{r,d}}
 let base;(async()=>{await new Promise(r=>mockServer.listen(0,'127.0.0.1',r));
  const mockBase='http://127.0.0.1:'+mockServer.address().port;
  process.env.PIX_ASAAS_BASE=mockBase;process.env.PIX_MP_BASE=mockBase;
- process.env.PIX_EFI_BASE=mockBase;process.env.PIX_INFINITE_BASE=mockBase;process.env.PIX_PAYPAL_BASE=mockBase;
+ process.env.PIX_EFI_BASE=mockBase;process.env.PIX_INFINITE_BASE=mockBase;process.env.PIX_PAYPAL_BASE=mockBase;process.env.WHATSAPP_API_BASE=mockBase;
  await new Promise(r=>server.listen(0,'127.0.0.1',r));base='http://127.0.0.1:'+server.address().port;
 let x=await req('/api/health');console.assert(x.d.ok,'health');
 x=await req('/api/auth/setup');console.assert(x.d.needsSetup===true&&x.d.username==='patrick.adm','needsSetup');
@@ -226,6 +230,11 @@ console.assert(x.d.length===1,'lista charges do contrato');
 x=await req('/api/whatsapp/queue/generate',{method:'POST',body:'{}'});
 const qPix=x.d.find(q=>q.contractId===ctPix.id);
 console.assert(qPix&&qPix.pix.provider==='asaas'&&qPix.pix.qrPayload==='ASAAS-PIX-PAYLOAD'&&qPix.mensagem.includes('ASAAS-PIX-PAYLOAD'),'fila lembrete com Pix '+JSON.stringify(qPix));
+// WhatsApp oficial opcional: settings criptografadas, segredo nao vaza, teste Meta
+x=await req('/api/whatsapp/settings',{method:'PUT',body:JSON.stringify({enabled:true,phoneNumberId:'123456789',accessToken:'wa-secret-123',templateName:'pagamento_recebido',templateLanguage:'pt_BR',apiVersion:'v21.0'})});
+console.assert(x.d.configured&&x.d.hasAccessToken&&!JSON.stringify(x.d).includes('wa-secret'),'WhatsApp settings sem vazar '+JSON.stringify(x.d));
+x=await req('/api/whatsapp/settings/test',{method:'POST',body:'{}'});
+console.assert(x.d.ok&&x.d.verifiedName==='CredTop Teste','teste WhatsApp oficial '+JSON.stringify(x.d));
 // webhook Asaas: token errado 401; certo credita 1x mesmo repetindo
 cookie='';
 x=await req('/api/webhooks/pix/asaas/'+ownerId,{method:'POST',headers:{'asaas-access-token':'errado'},body:JSON.stringify({id:'evt1',event:'PAYMENT_RECEIVED',payment:{id:'pay_asaas1',value:100.4}})});
@@ -239,6 +248,15 @@ console.assert(x.d.ok&&!x.d.credited,'webhook Asaas 2o evento nao credita de nov
 cookie=admCookie3;
 x=await req('/api/contracts');let savedPix=x.d.find(c=>c.id===ctPix.id);
 console.assert(savedPix.saldo===0&&savedPix.status==='quitado'&&savedPix.pagamentos.length===1&&savedPix.pagamentos[0].origem==='pix-webhook','webhook quitou 1x '+JSON.stringify(savedPix.pagamentos));
+// pagamento API identificado -> mensagem automatica opt-in na fila + envio oficial 1x
+let payMsg=null;for(let i=0;i<20&&payMsg?.status!=='enviado_oficial';i++){await new Promise(r=>setTimeout(r,50));
+ x=await req('/api/whatsapp/queue');payMsg=x.d.find(q=>q.type==='pagamento_api'&&q.contractId===ctPix.id)}
+console.assert(payMsg&&payMsg.status==='enviado_oficial'&&payMsg.quitou&&payMsg.saldo===0&&/QUITADO/.test(payMsg.mensagem)&&payMsg.providerMessageId==='wamid.1'&&mock.waSends===1,'msg pagamento API enviada oficial 1x '+JSON.stringify(payMsg));
+console.assert(x.d.filter(q=>q.type==='pagamento_api'&&q.contractId===ctPix.id).length===1,'fila pagamento sem duplicar');
+const rawQueue=db.prepare("SELECT data FROM queue WHERE id=?").get(payMsg.id);
+console.assert(String(rawQueue.data).startsWith('enc:v1:')&&!String(rawQueue.data).includes('Pix Cliente'),'fila WhatsApp criptografada repouso');
+x=await req('/api/whatsapp/queue/'+payMsg.id+'/send-official',{method:'POST',body:'{}'});
+console.assert(x.d.duplicate&&mock.waSends===1,'reenvio oficial duplicado bloqueado');
 // Mercado Pago + assinatura HMAC + confirmação no provedor
 x=await req('/api/pix/settings/mercadopago',{method:'PUT',body:JSON.stringify({enabled:true,credentials:{accessToken:'mp-secret-123',webhookSecret:'mp-wh-secret',payerEmail:'pagador@teste.com'}})});
 console.assert(x.d.hasCredentials&&x.d.publicFields.payerEmail.includes('***'),'MP settings mascaradas');
@@ -276,6 +294,30 @@ x=await req('/api/pix/charges/'+chEfi.id+'/refresh',{method:'POST',body:'{}'});
 console.assert(x.d.status==='paid','refresh Efi paid');
 x=await req('/api/contracts');savedPix=x.d.find(c=>c.id===ctEfi.id);
 console.assert(savedPix.pagamentos.length===1&&savedPix.saldo===0,'Efi creditou 1x');
+// sem opt-in: pagamento credita/atualiza, mas mensagem fica bloqueada e nao envia oficial
+x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Sem Optin',telefone:'35999993232',cpf:'12345678901',valor:60,prazo:15,data:dAgo(0),optIn:false})});
+const ctSemOptin=x.d;
+x=await req('/api/pix/charges',{method:'POST',body:JSON.stringify({contractId:ctSemOptin.id,provider:'efi'})});
+const chSemOptin=x.d,waAntes=mock.waSends;
+cookie='';
+x=await req('/api/webhooks/pix/efi/'+ownerId,{method:'POST',body:JSON.stringify({pix:[{txid:chSemOptin.externalId,endToEndId:'E-SEM-OPTIN',valor:chSemOptin.amount.toFixed(2)}]})});
+console.assert(x.d.credited,'webhook sem optin credita');
+cookie=admCookie3;await new Promise(r=>setTimeout(r,100));
+x=await req('/api/whatsapp/queue');const qSemOptin=x.d.find(q=>q.type==='pagamento_api'&&q.contractId===ctSemOptin.id);
+console.assert(qSemOptin&&qSemOptin.status==='bloqueado_sem_optin'&&!qSemOptin.whatsappLink&&mock.waSends===waAntes,'sem optin nao envia '+JSON.stringify(qSemOptin));
+// pagamento API parcial identificado: saldo/status atualizam e mensagem mostra restante
+x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Parcial API',telefone:'35999993131',valor:100,prazo:15,data:dAgo(0),optIn:true})});
+const ctParcial=x.d;
+db.prepare('INSERT INTO pix_charges VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run('ch-parcial',ownerId,ctParcial.id,'efi','txparcial',40,'pending',null,null,null,null,'idem-parcial',new Date().toISOString(),new Date().toISOString());
+cookie='';
+x=await req('/api/webhooks/pix/efi/'+ownerId,{method:'POST',body:JSON.stringify({pix:[{txid:'txparcial',endToEndId:'E-PARCIAL',valor:'40.00'}]})});
+console.assert(x.d.credited,'webhook parcial credita');
+cookie=admCookie3;
+x=await req('/api/contracts');savedPix=x.d.find(c=>c.id===ctParcial.id);
+console.assert(savedPix.saldo===60.4&&savedPix.status!=='quitado'&&savedPix.pagamentos.length===1,'parcial atualiza saldo/status '+JSON.stringify(savedPix));
+let qParcial=null;for(let i=0;i<20&&qParcial?.status!=='enviado_oficial';i++){await new Promise(r=>setTimeout(r,50));
+ x=await req('/api/whatsapp/queue');qParcial=x.d.find(q=>q.type==='pagamento_api'&&q.contractId===ctParcial.id)}
+console.assert(qParcial&&qParcial.valorPago===40&&qParcial.saldo===60.4&&/Saldo restante/.test(qParcial.mensagem)&&qParcial.status==='enviado_oficial','msg parcial automatica '+JSON.stringify(qParcial));
 // InfinitePay: link sem QR, teste honesto, webhook confirma via payment_check
 x=await req('/api/pix/settings/infinitepay',{method:'PUT',body:JSON.stringify({enabled:true,credentials:{handle:'loja.teste',apiKey:'inf-secret-123'}})});
 console.assert(x.d.hasCredentials&&x.d.publicFields.handle.includes('***'),'Infinite settings');
@@ -380,4 +422,4 @@ console.assert(x.r.status===200&&x.d.minuta.status==='validada'&&!x.d.sign,'minu
 x=await req('/api/minuta/'+minutaId+'/upload',{method:'POST',body:JSON.stringify({content:docText,assinar:true})});
 console.assert(x.r.status===200&&x.d.sign.signUrl.includes('/assinatura.html?token=')&&x.d.sign.code,'assinatura opcional apos validar');
 
-console.log('TESTES OK: contrato numero unico, condicoes primeiro acesso revenda/ADM teto12/CET/multa2, multa legal, templates/fila WhatsApp, pagamento juros/quitação, setup ADM, login, token outro aparelho, uso único, análise, CRUD, relatório, CORS, revenda isolada/aprovação/permissões, Pix Asaas/MP/Efi/InfinitePay/PayPal, plano grátis sem vencimento, promissória/minuta DOC editável validação anti-burla teto12/CET/multa2/assinatura/PDF (settings criptografadas, QR/link, lembrete, webhooks idempotentes, isolamento)');server.close();mockServer.close()})().catch(e=>{console.error(e);process.exit(1)});
+console.log('TESTES OK: contrato numero unico, condicoes primeiro acesso revenda/ADM teto12/CET/multa2, multa legal, templates/fila WhatsApp, pagamento juros/quitação, setup ADM, login, token outro aparelho, uso único, análise, CRUD, relatório, CORS, revenda isolada/aprovação/permissões, Pix Asaas/MP/Efi/InfinitePay/PayPal, plano grátis sem vencimento, promissória/minuta DOC editável validação anti-burla teto12/CET/multa2/assinatura/PDF (settings criptografadas, QR/link, lembrete, webhooks idempotentes + msg pagamento automatica opt-in/oficial, isolamento)');server.close();mockServer.close()})().catch(e=>{console.error(e);process.exit(1)});

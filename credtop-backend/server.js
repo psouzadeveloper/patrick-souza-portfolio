@@ -131,6 +131,7 @@ function validateTerms(terms,label){if(!Array.isArray(terms)||!terms.length||ter
   if(seen.has(days))throw Object.assign(Error('Dias de recebimento duplicados: '+days),{status:400});seen.add(days);
   if(!(percent>=0))throw Object.assign(Error('Porcentagem inválida para '+days+' dias'),{status:400});
   const max=maxPctForDays(days),cet=cetFor(days,percent);
+  if(percent>max+1e-9||cet>MAX_RATE_AA+1e-6)throw Object.assign(Error(`Porcentagem de ${percent}% em ${days} dias equivale a CET de ${cet.toFixed(2)}% ao ano, acima do teto legal de 12% ao ano (máximo ${max.toFixed(3)}% nesse prazo)`),{status:400});
   out.push({days,percent:+percent.toFixed(6),maxPercent:+max.toFixed(6),cetAA:+cet.toFixed(6)})}
  return out.sort((a,b)=>a.days-b.days)}
 function validateLending(b){if(b.multaPct!==undefined&&+b.multaPct>2)throw Object.assign(Error('Multa de mora acima de 2% é bloqueada (CDC)'),{status:400});
@@ -264,6 +265,70 @@ function planAlert(r,owner){if(r.plan==='gratis'||!r.plan_expires)return null;co
  return{resellerId:r.id,nome:r.name,whatsapp:r.whatsapp,plan:r.plan,plan_value:r.plan_value,plan_expires:r.plan_expires,diasRestantes:dias,kind,optIn:r.opt_in!==0,mensagem,whatsappLink:r.opt_in!==0?waLink(r.whatsapp,mensagem):null}}
 function waLink(phone,msg){let tel=String(phone||'').replace(/\D/g,'');if(!tel)return null;if(tel.length<=11)tel='55'+tel;
  return 'https://wa.me/'+tel+'?text='+encodeURIComponent(msg)}
+
+/* Fila WhatsApp criptografada em repouso + envio oficial opcional (Meta Cloud API).
+   Pagamento via API: webhook/refresh credita 1x, atualiza contrato e enfileira
+   a mensagem de pagamento (opt-in) na mesma transação; envio oficial só se o
+   dono configurou credenciais próprias. Sem config: fila pendente p/ wa.me. */
+const queueParse=r=>decJson(r.data,null)||{};
+const queueAll=owner=>db.prepare('SELECT data FROM queue WHERE owner_id=? ORDER BY created DESC').all(owner).map(queueParse);
+const queueInsert=(owner,item)=>db.prepare('INSERT OR IGNORE INTO queue VALUES(?,?,?,?)').run(item.id,owner,encJson(item),item.createdAt||now());
+const queueSave=(owner,item)=>db.prepare('UPDATE queue SET data=? WHERE id=? AND owner_id=?').run(encJson(item),item.id,owner);
+const queueGet=(owner,idq)=>{const r=db.prepare('SELECT data FROM queue WHERE id=? AND owner_id=?').get(idq,owner);return r?queueParse(r):null};
+function waSettings(owner){const saved=ent(owner,'wa_settings').find(x=>x.id==='settings')||{};
+ const cfg={enabled:!!saved.enabled,phoneNumberId:String(saved.phoneNumberId||''),accessToken:String(saved.accessToken||''),
+  templateName:String(saved.templateName||''),templateLanguage:String(saved.templateLanguage||'pt_BR'),
+  apiVersion:String(saved.apiVersion||'v21.0'),updatedAt:saved.updatedAt||null};
+ if(!cfg.accessToken&&process.env.WHATSAPP_ACCESS_TOKEN&&process.env.WHATSAPP_PHONE_NUMBER_ID){
+  const u=db.prepare('SELECT role FROM users WHERE id=?').get(owner);
+  if(u?.role==='admin')Object.assign(cfg,{enabled:process.env.WHATSAPP_ENABLED!=='0',
+   phoneNumberId:process.env.WHATSAPP_PHONE_NUMBER_ID,accessToken:process.env.WHATSAPP_ACCESS_TOKEN,
+   templateName:process.env.WHATSAPP_TEMPLATE_NAME||cfg.templateName,
+   templateLanguage:process.env.WHATSAPP_TEMPLATE_LANGUAGE||cfg.templateLanguage,
+   apiVersion:process.env.WHATSAPP_API_VERSION||cfg.apiVersion})}
+ return cfg}
+const waSettingsView=owner=>{const c=waSettings(owner);return{enabled:c.enabled,phoneNumberId:c.phoneNumberId,
+ hasAccessToken:!!c.accessToken,templateName:c.templateName,templateLanguage:c.templateLanguage,
+ apiVersion:c.apiVersion,configured:!!(c.enabled&&c.phoneNumberId&&c.accessToken),updatedAt:c.updatedAt}};
+function validateWaSettings(owner,b){const old=waSettings(owner);
+ const cfg={id:'settings',enabled:b.enabled!==undefined?!!b.enabled:old.enabled,
+  phoneNumberId:digits(b.phoneNumberId!==undefined?b.phoneNumberId:old.phoneNumberId).slice(0,20),
+  accessToken:b.clearCredentials?'':(String(b.accessToken||'').trim()||old.accessToken),
+  templateName:String(b.templateName!==undefined?b.templateName:old.templateName).trim().slice(0,120),
+  templateLanguage:String(b.templateLanguage!==undefined?b.templateLanguage:old.templateLanguage).trim().slice(0,20)||'pt_BR',
+  apiVersion:String(b.apiVersion!==undefined?b.apiVersion:old.apiVersion).trim().slice(0,12)||'v21.0',updatedAt:now()};
+ if(cfg.phoneNumberId&&!/^\d{5,20}$/.test(cfg.phoneNumberId))throw Object.assign(Error('Phone Number ID deve conter só números'),{status:400});
+ if(cfg.templateName&&!/^[a-z0-9_]+$/.test(cfg.templateName))throw Object.assign(Error('Nome do template Meta: letras minúsculas, números e _'),{status:400});
+ if(!/^v\d+\.\d+$/.test(cfg.apiVersion))throw Object.assign(Error('Versão da Graph API inválida (ex.: v21.0)'),{status:400});
+ if(cfg.enabled&&(!cfg.phoneNumberId||!cfg.accessToken))throw Object.assign(Error('Para ativar: informe Phone Number ID e Access Token da Meta'),{status:400});
+ return cfg}
+const waApiBase=()=>(process.env.WHATSAPP_API_BASE||'https://graph.facebook.com').replace(/\/$/,'');
+const waSending=new Set();
+async function sendWaOfficial(owner,itemId){
+ if(waSending.has(itemId))return{sent:false,reason:'enviando',item:queueGet(owner,itemId)};
+ const item=queueGet(owner,itemId);if(!item)return{sent:false,reason:'nao_encontrado'};
+ if(item.status==='enviado_oficial')return{sent:false,duplicate:true,item};
+ if(!item.optIn||!digits(item.whatsapp))return{sent:false,reason:'sem_optin_ou_telefone',item};
+ const cfg=waSettings(owner);
+ if(!(cfg.enabled&&cfg.phoneNumberId&&cfg.accessToken))return{sent:false,reason:'nao_configurado',item};
+ waSending.add(itemId);
+ try{item.status='enviando_oficial';item.attempts=(item.attempts||0)+1;item.lastAttemptAt=now();queueSave(owner,item);
+  const to=digits(item.whatsapp).length<=11?'55'+digits(item.whatsapp):digits(item.whatsapp);
+  const payload=cfg.templateName
+   ?{messaging_product:'whatsapp',to,type:'template',template:{name:cfg.templateName,language:{code:cfg.templateLanguage},
+     components:[{type:'body',parameters:(item.templateParams||[item.nome||'',item.numeroContrato||'',moneyBR(item.valorPago||item.valor||0),moneyBR(item.saldo||0)])
+      .map(v=>({type:'text',text:String(v)}))}]}}
+   :{messaging_product:'whatsapp',to,type:'text',text:{preview_url:false,body:item.mensagem}};
+  const r=await providerReq('POST',`${waApiBase()}/${cfg.apiVersion}/${cfg.phoneNumberId}/messages`,
+   {Authorization:'Bearer '+cfg.accessToken},payload);
+  if(r.status>=400){const msg=r.json?.error?.message||('HTTP '+r.status);
+   throw Object.assign(Error('WhatsApp oficial: '+sanitize(msg,{accessToken:cfg.accessToken})),{status:502})}
+  item.status='enviado_oficial';item.sentAt=now();item.providerMessageId=r.json?.messages?.[0]?.id||null;
+  delete item.lastError;queueSave(owner,item);
+  return{sent:true,item}}
+ catch(e){item.status='erro_oficial';item.lastError=sanitize(e.message,{accessToken:cfg.accessToken});queueSave(owner,item);
+  return{sent:false,reason:'erro',error:item.lastError,item}}
+ finally{waSending.delete(itemId)}}
 /* Pix opcional por dono (ADM/revenda isolados; gerente/cobrador usam o dono).
    Credenciais AES-256-GCM; chave de env ou DATA/.pix-key (0600). Nunca logar/retornar segredo. */
 const PIX_PROVIDERS=['asaas','efi','infinitepay','mercadopago','paypal'];
@@ -298,6 +363,8 @@ function decFile(buf){if(!buf.subarray(0,6).equals(Buffer.from('CTENC1')))return
 function migrateEncryption(){try{
   for(const r of db.prepare('SELECT owner_id,type,id,data FROM entities').all())
    if(!String(r.data).startsWith('enc:v1:'))db.prepare('UPDATE entities SET data=? WHERE owner_id=? AND type=? AND id=?').run(encText(r.data),r.owner_id,r.type,r.id);
+  for(const r of db.prepare('SELECT id,data FROM queue').all())
+   if(!String(r.data).startsWith('enc:v1:'))db.prepare('UPDATE queue SET data=? WHERE id=?').run(encText(r.data),r.id);
   for(const r of db.prepare('SELECT token_hash,meta,submission FROM tokens').all())
    db.prepare('UPDATE tokens SET meta=?,submission=? WHERE token_hash=?').run(
     r.meta&&!String(r.meta).startsWith('enc:v1:')?encText(r.meta):r.meta,
@@ -459,19 +526,37 @@ async function createPixCharge(owner,c,providerOpt,req){
   return chargeView(db.prepare('SELECT * FROM pix_charges WHERE id=?').get(chargeId))}
  catch(e){db.prepare("UPDATE pix_charges SET status='failed',updated=? WHERE id=?").run(now(),chargeId);
   e.message=sanitize(e.message,creds);throw e}}
-function creditCharge(charge,origem='pix-webhook'){ // credita 1x por charge
+function creditCharge(charge,origem='pix-webhook'){ // credita 1x por charge + mensagem automática na fila
  db.exec('BEGIN IMMEDIATE');
  try{const row=db.prepare('SELECT * FROM pix_charges WHERE id=?').get(charge.id);
   const c=ent(row.owner_id,'contracts').find(x=>x.id===row.contract_id);
-  let credited=false;
+  let credited=false,queueItem=null;
   if(c&&!(c.pagamentos||[]).some(p=>p.chargeId===row.id)){
-   c.pagamentos=[...(c.pagamentos||[]),{id:id(),valor:+row.amount,data:now().slice(0,10),createdAt:now(),origem,chargeId:row.id,provider:row.provider}];
-   const k=contractCalc(c);
-   if(k.saldo<=0){c.status='quitado';c.recebido=true;c.recebidoEm=now().slice(0,10)}
+   const antes=contractCalc(c);
+   const pag={id:id(),valor:+row.amount,data:now().slice(0,10),createdAt:now(),origem,chargeId:row.id,provider:row.provider};
+   c.pagamentos=[...(c.pagamentos||[]),pag];
+   const depois=contractCalc(c);
+   const jurosMulta=+(antes.juros+antes.multa).toFixed(2);
+   const soJuros=+row.amount<=jurosMulta&&depois.saldo>0;
+   pag.cobriu=+row.amount<=antes.multa?'a multa por atraso':soJuros?'os juros':'parte do saldo';
+   if(depois.saldo<=0){c.status='quitado';c.recebido=true;c.recebidoEm=pag.data}
    else{c.recebido=false;if(c.status==='quitado')c.status='em dia'}
-   saveEnt(row.owner_id,'contracts',c);credited=true}
+   saveEnt(row.owner_id,'contracts',c);credited=true;
+   const kind=depois.saldo<=0?'pagamento_quitado':soJuros?'pagamento_juros':'pagamento';
+   const mensagem=renderWa(row.owner_id,kind,c,{valorPago:+row.amount,dataPagamento:pag.data,cobriu:pag.cobriu});
+   const phone=c.whatsapp||c.telefone||'',optIn=!!(c.optIn??c.optin);
+   queueItem={id:'paymsg-'+row.id,type:'pagamento_api',kind,contractId:c.id,numeroContrato:c.numeroContrato||c.numero||c.id,
+    nome:c.cliente||c.nome||'',whatsapp:phone,valorPago:+row.amount,saldo:depois.saldo,quitou:depois.saldo<=0,
+    provider:row.provider,chargeId:row.id,mensagem,
+    whatsappLink:optIn&&phone?waLink(phone,mensagem):null,
+    templateParams:[c.cliente||c.nome||'',String(c.numeroContrato||c.numero||c.id),moneyBR(row.amount),moneyBR(depois.saldo)],
+    status:optIn&&phone?'pendente':'bloqueado_sem_optin',optIn,createdAt:now()};
+   queueInsert(row.owner_id,queueItem)}
   db.prepare("UPDATE pix_charges SET status='paid',updated=? WHERE id=?").run(now(),row.id);
-  db.exec('COMMIT');return credited}
+  db.exec('COMMIT');
+  if(credited&&queueItem?.status==='pendente')
+   sendWaOfficial(row.owner_id,queueItem.id).catch(e=>console.error('WhatsApp oficial:',e.message));
+  return credited}
  catch(e){try{db.exec('ROLLBACK')}catch{} throw e}}
 async function adapterStatus(charge){const row=pixRow(charge.owner_id,charge.provider),creds=pixCreds(row);
  const environment=row?.environment||'production',base=pixBase(charge.provider,environment);
@@ -748,12 +833,12 @@ async function api(req,res,p){
  if(p==='/api/resellers/alerts'&&m==='GET'){if(u.role!=='admin')return err(res,403,'Só ADM');
   return send(res,200,db.prepare("SELECT * FROM users WHERE role='reseller' AND status='aprovado'").all().map(r=>planAlert(r,owner)).filter(Boolean).sort((a,b)=>a.diasRestantes-b.diasRestantes))}
  if(p==='/api/whatsapp/queue/generate-resellers'&&m==='POST'){if(u.role!=='admin')return err(res,403,'Só ADM');
-  const existing=db.prepare('SELECT data FROM queue WHERE owner_id=?').all(owner).map(r=>JSON.parse(r.data)),out=[];
+  const existing=queueAll(owner),out=[];
   for(const r of db.prepare("SELECT * FROM users WHERE role='reseller' AND status='aprovado'").all()){
    const a=planAlert(r,owner);if(!a||!a.optIn||!a.whatsapp)continue;
    if(existing.some(x=>x.type==='plano'&&x.resellerId===r.id&&x.kind===a.kind&&x.plan_expires===a.plan_expires))continue;
    const item={id:id(),type:'plano',...a,status:'pendente',createdAt:now()};
-   db.prepare('INSERT INTO queue VALUES(?,?,?,?)').run(item.id,owner,JSON.stringify(item),now());out.push(item)}
+   queueInsert(owner,item);out.push(item)}
   return send(res,201,out)}
  if(p==='/api/resellers'&&m==='GET'){if(u.role!=='admin')return err(res,403,'Só ADM');
   return send(res,200,db.prepare("SELECT * FROM users WHERE role='reseller' ORDER BY created DESC").all().map(x=>({...pub(x),contracts:ent(x.id,'contracts').length,limit:PLANS[x.plan]?.limit})))}
@@ -958,9 +1043,9 @@ async function api(req,res,p){
  // WhatsApp: templates + fila opt-in (envio manual wa.me / automação futura Cloud API)
  if(p==='/api/whatsapp/templates'&&m==='GET')return send(res,200,waTemplates(owner));
  if(p==='/api/whatsapp/templates'&&m==='POST'){const t={...waTemplates(owner),...(b.templates||b)};saveEnt(owner,'wa_templates',{id:'templates',templates:t});return send(res,201,t)}
- if(p==='/api/whatsapp/queue'&&m==='GET')return send(res,200,db.prepare('SELECT data FROM queue WHERE owner_id=? ORDER BY created DESC').all(owner).map(r=>JSON.parse(r.data)));
+ if(p==='/api/whatsapp/queue'&&m==='GET')return send(res,200,queueAll(owner));
  if(p==='/api/whatsapp/queue/generate'&&m==='POST'){const today=now().slice(0,10),out=[];
-  const existing=db.prepare('SELECT data FROM queue WHERE owner_id=?').all(owner).map(r=>JSON.parse(r.data));
+  const existing=queueAll(owner);
   for(const c0 of ent(owner,'contracts')){const c=enrichContract(c0);
    if(!c.optIn||!c.whatsapp||['quitado','cancelado','excluido'].includes(c.status)||c.saldo<=0)continue;
    const due=c.vencimento;if(!due)continue;
@@ -972,11 +1057,30 @@ async function api(req,res,p){
     valor:c.saldo,multa:c.multa,diasAtraso:c.diasAtraso,totalAtualizado:c.totalAtualizado,vencimento:due,kind,
     mensagem:r.mensagem,whatsappLink:waLink(c.whatsapp,r.mensagem),pix:r.pix,pixError:r.pixError,
     status:'pendente',optIn:true,createdAt:now()};
-   db.prepare('INSERT INTO queue VALUES(?,?,?,?)').run(item.id,owner,JSON.stringify(item),now());out.push(item)}
+   queueInsert(owner,item);out.push(item)}
   return send(res,201,out)}
+ if(p==='/api/whatsapp/settings'&&m==='GET'){if(u.role==='cobrador')return err(res,403,'Sem permissão');
+  return send(res,200,waSettingsView(owner))}
+ if(p==='/api/whatsapp/settings'&&m==='PUT'){if(!['admin','reseller'].includes(u.role))return err(res,403,'Só ADM/revendedor configura WhatsApp oficial');
+  try{saveEnt(owner,'wa_settings',validateWaSettings(owner,b));return send(res,200,waSettingsView(owner))}
+  catch(e){return err(res,e.status||400,e.message)}}
+ if(p==='/api/whatsapp/settings/test'&&m==='POST'){if(!['admin','reseller'].includes(u.role))return err(res,403,'Só ADM/revendedor testa WhatsApp oficial');
+  const cfg=waSettings(owner);
+  if(!(cfg.phoneNumberId&&cfg.accessToken))return send(res,200,{ok:false,error:'Phone Number ID/Access Token não configurados'});
+  try{const r=await providerReq('GET',`${waApiBase()}/${cfg.apiVersion}/${cfg.phoneNumberId}?fields=verified_name,display_phone_number,quality_rating`,
+    {Authorization:'Bearer '+cfg.accessToken});
+   if(r.status>=400)return send(res,200,{ok:false,error:sanitize(r.json?.error?.message||('HTTP '+r.status),{accessToken:cfg.accessToken})});
+   return send(res,200,{ok:true,verifiedName:r.json.verified_name||null,displayPhoneNumber:r.json.display_phone_number||null,qualityRating:r.json.quality_rating||null})}
+  catch(e){return send(res,200,{ok:false,error:sanitize(e.message,{accessToken:cfg.accessToken})})}}
+ mm=p.match(/^\/api\/whatsapp\/queue\/([^/]+)\/send-official$/);
+ if(mm&&m==='POST'){if(u.role==='cobrador')return err(res,403,'Sem permissão');
+  const item=queueGet(owner,decodeURIComponent(mm[1]));if(!item)return err(res,404,'Não encontrado');
+  return send(res,200,await sendWaOfficial(owner,item.id))}
  mm=p.match(/^\/api\/whatsapp\/queue\/([^/]+)$/);
- if(mm&&m==='PATCH'){const r=db.prepare('SELECT data FROM queue WHERE id=? AND owner_id=?').get(mm[1],owner);if(!r)return err(res,404,'Não encontrado');
-  const item={...JSON.parse(r.data),...b};db.prepare('UPDATE queue SET data=? WHERE id=?').run(JSON.stringify(item),mm[1]);return send(res,200,item)}
+ if(mm&&m==='PATCH'){const item=queueGet(owner,decodeURIComponent(mm[1]));if(!item)return err(res,404,'Não encontrado');
+  if(b.status!==undefined){if(!['pendente','enviado_manual','cancelado'].includes(b.status))return err(res,400,'Status inválido');
+   item.status=b.status;if(b.status==='enviado_manual')item.sentAt=now()}
+  queueSave(owner,item);return send(res,200,item)}
  return err(res,404,'Rota não encontrada')}
 const CORS=(process.env.CORS_ORIGINS||'https://psouzadeveloper.github.io').split(',');
 const hits=new Map();
