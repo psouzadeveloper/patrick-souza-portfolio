@@ -1,8 +1,44 @@
 console.assert=(c,m)=>{if(!c)throw Error('ASSERT: '+m)};
-const fs=require('fs'),os=require('os'),path=require('path');process.env.DATA_DIR=fs.mkdtempSync(path.join(os.tmpdir(),'credtop-'));delete process.env.ADMIN_PASSWORD;process.env.PORT='0';
-const {server}=require('./server');let cookie='';
+const fs=require('fs'),os=require('os'),path=require('path'),http=require('http'),crypto=require('crypto');
+const DATA_DIR=fs.mkdtempSync(path.join(os.tmpdir(),'credtop-'));process.env.DATA_DIR=DATA_DIR;
+delete process.env.ADMIN_PASSWORD;delete process.env.CREDTOP_SECRET;delete process.env.PIX_CONFIG_KEY;process.env.PORT='0';
+const {server,db}=require('./server');let cookie='';
+// Mock Pix: Asaas+MP+Efí+InfinitePay no mesmo servidor local (paths distintos)
+const mock={asaasPayments:0,asaasAmount:0,mpAmount:0,efiAmount:0,infCentavos:0,last:{}};
+const mockServer=http.createServer((req,res)=>{let ch=[];req.on('data',d=>ch.push(d));req.on('end',()=>{
+ const body=ch.length?JSON.parse(Buffer.concat(ch)):{};const p=req.url;
+ const j=(code,o)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(o))};
+ mock.last[p]={method:req.method,headers:req.headers,body};
+ if(p==='/customers')return j(200,{id:'cus_1'});
+ if(p==='/lean/payments'){mock.asaasPayments++;mock.asaasAmount=body.value;
+  console.assert(req.headers.access_token==='asaas-secret-123','mock asaas header');
+  return j(200,{id:'pay_asaas1',status:'PENDING',invoiceUrl:'https://asaas.example/i/1'})}
+ if(p==='/payments/pay_asaas1/pixQrCode')return j(200,{payload:'ASAAS-PIX-PAYLOAD',encodedImage:Buffer.from('png').toString('base64')});
+ if(p==='/myAccount')return j(200,{id:'acc_1'});
+ if(p==='/payments/pay_asaas1')return j(200,{id:'pay_asaas1',status:'PENDING',value:mock.asaasAmount});
+ if(p==='/v1/payments'){mock.mpAmount=body.transaction_amount;
+  console.assert(req.headers.authorization==='Bearer mp-secret-123'&&req.headers['x-idempotency-key'],'mock mp headers');
+  return j(201,{id:12345,status:'pending',point_of_interaction:{transaction_data:{qr_code:'MP-PIX-PAYLOAD',qr_code_base64:Buffer.from('png').toString('base64'),ticket_url:'https://mp.example/t'}}})}
+ if(p==='/users/me')return j(200,{id:999});
+ if(p==='/v1/payments/12345')return j(200,{id:12345,status:'approved',transaction_amount:mock.mpAmount});
+ if(p==='/oauth/token'){console.assert(/^Basic /.test(req.headers.authorization||''),'mock efi basic');
+  return j(200,{access_token:'efi-token-mock'})}
+ if(p.startsWith('/v2/cob/')&&req.method==='PUT'){mock.efiAmount=+body.valor.original;mock.efiTxid=p.split('/')[3];
+  console.assert(body.chave==='chave@efi.example','mock efi chave');
+  return j(201,{txid:mock.efiTxid,status:'ATIVA',loc:{id:77},pixCopiaECola:'EFI-PIX-PAYLOAD'})}
+ if(p==='/v2/loc/77/qrcode')return j(200,{qrcode:'EFI-PIX-PAYLOAD',imagemQrcode:'data:image/png;base64,cG5n'});
+ if(p.startsWith('/v2/cob/'))return j(200,{txid:p.split('/')[3],status:'CONCLUIDA',valor:{original:mock.efiAmount.toFixed(2)}});
+ if(p==='/links'){mock.infCentavos=body.items[0].price;mock.infOrder=body.order_nsu;
+  console.assert(req.headers['x-api-key']==='inf-secret-123'&&body.options?.single_payment===true,'mock infinite options');
+  return j(200,{url:'https://infinite.example/checkout/1'})}
+ if(p==='/payment_check')return j(200,{paid:true,amount:mock.infCentavos,paid_amount:mock.infCentavos});
+ return j(404,{message:'mock rota '+p})})});
 async function req(p,o={}){const r=await fetch(base+p,{...o,headers:{'Content-Type':'application/json',Cookie:cookie,...o.headers}});const c=r.headers.get('set-cookie');if(c)cookie=c.split(';')[0];const d=await r.json().catch(()=>({}));return{r,d}}
-let base;(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));base='http://127.0.0.1:'+server.address().port;
+let base;(async()=>{await new Promise(r=>mockServer.listen(0,'127.0.0.1',r));
+ const mockBase='http://127.0.0.1:'+mockServer.address().port;
+ process.env.PIX_ASAAS_BASE=mockBase;process.env.PIX_MP_BASE=mockBase;
+ process.env.PIX_EFI_BASE=mockBase;process.env.PIX_INFINITE_BASE=mockBase;
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));base='http://127.0.0.1:'+server.address().port;
 let x=await req('/api/health');console.assert(x.d.ok,'health');
 x=await req('/api/auth/setup');console.assert(x.d.needsSetup===true&&x.d.username==='patrick.adm','needsSetup');
 x=await req('/api/auth/setup',{method:'POST',body:JSON.stringify({password:'curta',confirm:'curta'})});console.assert(x.r.status===400,'senha curta');
@@ -108,4 +144,127 @@ x=await req('/api/contracts/'+ct1.id+'/payments',{method:'POST',body:JSON.string
 console.assert(x.d.quitou===true&&x.d.contract.saldo===0&&x.d.contract.status==='quitado'&&/QUITADO/.test(x.d.mensagem),'quitacao');
 x=await req('/api/contracts');const savedCt=x.d.find(c=>c.id===ct1.id);
 console.assert(savedCt.pago===750&&savedCt.saldo===0,'saldo persistido');
-console.log('TESTES OK: contrato numero unico, multa R$10/dia, templates/fila WhatsApp, pagamento juros/quitação,  setup ADM, login, token outro aparelho, uso único, análise, CRUD, relatório, CORS, revenda isolada/aprovação/permissões');server.close()})().catch(e=>{console.error(e);process.exit(1)});
+// ---- Pix opcional: settings criptografadas, cobrança QR, lembrete, webhooks idempotentes ----
+x=await req('/api/pix/settings');
+console.assert(x.d.length===4&&x.d.every(s=>!s.hasCredentials&&s.webhookUrl.includes('/api/webhooks/pix/'+s.provider+'/')),'pix settings 4 provedores '+JSON.stringify(x.d));
+const ownerId=x.d[0].webhookUrl.split('/').pop();
+x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Pix Cliente',telefone:'35999995555',whatsapp:'35999995555',email:'pix@cliente.com',cpf:'12345678901',valor:100,prazo:15,data:dAgo(15),optIn:true,status:'em dia'})});
+const ctPix=x.d;console.assert(ctPix.saldo===120,'ctPix saldo 120 '+JSON.stringify(ctPix));
+x=await req('/api/whatsapp/render',{method:'POST',body:JSON.stringify({contractId:ctPix.id,kind:'lembrete'})});
+console.assert(x.d.pix===null&&x.d.pixError&&!/copia e cola/i.test(x.d.mensagem),'lembrete sem config = padrao sem Pix '+JSON.stringify(x.d));
+// gerente não edita settings
+let admCookie3=cookie;cookie='';
+x=await req('/api/auth/login',{method:'POST',body:JSON.stringify({login:'ger-adm',password:'gerente-123'})});
+x=await req('/api/pix/settings/asaas',{method:'PUT',body:JSON.stringify({enabled:true,credentials:{apiKey:'x'}})});
+console.assert(x.r.status===403,'gerente nao edita Pix');
+x=await req('/api/pix/settings');console.assert(x.d.length===4,'gerente ve settings mascaradas');
+cookie=admCookie3;
+// Asaas padrão + segredo nunca vaza (resposta, GET, banco) + chave 0600
+x=await req('/api/pix/settings/asaas',{method:'PUT',body:JSON.stringify({enabled:true,isDefault:true,environment:'sandbox',credentials:{apiKey:'asaas-secret-123',webhookToken:'wh-secret-123'}})});
+console.assert(x.d.hasCredentials&&x.d.isDefault&&x.d.enabled&&!JSON.stringify(x.d).includes('asaas-secret'),'asaas settings sem vazar '+JSON.stringify(x.d));
+x=await req('/api/pix/settings');console.assert(!JSON.stringify(x.d).includes('secret-123'),'GET settings sem segredo');
+const encRow=db.prepare("SELECT credentials_enc FROM pix_settings WHERE provider='asaas'").get();
+console.assert(encRow.credentials_enc&&!encRow.credentials_enc.includes('asaas-secret'),'credencial criptografada no banco');
+console.assert((fs.statSync(path.join(DATA_DIR,'.pix-key')).mode&0o777)===0o600,'.pix-key 0600');
+x=await req('/api/pix/settings/asaas',{method:'PUT',body:JSON.stringify({enabled:true,credentials:{apiKey:''}})});
+console.assert(x.d.hasCredentials,'credencial vazia mantem a salva');
+x=await req('/api/pix/settings/asaas/test',{method:'POST',body:'{}'});
+console.assert(x.d.ok===true,'teste Asaas sem cobranca '+JSON.stringify(x.d));
+// cobrança saldo + idempotência (reutiliza pendente)
+x=await req('/api/pix/charges',{method:'POST',body:JSON.stringify({contractId:ctPix.id})});
+const chAsaas=x.d;console.assert(x.r.status===201&&chAsaas.provider==='asaas'&&chAsaas.amount===120&&chAsaas.qrPayload==='ASAAS-PIX-PAYLOAD'&&chAsaas.qrImage.startsWith('data:image/png'),'cobranca Asaas QR '+JSON.stringify(chAsaas));
+x=await req('/api/pix/charges',{method:'POST',body:JSON.stringify({contractId:ctPix.id})});
+console.assert(x.d.id===chAsaas.id&&mock.asaasPayments===1,'cobranca idempotente reutiliza');
+x=await req('/api/pix/charges?contractId='+ctPix.id);
+console.assert(x.d.length===1,'lista charges do contrato');
+// lembrete na fila com Pix
+x=await req('/api/whatsapp/queue/generate',{method:'POST',body:'{}'});
+const qPix=x.d.find(q=>q.contractId===ctPix.id);
+console.assert(qPix&&qPix.pix.provider==='asaas'&&qPix.pix.qrPayload==='ASAAS-PIX-PAYLOAD'&&qPix.mensagem.includes('ASAAS-PIX-PAYLOAD'),'fila lembrete com Pix '+JSON.stringify(qPix));
+// webhook Asaas: token errado 401; certo credita 1x mesmo repetindo
+cookie='';
+x=await req('/api/webhooks/pix/asaas/'+ownerId,{method:'POST',headers:{'asaas-access-token':'errado'},body:JSON.stringify({id:'evt1',event:'PAYMENT_RECEIVED',payment:{id:'pay_asaas1',value:120}})});
+console.assert(x.r.status===401,'webhook Asaas token invalido');
+x=await req('/api/webhooks/pix/asaas/'+ownerId,{method:'POST',headers:{'asaas-access-token':'wh-secret-123'},body:JSON.stringify({id:'evt1',event:'PAYMENT_RECEIVED',payment:{id:'pay_asaas1',value:120}})});
+console.assert(x.d.ok&&x.d.credited,'webhook Asaas credita '+JSON.stringify(x.d));
+x=await req('/api/webhooks/pix/asaas/'+ownerId,{method:'POST',headers:{'asaas-access-token':'wh-secret-123'},body:JSON.stringify({id:'evt1',event:'PAYMENT_RECEIVED',payment:{id:'pay_asaas1',value:120}})});
+console.assert(x.d.duplicate,'webhook Asaas duplicado');
+x=await req('/api/webhooks/pix/asaas/'+ownerId,{method:'POST',headers:{'asaas-access-token':'wh-secret-123'},body:JSON.stringify({id:'evt2',event:'PAYMENT_CONFIRMED',payment:{id:'pay_asaas1',value:120}})});
+console.assert(x.d.ok&&!x.d.credited,'webhook Asaas 2o evento nao credita de novo');
+cookie=admCookie3;
+x=await req('/api/contracts');let savedPix=x.d.find(c=>c.id===ctPix.id);
+console.assert(savedPix.saldo===0&&savedPix.status==='quitado'&&savedPix.pagamentos.length===1&&savedPix.pagamentos[0].origem==='pix-webhook','webhook quitou 1x '+JSON.stringify(savedPix.pagamentos));
+// Mercado Pago + assinatura HMAC + confirmação no provedor
+x=await req('/api/pix/settings/mercadopago',{method:'PUT',body:JSON.stringify({enabled:true,credentials:{accessToken:'mp-secret-123',webhookSecret:'mp-wh-secret',payerEmail:'pagador@teste.com'}})});
+console.assert(x.d.hasCredentials&&x.d.publicFields.payerEmail.includes('***'),'MP settings mascaradas');
+x=await req('/api/pix/settings/mercadopago/test',{method:'POST',body:'{}'});console.assert(x.d.ok===true,'teste MP');
+x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'MP Cliente',telefone:'35999994444',valor:200,prazo:15,data:dAgo(0),optIn:true})});
+const ctMp=x.d;
+x=await req('/api/pix/charges',{method:'POST',body:JSON.stringify({contractId:ctMp.id,provider:'mercadopago'})});
+console.assert(x.d.qrPayload==='MP-PIX-PAYLOAD'&&x.d.amount===240&&x.d.paymentUrl.includes('mp.example'),'cobranca MP QR '+JSON.stringify(x.d));
+const ts=String(Date.now());
+const manifest=`id:12345;request-id:req-1;ts:${ts};`;
+const sig=crypto.createHmac('sha256','mp-wh-secret').update(manifest).digest('hex');
+cookie='';
+x=await req('/api/webhooks/pix/mercadopago/'+ownerId,{method:'POST',headers:{'x-signature':`ts=${ts},v1=${sig}`,'x-request-id':'req-1'},body:JSON.stringify({id:'mp-evt1',type:'payment',action:'payment.updated',data:{id:'12345'}})});
+console.assert(x.d.ok&&x.d.credited,'webhook MP credita apos consultar '+JSON.stringify(x.d));
+x=await req('/api/webhooks/pix/mercadopago/'+ownerId,{method:'POST',headers:{'x-signature':`ts=${ts},v1=${sig}`,'x-request-id':'req-1'},body:JSON.stringify({id:'mp-evt1',type:'payment',action:'payment.updated',data:{id:'12345'}})});
+console.assert(x.d.duplicate,'webhook MP duplicado');
+cookie=admCookie3;
+x=await req('/api/contracts');savedPix=x.d.find(c=>c.id===ctMp.id);
+console.assert(savedPix.pagamentos.length===1&&savedPix.saldo===0,'MP creditou 1x');
+// Efí (mock http: certificado dummy ignorado; https usaria mTLS pfx)
+x=await req('/api/pix/settings/efi',{method:'PUT',body:JSON.stringify({enabled:true,environment:'sandbox',credentials:{clientId:'efi-id',clientSecret:'efi-secret-123',pixKey:'chave@efi.example',certificateP12Base64:Buffer.from('dummy').toString('base64'),certificatePassword:'cert-senha'}})});
+console.assert(x.d.hasCredentials&&x.d.publicFields.pixKey.includes('***')&&!JSON.stringify(x.d).includes('efi-secret'),'Efi settings sem vazar');
+x=await req('/api/pix/settings/efi/test',{method:'POST',body:'{}'});console.assert(x.d.ok===true,'teste Efi OAuth');
+x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Efi Cliente',telefone:'35999993333',cpf:'12345678901',valor:50,prazo:15,data:dAgo(0),optIn:true})});
+const ctEfi=x.d;
+x=await req('/api/pix/charges',{method:'POST',body:JSON.stringify({contractId:ctEfi.id,provider:'efi'})});
+const chEfi=x.d;console.assert(chEfi.qrPayload==='EFI-PIX-PAYLOAD'&&chEfi.amount===60,'cobranca Efi QR '+JSON.stringify(chEfi));
+cookie='';
+x=await req('/api/webhooks/pix/efi/'+ownerId,{method:'POST',body:JSON.stringify({pix:[{txid:chEfi.externalId,endToEndId:'E123456',valor:'60.00'}]})});
+console.assert(x.d.ok&&x.d.credited,'webhook Efi credita apos GET cob '+JSON.stringify(x.d));
+x=await req('/api/webhooks/pix/efi/'+ownerId,{method:'POST',body:JSON.stringify({pix:[{txid:chEfi.externalId,endToEndId:'E123456',valor:'60.00'}]})});
+console.assert(x.d.duplicate&&!x.d.credited,'webhook Efi duplicado');
+cookie=admCookie3;
+x=await req('/api/pix/charges/'+chEfi.id+'/refresh',{method:'POST',body:'{}'});
+console.assert(x.d.status==='paid','refresh Efi paid');
+x=await req('/api/contracts');savedPix=x.d.find(c=>c.id===ctEfi.id);
+console.assert(savedPix.pagamentos.length===1&&savedPix.saldo===0,'Efi creditou 1x');
+// InfinitePay: link sem QR, teste honesto, webhook confirma via payment_check
+x=await req('/api/pix/settings/infinitepay',{method:'PUT',body:JSON.stringify({enabled:true,credentials:{handle:'loja.teste',apiKey:'inf-secret-123'}})});
+console.assert(x.d.hasCredentials&&x.d.publicFields.handle.includes('***'),'Infinite settings');
+x=await req('/api/pix/settings/infinitepay/test',{method:'POST',body:'{}'});
+console.assert(x.d.ok===false&&x.d.needsRealCharge===true,'teste Infinite honesto '+JSON.stringify(x.d));
+x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Inf Cliente',telefone:'35999992222',valor:80,prazo:15,data:dAgo(0),optIn:true})});
+const ctInf=x.d;
+x=await req('/api/pix/charges',{method:'POST',body:JSON.stringify({contractId:ctInf.id,provider:'infinitepay'})});
+const chInf=x.d;console.assert(chInf.paymentUrl.includes('infinite.example')&&chInf.qrPayload===null&&mock.infCentavos===9600,'cobranca Infinite link sem QR '+JSON.stringify(chInf));
+cookie='';
+x=await req('/api/webhooks/pix/infinitepay/'+ownerId,{method:'POST',body:JSON.stringify({order_nsu:chInf.idempotencyKey,transaction_nsu:'txn-1',slug:'slug-1',paid_amount:9600})});
+console.assert(x.d.ok&&x.d.credited,'webhook Infinite credita apos payment_check '+JSON.stringify(x.d));
+x=await req('/api/webhooks/pix/infinitepay/'+ownerId,{method:'POST',body:JSON.stringify({order_nsu:chInf.idempotencyKey,transaction_nsu:'txn-1',slug:'slug-1',paid_amount:9600})});
+console.assert(x.d.duplicate,'webhook Infinite duplicado');
+cookie=admCookie3;
+x=await req('/api/contracts');savedPix=x.d.find(c=>c.id===ctInf.id);
+console.assert(savedPix.pagamentos.length===1&&savedPix.saldo===0,'Infinite creditou 1x');
+// template com {pixInfo}: substitui (não anexa duplicado)
+x=await req('/api/whatsapp/templates');const tplOrig=x.d.lembrete;
+x=await req('/api/whatsapp/templates',{method:'POST',body:JSON.stringify({templates:{lembrete:'Oi {nome}, saldo {saldo}.\n{pixInfo}'}})});
+x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Tpl Cliente',telefone:'35999991111',valor:10,prazo:15,data:dAgo(0),optIn:true})});
+const ctTpl=x.d;
+x=await req('/api/whatsapp/render',{method:'POST',body:JSON.stringify({contractId:ctTpl.id,kind:'lembrete'})});
+console.assert(x.d.mensagem.split('ASAAS-PIX-PAYLOAD').length===2&&!x.d.mensagem.includes('{pixInfo}'),'template {pixInfo} substitui 1x '+x.d.mensagem);
+x=await req('/api/whatsapp/templates',{method:'POST',body:JSON.stringify({templates:{lembrete:tplOrig}})});
+// revenda isolada: settings próprias, não vê as do ADM; clearCredentials apaga
+cookie=revCookie;
+x=await req('/api/pix/settings');
+console.assert(x.d.every(s=>!s.hasCredentials),'revenda settings isoladas do ADM');
+x=await req('/api/pix/settings/asaas',{method:'PUT',body:JSON.stringify({enabled:true,isDefault:true,credentials:{apiKey:'rev-secret-999'}})});
+console.assert(x.d.hasCredentials,'revenda configura Pix proprio');
+x=await req('/api/pix/settings/asaas',{method:'PUT',body:JSON.stringify({clearCredentials:true})});
+console.assert(!x.d.hasCredentials,'clearCredentials apaga');
+cookie=admCookie3;
+x=await req('/api/pix/settings');
+console.assert(x.d.find(s=>s.provider==='asaas').hasCredentials,'ADM intacto apos revenda mexer no dela');
+console.log('TESTES OK: contrato numero unico, multa R$10/dia, templates/fila WhatsApp, pagamento juros/quitação, setup ADM, login, token outro aparelho, uso único, análise, CRUD, relatório, CORS, revenda isolada/aprovação/permissões, Pix Asaas/MP/Efi/InfinitePay (settings criptografadas, QR/link, lembrete, webhooks idempotentes, isolamento)');server.close();mockServer.close()})().catch(e=>{console.error(e);process.exit(1)});
