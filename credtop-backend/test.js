@@ -331,4 +331,23 @@ x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Pequen
 x=await req('/api/contracts/'+x.d.id+'/promissory',{method:'POST',body:JSON.stringify({rateAA:12,garantia:'bem',testemunhas:[{nome:'T1',cpf:'11111111111'},{nome:'T2',cpf:'22222222222'}]})});
 console.assert(x.r.status===400&&/acima de R\$ 600/.test(x.d.error),'<=600 sem promissoria garantia');
 
-console.log('TESTES OK: contrato numero unico, multa R$10/dia, templates/fila WhatsApp, pagamento juros/quitação, setup ADM, login, token outro aparelho, uso único, análise, CRUD, relatório, CORS, revenda isolada/aprovação/permissões, Pix Asaas/MP/Efi/InfinitePay/PayPal, plano grátis sem vencimento, promissória digital garantia teto12/CET/multa2/assinatura/PDF (settings criptografadas, QR/link, lembrete, webhooks idempotentes, isolamento)');server.close();mockServer.close()})().catch(e=>{console.error(e);process.exit(1)});
+
+// Minuta DOC editável: baixar, subir editada, validar teto/conteúdo, assinatura opcional
+x=await req('/api/contracts/'+ctNota.id+'/minuta',{method:'POST',body:JSON.stringify({rateAA:12,testemunhas:[{nome:'Testemunha Um',cpf:'111.111.111-11'},{nome:'Testemunha Dois',cpf:'222.222.222-22'}]})});
+console.assert(x.r.status===201&&x.d.minuta.total===706.55&&x.d.docUrl.includes('/doc'),'minuta gerada '+JSON.stringify(x.d));
+const minutaId=x.d.minuta.id;
+const docRes=await fetch(base+x.d.docUrl,{headers:{Cookie:cookie}});
+const docText=await docRes.text();
+console.assert(docRes.status===200&&docText.includes('MUTUO')&&docText.includes('706,55')&&docText.includes('CET'),'DOC editavel baixa');
+const burlada=docText.replace('706,55','910,00').replace('12% ao ano','30% ao ano');
+x=await req('/api/minuta/'+minutaId+'/upload',{method:'POST',body:JSON.stringify({content:burlada,assinar:true})});
+console.assert(x.r.status===422&&/recusada/.test(x.d.error),'minuta burlada recusada '+JSON.stringify(x.d));
+const semCet=docText.replace(/CET[^<]*/g,'');
+x=await req('/api/minuta/'+minutaId+'/upload',{method:'POST',body:JSON.stringify({content:semCet})});
+console.assert(x.r.status===422,'sem CET recusada');
+x=await req('/api/minuta/'+minutaId+'/upload',{method:'POST',body:JSON.stringify({content:docText,assinar:false})});
+console.assert(x.r.status===200&&x.d.minuta.status==='validada'&&!x.d.sign,'minuta valida sem assinatura opcional');
+x=await req('/api/minuta/'+minutaId+'/upload',{method:'POST',body:JSON.stringify({content:docText,assinar:true})});
+console.assert(x.r.status===200&&x.d.sign.signUrl.includes('/assinatura.html?token=')&&x.d.sign.code,'assinatura opcional apos validar');
+
+console.log('TESTES OK: contrato numero unico, multa R$10/dia, templates/fila WhatsApp, pagamento juros/quitação, setup ADM, login, token outro aparelho, uso único, análise, CRUD, relatório, CORS, revenda isolada/aprovação/permissões, Pix Asaas/MP/Efi/InfinitePay/PayPal, plano grátis sem vencimento, promissória/minuta DOC editável validação anti-burla teto12/CET/multa2/assinatura/PDF (settings criptografadas, QR/link, lembrete, webhooks idempotentes, isolamento)');server.close();mockServer.close()})().catch(e=>{console.error(e);process.exit(1)});

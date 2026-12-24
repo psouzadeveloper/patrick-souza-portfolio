@@ -145,7 +145,7 @@ function dashboard(){let oc=openContracts(),cap=oc.reduce((a,c)=>a+c.valor,0),re
  for(let d=1;d<=days;d++){let ds=`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`,list=oc.filter(c=>due(c)===ds);cal+=`<div class="day ${ds===today()?'today':''}"><b>${d}</b>${list.map(c=>`<div class="due">${esc(c.cliente)}<br>${money(calc(c).saldo)}</div>`).join('')}</div>`}
  $('#view').innerHTML=`${planBanner()}<div id="planAlerts"></div><div class="grid"><div class="kpi">Contratos abertos<b>${oc.length}</b></div><div class="kpi">Capital investido<b>${money(cap)}</b></div><div class="kpi">A receber<b>${money(oc.reduce((a,c)=>a+calc(c).saldo,0))}</b></div><div class="kpi">Recebido<b>${money(rec)}</b></div></div>
  ${leadBox()}<div class="box"><h3>Calendário vencimentos</h3><div class="cal">${cal}</div></div><div class="box"><h3>Próximos vencimentos</h3>${contractTable(oc.sort((a,b)=>due(a).localeCompare(due(b))).slice(0,10))}</div>`}
-function contractTable(list){return list.length?`<table><tr><th>Contrato</th><th>Cliente</th><th>Valor</th><th>Prazo/juros</th><th>Total atualizado</th><th>Saldo</th><th>Vence</th><th>Status</th><th>Ações</th></tr>${list.map(c=>{let k=calc(c);return `<tr><td><b>#${esc(c.numeroContrato||'—')}</b></td><td><b>${esc(c.cliente)}</b><br><small>${esc(c.telefone||'')}</small></td><td>${money(c.valor)}</td><td>${c.prazo}d / ${rates[c.prazo]*100}%<br><small>juros ${money(k.juros)}</small></td><td>${money(k.totalAtualizado)}${k.multa?`<br><small style="color:#b00">multa ${money(k.multa)} (${k.dias}d × R$10)</small>`:''}</td><td><b>${money(k.saldo)}</b>${k.pago?`<br><small>pago ${money(k.pago)}</small>`:''}</td><td>${k.venc.split('-').reverse().join('/')}</td><td><span class="pill ${status(c)==='atrasado'?'bad':status(c)==='hoje'?'warn':''}">${status(c)}</span></td><td><button class="btn2" onclick="receive('${c.id}')">Receber</button> <button class="btn2" onclick="whats('${c.id}')">WhatsApp</button> <button class="btn2" onclick="sendConfirm('${c.id}')">Confirmação</button> ${c.valor>600?`<button class="btn2" onclick="promissoria('${c.id}')">📜 Promissória</button>`:''} <button class="btn2 danger" onclick="del('contratos','${c.id}')">Excluir</button></td></tr>`}).join('')}</table>`:'<p class="muted">Nada aqui ainda.</p>'}
+function contractTable(list){return list.length?`<table><tr><th>Contrato</th><th>Cliente</th><th>Valor</th><th>Prazo/juros</th><th>Total atualizado</th><th>Saldo</th><th>Vence</th><th>Status</th><th>Ações</th></tr>${list.map(c=>{let k=calc(c);return `<tr><td><b>#${esc(c.numeroContrato||'—')}</b></td><td><b>${esc(c.cliente)}</b><br><small>${esc(c.telefone||'')}</small></td><td>${money(c.valor)}</td><td>${c.prazo}d / ${rates[c.prazo]*100}%<br><small>juros ${money(k.juros)}</small></td><td>${money(k.totalAtualizado)}${k.multa?`<br><small style="color:#b00">multa ${money(k.multa)} (${k.dias}d × R$10)</small>`:''}</td><td><b>${money(k.saldo)}</b>${k.pago?`<br><small>pago ${money(k.pago)}</small>`:''}</td><td>${k.venc.split('-').reverse().join('/')}</td><td><span class="pill ${status(c)==='atrasado'?'bad':status(c)==='hoje'?'warn':''}">${status(c)}</span></td><td><button class="btn2" onclick="receive('${c.id}')">Receber</button> <button class="btn2" onclick="whats('${c.id}')">WhatsApp</button> <button class="btn2" onclick="sendConfirm('${c.id}')">Confirmação</button> ${c.valor>600?`<button class="btn2" onclick="promissoria('${c.id}')">📜 Promissória</button> <button class="btn2" onclick="minuta('${c.id}')">📄 Minuta DOC</button>`:''} <button class="btn2 danger" onclick="del('contratos','${c.id}')">Excluir</button></td></tr>`}).join('')}</table>`:'<p class="muted">Nada aqui ainda.</p>'}
 function contratos(){let sts=['todos','atrasado','hoje','amanhã','em dia','renovado','finalizado','renegociado','quitado','cancelado'];
  $('#view').innerHTML=`${planBanner()}<div class="box"><h3>Novo contrato</h3><form id="cf"><div class="row"><div><label>Cliente</label><input id="cCliente" list="cls" required><datalist id="cls">${db.clientes.map(x=>`<option value="${esc(x.nome)}">`).join('')}</datalist></div><div><label>Telefone/WhatsApp</label><input id="cTel"></div><div><label>Valor R$300–1.500</label><input id="cValor" type="number" min="300" max="1500" step="10" value="600" required></div><div><label>Prazo</label><select id="cPrazo"><option value="15">15 dias • 20%</option><option value="20">20 dias • 25%</option><option value="30">30 dias • 30%</option></select></div><div><label>Data</label><input id="cData" type="date" value="${today()}"></div></div>
  <p id="cCalc"></p><h4>Checklist de análise — documentos obrigatórios</h4><p class="muted">Sem os documentos necessários, não liberamos crédito. Telefone reserva só será usado se ficarmos mais de 2 dias sem retorno. Acima de R$ 600, poderá ser solicitada garantia/bem empenhado que cubra o valor ou assinatura de minicontrato.</p><div class="check">${docs.map((d,i)=>`<label><input type="checkbox" class="doc" value="${esc(d)}"> ${d}</label>`).join('')}</div>
@@ -732,6 +732,46 @@ async function promissoria(id){
  }catch(e){alert('Erro ao gerar promissória: '+e.message)}
 }
 window.promissoria=promissoria;
+
+
+/* Minuta DOC editável: baixar, editar, subir de novo (servidor valida teto/conteúdo),
+   assinatura do cliente opcional só após validação. */
+async function minuta(id){
+ const c=db.contratos.find(x=>x.id===id);if(!c)return;
+ if(!apiUser)return alert('Entre com o login do servidor (API) para gerar a minuta.');
+ const rate=prompt('Juros da minuta (% ao ano, máximo legal 12):','12');if(rate===null)return;
+ if(+rate>12)return alert('Bloqueado: acima de 12% ao ano é abusivo para mútuo civil.');
+ const garantia=prompt('Garantia (bem que cobre o valor):',c.garantia||'');if(!garantia)return;
+ const t1=prompt('Testemunha 1 — nome:');if(!t1)return;
+ const t1cpf=prompt('Testemunha 1 — CPF:');if(!t1cpf)return;
+ const t2=prompt('Testemunha 2 — nome:');if(!t2)return;
+ const t2cpf=prompt('Testemunha 2 — CPF:');if(!t2cpf)return;
+ try{
+  const d=await req('/api/contracts/'+id+'/minuta',{method:'POST',body:JSON.stringify({
+   rateAA:+rate,garantia,testemunhas:[{nome:t1,cpf:t1cpf},{nome:t2,cpf:t2cpf}]})});
+  $('#view').insertAdjacentHTML('afterbegin',`<div class="box" id="minutaBox"><h3>📄 Minuta nº ${esc(d.minuta.numero)} — DOC editável</h3>
+  <p>Total <b>${money(d.minuta.total)}</b> • CET ${d.minuta.cetAA}% ao ano • multa de mora 2%. Baixe, edite se precisar e suba de novo: o servidor valida credor/devedor, garantia, testemunhas, CET e o teto antes de liberar assinatura.</p>
+  <p><a class="btn" href="${API}${esc(d.docUrl)}">⬇️ Baixar DOC editável</a></p>
+  <label>Subir minuta editada (.doc)</label><input type="file" id="minutaFile" accept=".doc,.html,.txt">
+  <label style="display:block;margin:10px 0"><input type="checkbox" id="minutaAssinar" checked style="width:auto"> Gerar link de assinatura do cliente (opcional)</label>
+  <button class="btn" onclick="minutaUpload('${d.minuta.id}')">Validar minuta subida</button>
+  <div id="minutaResult"></div></div>`);
+  window.scrollTo({top:0,behavior:'smooth'});
+ }catch(e){alert('Erro ao gerar minuta: '+e.message)}
+}
+async function minutaUpload(minutaId){
+ const f=$('#minutaFile').files[0];if(!f)return alert('Escolha o arquivo da minuta editada.');
+ const content=await f.text();
+ try{
+  const d=await req('/api/minuta/'+minutaId+'/upload',{method:'POST',body:JSON.stringify({
+   content,assinar:$('#minutaAssinar').checked})});
+  $('#minutaResult').innerHTML='<p>✅ Minuta validada. Hash: <b>'+esc(d.minuta.uploadHash.slice(0,16))+'…</b></p>'
+   +(d.sign?'<p>Link de assinatura: <a href="'+esc(d.sign.signUrl)+'" target="_blank" rel="noopener">'+esc(d.sign.signUrl)+'</a><br>Código: <b>'+esc(d.sign.code)+'</b></p><p>'
+     +(d.sign.whatsappLink?'<a class="btn" href="'+esc(d.sign.whatsappLink)+'" target="_blank" rel="noopener">📱 Enviar no WhatsApp</a> ':'')
+     +'<a class="btn2" href="'+API+esc(d.sign.pdfUrl)+'" target="_blank" rel="noopener">⬇️ PDF</a></p>':'<p class="muted">Sem assinatura gerada (opcional).</p>');
+ }catch(e){$('#minutaResult').innerHTML='<p>⚠️ '+esc(e.message)+'</p>'}
+}
+window.minuta=minuta;window.minutaUpload=minutaUpload;
 
 window.__ctReq=req;window.__ctApi=API;
 /* Sessão API existente: entra direto sincronizado */

@@ -123,6 +123,49 @@ function makePdf(text){const esc=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/
 function publicBase(req){const base=(process.env.PUBLIC_API||'').replace(/\/$/,'');if(base)return base;
  const proto=req.headers['x-forwarded-proto']||'http';return proto+'://'+(req.headers.host||'localhost')}
 
+
+/* Minuta DOC editável (>R$600): baixa, edita, sobe de novo; servidor valida
+   conteúdo/teto antes de liberar assinatura opcional — editar p/ burlar é recusado. */
+function minutaText(n){return ['CONTRATO PARTICULAR DE MUTUO DE DINHEIRO COM GARANTIA','',
+ 'Credor (Mutuante): '+n.credor.nome+', '+(digits(n.credor.documento).length>11?'CNPJ ':'CPF ')+n.credor.documento+(n.credor.endereco?', residente/sediado em '+n.credor.endereco:'')+(n.credor.cidadeUf?' - '+n.credor.cidadeUf:'')+'.',
+ 'Devedor (Mutuario): '+n.devedor.nome+', CPF '+(n.devedor.cpf||'-')+(n.devedor.endereco?', residente em '+n.devedor.endereco:'')+(n.devedor.cidadeUf?' - '+n.devedor.cidadeUf:'')+'.','',
+ 'Clausula 1a - Objeto: o Credor empresta ao Devedor '+moneyBR(n.valor)+', via Pix/TED para conta do Devedor, servindo o comprovante como prova da entrega.',
+ 'Clausula 2a - Prazo, juros e CET: pagamento de '+moneyBR(n.total)+' em '+n.dias+' dias, vencimento em '+dateBR(n.vencimento)+'. Juros remuneratorios de '+n.rateAA+'% ao ano. CET: '+n.cetAA+'% ao ano (sem tarifas adicionais).',
+ 'Clausula 3a - Garantia: '+n.garantia+'. Garantia real so vale contra terceiros com forma e registro proprios; vedado pacto comissorio.',
+ 'Clausula 4a - Atraso: multa de mora de 2% sobre a prestacao + juros de mora de 1% ao mes, sem capitalizacao vedada e sem cobranca constrangedora (CDC).',
+ 'Clausula 5a - Assinatura eletronica privada (CPF, selfie, codigo, IP, hash e trilha; MP 2.200-2/2001 e Lei 14.063/2020), com 2 testemunhas, buscando os requisitos do CPC art. 784, III. Foro: '+(n.credor.cidadeUf||'domicilio do devedor')+'.','',
+ 'Testemunha 1: '+n.testemunhas[0].nome+' - CPF '+n.testemunhas[0].cpf,
+ 'Testemunha 2: '+n.testemunhas[1].nome+' - CPF '+n.testemunhas[1].cpf,'',
+ 'Numero da minuta: '+n.numero+'  Contrato: #'+(n.numeroContrato||'-')+'  Hash: '+n.hash].join('\n')}
+function minutaDoc(n){const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+ return '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>Minuta CredTop</title></head><body style="font-family:Calibri,Arial;font-size:12pt;line-height:1.5">'
+ +minutaText(n).split('\n').map((l,i)=>i===0?'<h2 style="text-align:center">'+esc(l)+'</h2>':'<p>'+esc(l)+'</p>').join('')+'</body></html>'}
+function stripDoc(t){return String(t||'').replace(/<style[\s\S]*?<\/style>/gi,' ').replace(/<[^>]+>/g,' ')
+ .replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim()}
+function validateMinuta(min,content){const text=stripDoc(content),low=text.toLowerCase(),erros=[];
+ const norm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+ const nlow=norm(text);
+ if(text.length<400)erros.push('documento curto demais');
+ if(!nlow.includes(norm(min.credor.nome)))erros.push('credor ausente/alterado');
+ if(!text.includes(min.credor.documento)&&digits(text).indexOf(digits(min.credor.documento))<0)erros.push('CPF/CNPJ do credor ausente');
+ if(!nlow.includes(norm(min.devedor.nome)))erros.push('devedor ausente/alterado');
+ if(min.devedor.cpf&&digits(text).indexOf(digits(min.devedor.cpf))<0)erros.push('CPF do devedor ausente');
+ if(!nlow.includes('cet'))erros.push('CET ausente (obrigatorio)');
+ if(!/multa[^.]{0,40}2\s*%/.test(nlow))erros.push('multa de mora de 2% ausente/alterada');
+ if(!nlow.includes(norm(min.garantia).slice(0,30)))erros.push('garantia ausente/alterada');
+ for(const t of min.testemunhas)if(digits(text).indexOf(digits(t.cpf))<0)erros.push('testemunha '+t.nome+' ausente');
+ // valores R$: nenhum pode passar do total legal da minuta
+ const vals=[...text.matchAll(/R\$\s*([\d.]+,\d{2})/g)].map(m=>parseFloat(m[1].replace(/\./g,'').replace(',','.')));
+ if(!vals.length)erros.push('nenhum valor R$ encontrado');
+ if(vals.some(v=>v>min.total+0.01))erros.push('valor acima do teto legal da minuta ('+moneyBR(min.total)+')');
+ if(!vals.some(v=>Math.abs(v-min.total)<=0.01))erros.push('total devido '+moneyBR(min.total)+' ausente/alterado');
+ // percentuais: juros/CET <=12%/ano; multa 2%; mora 1%/mes
+ for(const m of text.matchAll(/(\d+(?:[.,]\d+)?)\s*%\s*(ao ano|a\.a\.)/gi))
+  if(parseFloat(m[1].replace(',','.'))>MAX_RATE_AA)erros.push('taxa anual acima de 12%: '+m[0]);
+ for(const m of text.matchAll(/(\d+(?:[.,]\d+)?)\s*%\s*(ao mes|a\.m\.)/gi))
+  if(parseFloat(m[1].replace(',','.'))>1)erros.push('taxa mensal acima de 1%: '+m[0]);
+ return{ok:!erros.length,erros,text}}
+
 const WA_DEFAULTS={
  confirmacao:`👋 Olá {nome} !\n\nSeu contrato foi criado, veja os detalhes!\n📆 Data: {data}\n\n🔢 Nº do contrato: {contrato}\n💵 Valor: {valor}\n🔢 Nº Parcelas: {parcelas}\n📅 Vencimento: {vencimento}\n💰 Total a pagar: {total}\n\nDINHEIRO EMPRESTADO NAO É DADO, NAO ATRAZE PRA NAO GERAR CONSTRANGIMENTO E MULTA DIARIA NO VALOR DE R$ 10,00`,
  lembrete:`Falaê, {nome}!\n\nEstou entrando em contato sobre a parcela {parcela}/{parcelas} do contrato #{contrato}.\n\n📋 *Detalhes da Parcela*\nValor: {valor}\nVencimento: {vencimentoLongo}\n{atrasoInfo}\nRealize o pagamento até a data de vencimento para evitar juros e multas.\nMantenha seu crédito em dia e continue aproveitando nossos serviços!\n\nLembrando que a cada dia de atraso gera uma multa de R$10,00\n\nOBRIGADO`,
@@ -710,6 +753,62 @@ async function api(req,res,p){
   const msg='Olá '+devedor.nome+'! Segue sua nota promissória digital com garantia para assinatura: '+signUrl+' Código de assinatura: '+code+' Total: '+moneyBR(note.total)+' (CET '+rateAA+'% ao ano).';
   return send(res,201,{note,signUrl,code,mensagem:msg,whatsappLink:waLink(devedor.telefone,msg),
    pdfUrl:'/api/promissory/'+note.id+'/pdf'})}
+
+ // Minuta DOC editável: gerar/baixar, subir editada, validar, assinatura opcional
+ mm=p.match(/^\/api\/contracts\/([^/]+)\/minuta$/);
+ if(mm&&m==='POST'){if(!['admin','reseller','gerente'].includes(u.role))return err(res,403,'Sem permissão');
+  const c=ent(owner,'contracts').find(x=>x.id===mm[1]);if(!c)return err(res,404,'Contrato não encontrado');
+  if(!(+c.valor>600))return err(res,400,'Minuta com garantia é só para valor acima de R$ 600');
+  const rateAA=b.rateAA===undefined?12:+b.rateAA;
+  if(!(rateAA>=0)||rateAA>MAX_RATE_AA)return err(res,400,'Juros acima do teto legal de 12% ao ano são bloqueados');
+  const credor=creditorProfile(owner);
+  if(!credor.nome||![11,14].includes(digits(credor.documento).length))
+   return err(res,400,'Cadastre o credor (nome + CPF/CNPJ) em Configurações antes de gerar');
+  const cli=ent(owner,'clients').find(x=>String(x.nome||'').toLowerCase()===String(c.cliente||'').toLowerCase())||{};
+  const devedor={nome:c.cliente||cli.nome||'',cpf:c.cpf||cli.cpf||'',telefone:c.telefone||c.whatsapp||cli.telefone||'',
+   endereco:c.endereco||cli.endereco||'',cidadeUf:c.cidadeUf||cli.cidadeUf||''};
+  const garantia=String(b.garantia||c.garantia||'').trim();if(!garantia)return err(res,400,'Descreva a garantia');
+  const test=Array.isArray(b.testemunhas)?b.testemunhas:[];
+  if(test.length!==2||test.some(t=>!String(t.nome||'').trim()||digits(t.cpf).length!==11))
+   return err(res,400,'2 testemunhas com nome e CPF são obrigatórias');
+  const dias=+c.prazo||30,k=contractCalc(c),calc=noteCalc(+c.valor,dias,rateAA);
+  const min={id:id(),contractId:c.id,numeroContrato:c.numeroContrato,numero:String(crypto.randomInt(100000000,1000000000)),
+   valor:+c.valor,dias,rateAA,...calc,vencimento:k.vencimento,garantia,credor,devedor,
+   testemunhas:test.map(t=>({nome:String(t.nome).trim(),cpf:String(t.cpf).trim()})),
+   status:'gerada',created:now()};
+  min.hash=sha(JSON.stringify({...min,hash:undefined}));
+  saveEnt(owner,'minutas',min);
+  return send(res,201,{minuta:min,docUrl:'/api/minuta/'+min.id+'/doc'})}
+ mm=p.match(/^\/api\/minuta\/([^/]+)\/doc$/);
+ if(mm&&m==='GET'){const min=ent(owner,'minutas').find(x=>x.id===mm[1]);
+  if(!min)return err(res,404,'Minuta não encontrada');
+  const doc=minutaDoc(min);
+  res.writeHead(200,{'Content-Type':'application/msword','Content-Disposition':'attachment; filename="minuta-credtop-'+min.numero+'.doc"','Content-Length':Buffer.byteLength(doc)});
+  return res.end(doc)}
+ mm=p.match(/^\/api\/minuta\/([^/]+)\/upload$/);
+ if(mm&&m==='POST'){if(!['admin','reseller','gerente'].includes(u.role))return err(res,403,'Sem permissão');
+  const min=ent(owner,'minutas').find(x=>x.id===mm[1]);
+  if(!min)return err(res,404,'Minuta não encontrada');
+  const content=String(b.content||'');
+  if(content.length>2e6)return err(res,413,'Arquivo grande demais');
+  const v=validateMinuta(min,content);
+  if(!v.ok)return err(res,422,'Minuta recusada na validação: '+v.erros.join('; '));
+  min.status='validada';min.uploadHash=sha(content);min.uploadedAt=now();min.uploadedText=v.text.slice(0,20000);
+  saveEnt(owner,'minutas',min);
+  let sign=null;
+  if(b.assinar){ // assinatura opcional do cliente sobre a minuta validada
+   const note={...min,id:id(),status:'aguardando_assinatura',minutaId:min.id,created:now()};
+   note.hash=sha(JSON.stringify({...note,hash:undefined,uploadedText:undefined}));
+   saveEnt(owner,'promissory_notes',note);
+   const token=crypto.randomBytes(24).toString('base64url');
+   const code=String(crypto.randomInt(100000,1000000));
+   db.prepare('INSERT INTO tokens VALUES(?,?,?,?,?,?,?,?)').run(sha(token),'promissory_sign',owner,
+    JSON.stringify({noteId:note.id,codeHash:sha(code)}),'ativo',null,null,now());
+   const signUrl=publicBase(req)+'/assinatura.html?token='+token;
+   const msg='Olá '+min.devedor.nome+'! Segue o contrato/minuta validada para assinatura: '+signUrl+' Código: '+code+' Total: '+moneyBR(min.total)+' (CET '+min.rateAA+'% ao ano).';
+   sign={noteId:note.id,signUrl,code,mensagem:msg,whatsappLink:waLink(min.devedor.telefone,msg),
+    pdfUrl:'/api/promissory/'+note.id+'/pdf'}}
+  return send(res,200,{ok:true,minuta:{id:min.id,status:min.status,uploadHash:min.uploadHash,total:min.total},sign})}
  mm=p.match(/^\/api\/promissory\/([^/]+)\/pdf$/);
  if(mm&&m==='GET'){const note=ent(owner,'promissory_notes').find(x=>x.id===mm[1]);
   if(!note)return err(res,404,'Nota não encontrada');
