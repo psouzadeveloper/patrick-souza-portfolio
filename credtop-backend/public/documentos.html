@@ -9,15 +9,20 @@
 <label>Foto rosto<input type="file" name="rosto" accept="image/*" required></label>
 <label>Extrato último mês<input type="file" name="extrato" accept="image/*,.pdf" required></label>
 <label>@Instagram<input name="instagram" required></label><label>Chave Pix<input name="pix" required></label>
-<label>Parente 1 nome/telefone/relação<input name="p1" required></label>
-<label>Parente 2 nome/telefone/relação<input name="p2" required></label>
+<h2>Contatos de parentes</h2><p>Telefone de contato obrigatório dos dois parentes.</p>
+<label>Parente 1 — nome<input name="p1nome" required></label>
+<label>Parente 1 — telefone de contato *<input name="p1tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="(35) 99999-9999" required></label>
+<label>Parente 1 — relação<input name="p1rel" required></label>
+<label>Parente 2 — nome<input name="p2nome" required></label>
+<label>Parente 2 — telefone de contato *<input name="p2tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="(35) 99999-9999" required></label>
+<label>Parente 2 — relação<input name="p2rel" required></label>
 <label><input type="checkbox" required style="width:auto"> Confirmo envio para análise (LGPD)</label>
 <button>Enviar documentos</button></form></main>
 <style>label{display:block;margin:14px 0}input{width:100%;padding:12px;margin-top:5px;box-sizing:border-box}button{background:#073b7a;color:#fff;border:0;padding:15px 22px;border-radius:12px;font-weight:700;width:100%}</style>
 <script>const token=new URLSearchParams(location.search).get('token'),msg=document.getElementById('msg'),f=document.getElementById('f');
 fetch('/api/docs/'+token).then(r=>r.json()).then(d=>{if(d.error||d.used){msg.textContent=d.error||'🔒 Link já utilizado'}else{msg.textContent='Envie os documentos. Link uso único.';f.hidden=false}});
 const b64=file=>new Promise((res,rej)=>{const r=new FileReader;r.onload=()=>res(r.result.split(',')[1]);r.onerror=rej;r.readAsDataURL(file)});
-f.onsubmit=async e=>{e.preventDefault();msg.textContent='Enviando…';const fd=new FormData(f),files=[];
+f.onsubmit=async e=>{e.preventDefault();const fd=new FormData(f);for(const i of[1,2]){const tel=String(fd.get('p'+i+'tel')||'').replace(/\D/g,'');if(tel.length<10||tel.length>13){msg.textContent='Informe o telefone de contato do parente '+i+' com DDD.';f['p'+i+'tel'].focus();return}}msg.textContent='Enviando…';const files=[];
 for(const k of['docFrente','docVerso','endereco','carteira','rosto','extrato']){const file=fd.get(k);files.push({field:k,name:file.name,mime:file.type,dataBase64:await b64(file)})}
-const r=await fetch('/api/docs/'+token,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({instagram:fd.get('instagram'),pix:fd.get('pix'),contatos:[fd.get('p1'),fd.get('p2')],files})});
+const r=await fetch('/api/docs/'+token,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({instagram:fd.get('instagram'),pix:fd.get('pix'),contatos:[1,2].map(i=>({nome:fd.get('p'+i+'nome'),telefone:fd.get('p'+i+'tel'),relacao:fd.get('p'+i+'rel')})),files})});
 const d=await r.json();msg.textContent=d.message||d.error;if(r.ok)f.hidden=true};</script></body></html>

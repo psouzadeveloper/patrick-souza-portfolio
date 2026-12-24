@@ -80,11 +80,15 @@ async function api(req,res,p){
   if(!tk)return err(res,404,'Link inválido');
   if(m==='GET')return send(res,200,{status:tk.status,used:tk.status!=='ativo',meta:JSON.parse(tk.meta||'{}')});
   if(m==='POST'){if(tk.status!=='ativo')return err(res,410,'Link já utilizado');
+   const contatos=Array.isArray(b.contatos)?b.contatos:[];
+   for(let i=0;i<2;i++){const c=contatos[i]||{},tel=String(c.telefone||'').replace(/\D/g,'');
+    if(!String(c.nome||'').trim()||!String(c.relacao||'').trim())return err(res,400,`Nome e relação do parente ${i+1} são obrigatórios`);
+    if(tel.length<10||tel.length>13)return err(res,400,`Telefone de contato do parente ${i+1} é obrigatório e deve ter DDD`)}
    const files=[];for(const f of(b.files||[])){if(!MIME[f.mime])return err(res,400,'Arquivo não permitido: '+f.name);
     const buf=Buffer.from(f.dataBase64||'','base64');if(buf.length>8e6)return err(res,413,'Arquivo acima de 8MB: '+f.name);
     const fn=crypto.randomBytes(16).toString('hex')+MIME[f.mime];fs.writeFileSync(path.join(UP,fn),buf);
     files.push({field:f.field,name:path.basename(f.name||fn),mime:f.mime,size:buf.length,file:fn})}
-   const sub={instagram:b.instagram,pix:b.pix,contatos:b.contatos||[],files,submittedAt:now()};
+   const sub={instagram:b.instagram,pix:b.pix,contatos:contatos.map(c=>({nome:String(c.nome).trim(),telefone:String(c.telefone).trim(),relacao:String(c.relacao).trim()})),files,submittedAt:now()};
    db.prepare("UPDATE tokens SET status='pendente',used_at=?,submission=? WHERE token_hash=?").run(now(),JSON.stringify(sub),tk.token_hash);
    return send(res,201,{ok:true,message:'Documentos enviados'})}}
  const u=auth(req);if(!u)return err(res,401,'Não autenticado');

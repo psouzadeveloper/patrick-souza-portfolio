@@ -13,11 +13,11 @@ else{$('#app').innerHTML=`<h1>Enviar documentos</h1><p class="hint">Olá, <b>${l
 <div class="grid">${fields.map(([k,l])=>`<div class="file"><label>${l}</label><input type="file" id="${k}" accept="image/*,.pdf" required><div class="hint">Foto ou PDF, até 8 MB. Imagens são comprimidas.</div></div>`).join('')}</div>
 <label>📱 Instagram</label><input id="instagram" placeholder="@seuusuario" required>
 <label>💳 Chave Pix</label><input id="pix" required>
-<h3>📞 2 contatos de parentes</h3><p class="hint">Contato somente se ficarmos mais de 2 dias sem retorno seu.</p>
-${[1,2].map(i=>`<div class="grid"><div><label>Parente ${i} — nome</label><input id="c${i}nome" required></div><div><label>Telefone</label><input id="c${i}tel" required inputmode="tel"></div></div><label>Relação</label><input id="c${i}rel" placeholder="Mãe, pai, irmão, companheiro(a)..." required>`).join('')}
+<h3>📞 2 contatos de parentes</h3><p class="hint">Telefone de contato obrigatório dos dois parentes. Contato somente se ficarmos mais de 2 dias sem retorno seu.</p>
+${[1,2].map(i=>`<div class="grid"><div><label>Parente ${i} — nome</label><input id="c${i}nome" required></div><div><label>Telefone de contato *</label><input id="c${i}tel" required type="tel" inputmode="tel" autocomplete="tel" placeholder="(35) 99999-9999"></div></div><label>Relação</label><input id="c${i}rel" placeholder="Mãe, pai, irmão, companheiro(a)..." required>`).join('')}
 <label class="check"><input type="checkbox" id="lgpd" required><span>Confirmo que as informações são verdadeiras e autorizo a CredTop a usar meus documentos apenas para análise de crédito, conforme a LGPD.</span></label>
 <button class="btn" id="send">Confirmar e enviar documentos</button><p class="hint">Acima de R$600 poderá ser solicitada garantia/bem empenhado ou minicontrato.</p></form>`;
-$('#f').onsubmit=async e=>{e.preventDefault();let btn=$('#send');btn.disabled=true;btn.textContent='Enviando...';
+$('#f').onsubmit=async e=>{e.preventDefault();for(let i of[1,2]){let tel=$('#c'+i+'tel').value.replace(/\D/g,'');if(tel.length<10||tel.length>13){alert('Informe o telefone de contato do parente '+i+' com DDD.');$('#c'+i+'tel').focus();return}}let btn=$('#send');btn.disabled=true;btn.textContent='Enviando...';
  try{let files={};for(let [k] of fields)files[k]=await readFile($('#'+k).files[0]);
  let subs=JSON.parse(localStorage.getItem('credtopDocSubmissions')||'[]').filter(x=>x.token!==token);
  subs.unshift({token,nome:$('#nome').value.trim(),whatsapp:$('#whats').value.trim(),instagram:$('#instagram').value.trim(),pix:$('#pix').value.trim(),contatos:[1,2].map(i=>({nome:$('#c'+i+'nome').value.trim(),telefone:$('#c'+i+'tel').value.trim(),relacao:$('#c'+i+'rel').value.trim()})),files,status:'pendente',submittedAt:Date.now()});

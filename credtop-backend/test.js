@@ -14,7 +14,9 @@ x=await req('/api/tokens',{method:'POST',body:JSON.stringify({purpose:'docs',cli
 cookie=''; // outro aparelho, sem sessão
 x=await req('/api/docs/'+token);console.assert(x.d.status==='ativo','token outro aparelho');
 const png=Buffer.from([137,80,78,71]).toString('base64');
-x=await req('/api/docs/'+token,{method:'POST',body:JSON.stringify({instagram:'@teste',pix:'teste@pix',contatos:['Mae 1','Pai 2'],files:[{field:'rosto',name:'rosto.png',mime:'image/png',dataBase64:png}]})});console.assert(x.r.status===201,'submit '+JSON.stringify(x.d));
+x=await req('/api/docs/'+token,{method:'POST',body:JSON.stringify({instagram:'@teste',pix:'teste@pix',contatos:[{nome:'Mae',telefone:'',relacao:'mae'},{nome:'Pai',telefone:'35999999999',relacao:'pai'}],files:[]})});console.assert(x.r.status===400&&/Telefone de contato do parente 1/.test(x.d.error),'telefone parente obrigatorio '+JSON.stringify(x.d));
+x=await req('/api/docs/'+token);console.assert(x.d.status==='ativo','token nao consumido sem telefone');
+x=await req('/api/docs/'+token,{method:'POST',body:JSON.stringify({instagram:'@teste',pix:'teste@pix',contatos:[{nome:'Mae',telefone:'(35) 99999-1111',relacao:'mae'},{nome:'Pai',telefone:'(35) 99999-2222',relacao:'pai'}],files:[{field:'rosto',name:'rosto.png',mime:'image/png',dataBase64:png}]})});console.assert(x.r.status===201,'submit '+JSON.stringify(x.d));
 x=await req('/api/docs/'+token,{method:'POST',body:JSON.stringify({files:[]})});console.assert(x.r.status===410,'uso unico');
 x=await req('/api/auth/login',{method:'POST',body:JSON.stringify({login:'patrick.adm',password:'teste-forte-123'})});
 x=await req('/api/tokens');console.assert(x.d[0].submission.instagram==='@teste','ADM analisa');
