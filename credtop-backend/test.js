@@ -59,13 +59,19 @@ x=await req('/api/auth/login',{method:'POST',body:JSON.stringify({login:'patrick
 x=await req('/api/tokens',{method:'POST',body:JSON.stringify({purpose:'docs',clientName:'Cliente Teste',whatsapp:'5535999999999'})});const token=x.d.token;console.assert(token,'token');
 cookie=''; // outro aparelho, sem sessão
 x=await req('/api/docs/'+token);console.assert(x.d.status==='ativo','token outro aparelho');
-const png=Buffer.from([137,80,78,71]).toString('base64');
+const png=Buffer.from([137,80,78,71,13,10,26,10,0,0,0,13]).toString('base64');
 x=await req('/api/docs/'+token,{method:'POST',body:JSON.stringify({instagram:'@teste',pix:'teste@pix',contatos:[{nome:'Mae',telefone:'',relacao:'mae'},{nome:'Pai',telefone:'35999999999',relacao:'pai'}],files:[]})});console.assert(x.r.status===400&&/Telefone de contato do parente 1/.test(x.d.error),'telefone parente obrigatorio '+JSON.stringify(x.d));
 x=await req('/api/docs/'+token);console.assert(x.d.status==='ativo','token nao consumido sem telefone');
 x=await req('/api/docs/'+token,{method:'POST',body:JSON.stringify({instagram:'@teste',pix:'teste@pix',contatos:[{nome:'Mae',telefone:'(35) 99999-1111',relacao:'mae'},{nome:'Pai',telefone:'(35) 99999-2222',relacao:'pai'}],files:[{field:'rosto',name:'rosto.png',mime:'image/png',dataBase64:png}]})});console.assert(x.r.status===201,'submit '+JSON.stringify(x.d));
 x=await req('/api/docs/'+token,{method:'POST',body:JSON.stringify({files:[]})});console.assert(x.r.status===410,'uso unico');
 x=await req('/api/auth/login',{method:'POST',body:JSON.stringify({login:'patrick.adm',password:'teste-forte-123'})});
 x=await req('/api/tokens');console.assert(x.d[0].submission.instagram==='@teste','ADM analisa');
+let csrf=await fetch(base+'/api/clients',{method:'POST',headers:{'Content-Type':'application/json',Cookie:cookie,Origin:'https://evil.example'},body:JSON.stringify({nome:'CSRF'})});
+console.assert(csrf.status===403,'pentest CSRF origem bloqueada');
+let rawEnt=db.prepare("SELECT data FROM entities LIMIT 1").get();console.assert(!rawEnt||String(rawEnt.data).startsWith('enc:v1:'),'pentest entidade criptografada repouso');
+let rawTok=db.prepare("SELECT meta,submission FROM tokens WHERE submission IS NOT NULL LIMIT 1").get();
+console.assert(rawTok&&String(rawTok.meta).startsWith('enc:v1:')&&String(rawTok.submission).startsWith('enc:v1:'),'pentest token/docs criptografados repouso');
+let upFiles=fs.readdirSync(path.join(DATA_DIR,'uploads'));console.assert(upFiles.length&&fs.readFileSync(path.join(DATA_DIR,'uploads',upFiles[0])).subarray(0,6).toString()==='CTENC1','pentest upload criptografado repouso');
 x=await req('/api/clients',{method:'POST',body:JSON.stringify({nome:'Cliente Teste'})});console.assert(x.r.status===201,'client');
 x=await req('/api/reports/summary');console.assert(x.d.clientes===1,'report');
 // CORS GitHub Pages + revenda isolada (só clientes/contratos/documentos próprios)

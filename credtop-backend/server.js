@@ -47,8 +47,8 @@ function auth(req){db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.n
  const u=db.prepare('SELECT * FROM users WHERE id=?').get(s.user_id);
  return canAccess(u)?u:null}
 const ownerOf=u=>['admin','reseller'].includes(u.role)?u.id:(u.owner_id||u.id); // revenda isolada; gerente/cobrador/cliente no dono
-const ent=(o,t)=>db.prepare('SELECT data FROM entities WHERE owner_id=? AND type=?').all(o,t).map(r=>JSON.parse(r.data));
-function saveEnt(o,t,obj){obj.id=obj.id||id();db.prepare('INSERT INTO entities VALUES(?,?,?,?,?,?) ON CONFLICT(owner_id,type,id) DO UPDATE SET data=excluded.data,updated=excluded.updated').run(obj.id,o,t,JSON.stringify(obj),now(),now());return obj}
+const ent=(o,t)=>db.prepare('SELECT data FROM entities WHERE owner_id=? AND type=?').all(o,t).map(r=>decJson(r.data));
+function saveEnt(o,t,obj){obj.id=obj.id||id();db.prepare('INSERT INTO entities VALUES(?,?,?,?,?,?) ON CONFLICT(owner_id,type,id) DO UPDATE SET data=excluded.data,updated=excluded.updated').run(obj.id,o,t,encJson(obj),now(),now());return obj}
 
 /* Contratos: número único global. Produção: teto legal CET 12%/ano; multa mora 2% + 1%/mês. */
 const legalRate=d=>Math.pow(1.12,(+d||0)/365)-1;
@@ -254,6 +254,27 @@ function encCreds(obj){const iv=crypto.randomBytes(12),c=crypto.createCipheriv('
 function decCreds(s){if(!s)return{};try{const[iv,tag,ct]=s.split('.').map(x=>Buffer.from(x,'base64url'));
  const d=crypto.createDecipheriv('aes-256-gcm',pixKey(),iv);d.setAuthTag(tag);
  return JSON.parse(Buffer.concat([d.update(ct),d.final()]).toString('utf8'))}catch{return{}}}
+function encText(s){if(s==null)return s;const iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-gcm',pixKey(),iv);
+ const ct=Buffer.concat([c.update(String(s),'utf8'),c.final()]);return 'enc:v1:'+[iv,c.getAuthTag(),ct].map(x=>x.toString('base64url')).join('.')}
+function decText(s){if(s==null||!String(s).startsWith('enc:v1:'))return s;const[iv,tag,ct]=String(s).slice(7).split('.').map(x=>Buffer.from(x,'base64url'));
+ const d=crypto.createDecipheriv('aes-256-gcm',pixKey(),iv);d.setAuthTag(tag);return Buffer.concat([d.update(ct),d.final()]).toString('utf8')}
+const encJson=o=>encText(JSON.stringify(o)),decJson=(s,f={})=>{try{return JSON.parse(decText(s)||JSON.stringify(f))}catch{return f}};
+function encFile(buf){const iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-gcm',pixKey(),iv);
+ const ct=Buffer.concat([c.update(buf),c.final()]);return Buffer.concat([Buffer.from('CTENC1'),iv,c.getAuthTag(),ct])}
+function decFile(buf){if(!buf.subarray(0,6).equals(Buffer.from('CTENC1')))return buf;
+ const iv=buf.subarray(6,18),tag=buf.subarray(18,34),ct=buf.subarray(34),d=crypto.createDecipheriv('aes-256-gcm',pixKey(),iv);
+ d.setAuthTag(tag);return Buffer.concat([d.update(ct),d.final()])}
+function migrateEncryption(){try{
+  for(const r of db.prepare('SELECT owner_id,type,id,data FROM entities').all())
+   if(!String(r.data).startsWith('enc:v1:'))db.prepare('UPDATE entities SET data=? WHERE owner_id=? AND type=? AND id=?').run(encText(r.data),r.owner_id,r.type,r.id);
+  for(const r of db.prepare('SELECT token_hash,meta,submission FROM tokens').all())
+   db.prepare('UPDATE tokens SET meta=?,submission=? WHERE token_hash=?').run(
+    r.meta&&!String(r.meta).startsWith('enc:v1:')?encText(r.meta):r.meta,
+    r.submission&&!String(r.submission).startsWith('enc:v1:')?encText(r.submission):r.submission,r.token_hash);
+  for(const fn of fs.readdirSync(UP)){const fp=path.join(UP,fn);if(!fs.statSync(fp).isFile())continue;
+   const buf=fs.readFileSync(fp);if(!buf.subarray(0,6).equals(Buffer.from('CTENC1')))fs.writeFileSync(fp,encFile(buf),{mode:0o600})}
+ }catch(e){console.error('Migração de criptografia falhou:',e.message)}}
+migrateEncryption();
 const pixRow=(owner,provider)=>db.prepare('SELECT * FROM pix_settings WHERE owner_id=? AND provider=?').get(owner,provider);
 const pixCreds=row=>row?decCreds(row.credentials_enc):{};
 const hasCreds=creds=>Object.values(creds||{}).some(v=>typeof v==='string'&&v.trim());
@@ -535,6 +556,10 @@ async function pixWebhook(req,res,providerRaw,ownerId,b){
     credited=creditCharge(charge)}
   record(eid,b.order_nsu);return send(res,200,{ok:true,credited,ignored:!charge})}
  catch(e){return err(res,e.status&&e.status<500?e.status:502,sanitize(e.message,creds))}}
+function validMagic(mime,buf){if(mime==='image/jpeg')return buf[0]===0xff&&buf[1]===0xd8&&buf[2]===0xff;
+ if(mime==='image/png')return buf.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
+ if(mime==='image/webp')return buf.subarray(0,4).toString()==='RIFF'&&buf.subarray(8,12).toString()==='WEBP';
+ if(mime==='application/pdf')return buf.subarray(0,5).toString()==='%PDF-';return false}
 const MIME={'image/jpeg':'.jpg','image/png':'.png','image/webp':'.webp','application/pdf':'.pdf'};
 async function api(req,res,p){
  const m=req.method;let b={};if(['POST','PUT','PATCH'].includes(m))b=await body(req);
@@ -575,31 +600,31 @@ async function api(req,res,p){
   if(!b.name||!b.email||!b.password||!b.whatsapp)return err(res,400,'Nome, e-mail, senha e WhatsApp obrigatórios');
   const plan=PLANS[b.plan]?b.plan:'gratis';
   try{const uid=id();db.prepare('INSERT INTO users(id,username,email,name,whatsapp,pass,role,status,plan,plan_value,plan_expires,owner_id,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').run(uid,b.email,b.email,b.name,b.whatsapp,hashPw(b.password),'reseller','pendente',plan,PLANS[plan].value,null,tk.owner_id,now());
-   db.prepare("UPDATE tokens SET status='usado',used_at=? WHERE token_hash=?").run(now(),tk.token_hash);
+   const claimed=db.prepare("UPDATE tokens SET status='usado',used_at=? WHERE token_hash=? AND status='ativo'").run(now(),tk.token_hash);if(!claimed.changes)return err(res,400,'Token inválido ou já usado');
    return send(res,201,{ok:true,status:'pendente',message:'Aguardando aprovação do ADM'})}catch(e){return err(res,409,'E-mail já cadastrado')}}
  // Documentos: público por token uso único (outro aparelho funciona)
  let mm=p.match(/^\/api\/docs\/([A-Za-z0-9_-]+)$/);
  if(mm){const tk=db.prepare("SELECT * FROM tokens WHERE token_hash=? AND purpose='docs'").get(sha(mm[1]));
   if(!tk)return err(res,404,'Link inválido');
-  if(m==='GET')return send(res,200,{status:tk.status,used:tk.status!=='ativo',meta:JSON.parse(tk.meta||'{}')});
+  if(m==='GET')return send(res,200,{status:tk.status,used:tk.status!=='ativo',meta:decJson(tk.meta)});
   if(m==='POST'){if(tk.status!=='ativo')return err(res,410,'Link já utilizado');
    const contatos=Array.isArray(b.contatos)?b.contatos:[];
    for(let i=0;i<2;i++){const c=contatos[i]||{},tel=String(c.telefone||'').replace(/\D/g,'');
     if(!String(c.nome||'').trim()||!String(c.relacao||'').trim())return err(res,400,`Nome e relação do parente ${i+1} são obrigatórios`);
     if(tel.length<10||tel.length>13)return err(res,400,`Telefone de contato do parente ${i+1} é obrigatório e deve ter DDD`)}
    const files=[];for(const f of(b.files||[])){if(!MIME[f.mime])return err(res,400,'Arquivo não permitido: '+f.name);
-    const buf=Buffer.from(f.dataBase64||'','base64');if(buf.length>8e6)return err(res,413,'Arquivo acima de 8MB: '+f.name);
-    const fn=crypto.randomBytes(16).toString('hex')+MIME[f.mime];fs.writeFileSync(path.join(UP,fn),buf);
+    const buf=Buffer.from(f.dataBase64||'','base64');if(buf.length>8e6)return err(res,413,'Arquivo acima de 8MB: '+f.name);if(!validMagic(f.mime,buf))return err(res,400,'Conteúdo do arquivo não confere com o tipo: '+f.name);
+    const fn=crypto.randomBytes(16).toString('hex')+MIME[f.mime];fs.writeFileSync(path.join(UP,fn),encFile(buf),{mode:0o600});
     files.push({field:f.field,name:path.basename(f.name||fn),mime:f.mime,size:buf.length,file:fn})}
    const sub={instagram:b.instagram,pix:b.pix,contatos:contatos.map(c=>({nome:String(c.nome).trim(),telefone:String(c.telefone).trim(),relacao:String(c.relacao).trim()})),files,submittedAt:now()};
-   db.prepare("UPDATE tokens SET status='pendente',used_at=?,submission=? WHERE token_hash=?").run(now(),JSON.stringify(sub),tk.token_hash);
+   const claimed=db.prepare("UPDATE tokens SET status='pendente',used_at=?,submission=? WHERE token_hash=? AND status='ativo'").run(now(),encJson(sub),tk.token_hash);if(!claimed.changes)return err(res,410,'Link já utilizado');
    return send(res,201,{ok:true,message:'Documentos enviados'})}}
 
  // Assinatura eletrônica da promissória: público por token uso único + código
  mm=p.match(/^\/api\/sign\/([A-Za-z0-9_-]+)$/);
  if(mm){const tk=db.prepare("SELECT * FROM tokens WHERE token_hash=? AND purpose='promissory_sign'").get(sha(mm[1]));
   if(!tk)return err(res,404,'Link inválido');
-  const meta=JSON.parse(tk.meta||'{}');
+  const meta=decJson(tk.meta);
   const note=ent(tk.owner_id,'promissory_notes').find(x=>x.id===meta.noteId);
   if(!note)return err(res,404,'Nota não encontrada');
   if(m==='GET')return send(res,200,{status:tk.status,used:tk.status!=='ativo',note:{numero:note.numero,credor:note.credor.nome,devedor:note.devedor.nome,valor:note.valor,juros:note.juros,total:note.total,rateAA:note.rateAA,cetAA:note.cetAA,vencimento:note.vencimento,garantia:note.garantia,hash:note.hash,texto:noteText(note)}});
@@ -611,14 +636,14 @@ async function api(req,res,p){
    if(!mSelfie)return err(res,400,'Selfie obrigatória para assinar');
    const buf=Buffer.from(mSelfie[3],'base64');if(buf.length>3e6)return err(res,413,'Selfie acima de 3MB');
    const fn='selfie-'+crypto.randomBytes(16).toString('hex')+MIME[mSelfie[1]];
-   fs.writeFileSync(path.join(UP,fn),buf);
+   fs.writeFileSync(path.join(UP,fn),encFile(buf),{mode:0o600});
    const ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();
    const at=now(),selfieHash=sha(buf);
    note.assinatura={cpf,ip,userAgent:String(req.headers['user-agent']||'').slice(0,300),at,selfieFile:fn,selfieHash,
     hash:sha(note.hash+'|'+cpf+'|'+ip+'|'+at+'|'+selfieHash)};
    note.status='assinada';saveEnt(tk.owner_id,'promissory_notes',note);
-   db.prepare("UPDATE tokens SET status='usado',used_at=?,submission=? WHERE token_hash=?")
-    .run(at,JSON.stringify({noteId:note.id,assinatura:note.assinatura}),tk.token_hash);
+   db.prepare("UPDATE tokens SET status='usado',used_at=?,submission=? WHERE token_hash=? AND status='ativo'")
+    .run(at,encJson({noteId:note.id,assinatura:note.assinatura}),tk.token_hash);
    return send(res,201,{ok:true,message:'Nota promissória assinada',hash:note.assinatura.hash})}}
  mm=p.match(/^\/api\/webhooks\/pix\/([^/]+)\/([^/]+)$/);
  if(mm&&m==='POST')return pixWebhook(req,res,mm[1],decodeURIComponent(mm[2]),b);
@@ -670,19 +695,22 @@ async function api(req,res,p){
  // Tokens (docs/convite revendedor)
  if(p==='/api/tokens'&&m==='POST'){if(!['admin','reseller','gerente'].includes(u.role))return err(res,403,'Sem permissão');if(b.purpose==='reseller'&&u.role!=='admin')return err(res,403,'Só ADM gera convite de revendedor');
   const t=crypto.randomBytes(24).toString('base64url');
-  db.prepare('INSERT INTO tokens VALUES(?,?,?,?,?,?,?,?)').run(sha(t),b.purpose==='reseller'?'reseller':'docs',owner,JSON.stringify({clientName:b.clientName||'',whatsapp:b.whatsapp||'',plan:b.plan||''}),'ativo',null,null,now());
+  db.prepare('INSERT INTO tokens VALUES(?,?,?,?,?,?,?,?)').run(sha(t),b.purpose==='reseller'?'reseller':'docs',owner,encJson({clientName:b.clientName||'',whatsapp:b.whatsapp||'',plan:b.plan||''}),'ativo',null,null,now());
   return send(res,201,{token:t,purpose:b.purpose||'docs'})}
  if(p==='/api/tokens'&&m==='GET'){const rows=db.prepare('SELECT purpose,meta,status,used_at,submission,created,token_hash FROM tokens WHERE owner_id=? ORDER BY created DESC').all(owner);
-  return send(res,200,rows.map(r=>({...r,meta:JSON.parse(r.meta||'{}'),submission:r.submission?JSON.parse(r.submission):null})))}
+  return send(res,200,rows.map(r=>({...r,meta:decJson(r.meta),submission:r.submission?decJson(r.submission,null):null})))}
  mm=p.match(/^\/api\/tokens\/([a-f0-9]{64})\/(status)$/);
- if(mm&&m==='PATCH'){db.prepare('UPDATE tokens SET status=? WHERE token_hash=? AND owner_id=?').run(b.status,mm[1],owner);return send(res,200,{ok:true})}
+ if(mm&&m==='PATCH'){if(!['pendente','aprovado','recusado'].includes(b.status))return err(res,400,'Status inválido');
+  const r=db.prepare("UPDATE tokens SET status=? WHERE token_hash=? AND owner_id=? AND status IN ('pendente','aprovado','recusado')").run(b.status,mm[1],owner);
+  if(!r.changes)return err(res,409,'Token ainda não enviado ou já encerrado');return send(res,200,{ok:true})}
  mm=p.match(/^\/api\/tokens\/([a-f0-9]{64})$/);
  if(mm&&m==='DELETE'){db.prepare('DELETE FROM tokens WHERE token_hash=? AND owner_id=?').run(mm[1],owner);return send(res,200,{ok:true})}
  mm=p.match(/^\/api\/files\/([a-f0-9]+\.(jpg|png|webp|pdf))$/);
  if(mm&&m==='GET'){const rows=db.prepare("SELECT submission FROM tokens WHERE owner_id=? AND submission IS NOT NULL").all(owner);
-  if(!rows.some(r=>r.submission.includes(mm[1])))return err(res,404,'Arquivo não encontrado');
+  if(!rows.some(r=>JSON.stringify(decJson(r.submission,null)||{}).includes(mm[1])))return err(res,404,'Arquivo não encontrado');
   const fp=path.join(UP,mm[1]);if(!fs.existsSync(fp))return err(res,404,'Arquivo removido');
-  res.writeHead(200,{'Content-Type':Object.keys(MIME).find(k=>MIME[k]==='.'+mm[2]),'Content-Disposition':'inline'});return fs.createReadStream(fp).pipe(res)}
+  let data;try{data=decFile(fs.readFileSync(fp))}catch{return err(res,500,'Arquivo ilegível')}
+  res.writeHead(200,{'Content-Type':Object.keys(MIME).find(k=>MIME[k]==='.'+mm[2]),'Content-Disposition':mm[2]==='pdf'?'attachment':'inline','Content-Security-Policy':"sandbox",'X-Content-Type-Options':'nosniff','Cache-Control':'private,no-store'});return res.end(data)}
  // Revendedores (ADM): alertas de plano vencendo 7/3/1/vencido
  if(p==='/api/resellers/alerts'&&m==='GET'){if(u.role!=='admin')return err(res,403,'Só ADM');
   return send(res,200,db.prepare("SELECT * FROM users WHERE role='reseller' AND status='aprovado'").all().map(r=>planAlert(r,owner)).filter(Boolean).sort((a,b)=>a.diasRestantes-b.diasRestantes))}
@@ -707,7 +735,7 @@ async function api(req,res,p){
   const role=b.role;if(!['gerente','cobrador'].includes(role))return err(res,400,'Função deve ser gerente ou cobrador');
   const username=String(b.username||b.email||'').trim().toLowerCase();
   if(!username||!String(b.name||'').trim())return err(res,400,'Nome e usuário de login obrigatórios');
-  if(!b.password||String(b.password).length<6)return err(res,400,'Senha deve ter pelo menos 6 caracteres');
+  if(!b.password||String(b.password).length<8)return err(res,400,'Senha deve ter pelo menos 8 caracteres');
   const uid=id();try{db.prepare('INSERT INTO users(id,username,email,name,whatsapp,pass,role,status,plan,plan_value,plan_expires,owner_id,created,opt_in) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,1)').run(uid,username,b.email?String(b.email).trim().toLowerCase():null,String(b.name).trim(),b.whatsapp||'',hashPw(String(b.password)),role,'aprovado',null,0,null,u.id,now())}catch{return err(res,409,'Usuário já existe')}
   return send(res,201,pub(db.prepare('SELECT * FROM users WHERE id=?').get(uid)))}
  if(p==='/api/users'&&m==='GET'){if(!['admin','reseller','gerente'].includes(u.role))return err(res,403,'Sem permissão');
@@ -720,7 +748,7 @@ async function api(req,res,p){
   if(u.role==='gerente'&&t.role!=='cobrador')return err(res,403,'Gerente só gerencia cobradores');
   if(!['admin','reseller','gerente'].includes(u.role))return err(res,403,'Sem permissão');
   if(m==='DELETE'){db.prepare('DELETE FROM users WHERE id=?').run(t.id);db.prepare('DELETE FROM sessions WHERE user_id=?').run(t.id);return send(res,200,{ok:true})}
-  if(b.password&&String(b.password).length<6)return err(res,400,'Senha deve ter pelo menos 6 caracteres');
+  if(b.password&&String(b.password).length<8)return err(res,400,'Senha deve ter pelo menos 8 caracteres');
   db.prepare('UPDATE users SET name=?,whatsapp=?,status=?,pass=? WHERE id=?').run(b.name||t.name,b.whatsapp!==undefined?b.whatsapp:t.whatsapp,b.status||t.status,b.password?hashPw(String(b.password)):t.pass,t.id);
   if(b.status&&b.status!=='aprovado')db.prepare('DELETE FROM sessions WHERE user_id=?').run(t.id);
   return send(res,200,pub(db.prepare('SELECT * FROM users WHERE id=?').get(t.id)))}
@@ -795,7 +823,7 @@ async function api(req,res,p){
   const token=crypto.randomBytes(24).toString('base64url');
   const code=String(crypto.randomInt(100000,1000000));
   db.prepare('INSERT INTO tokens VALUES(?,?,?,?,?,?,?,?)').run(sha(token),'promissory_sign',owner,
-   JSON.stringify({noteId:note.id,codeHash:sha(code)}),'ativo',null,null,now());
+   encJson({noteId:note.id,codeHash:sha(code)}),'ativo',null,null,now());
   const signUrl=publicBase(req)+'/assinatura.html?token='+token;
   const msg='Olá '+devedor.nome+'! Segue sua nota promissória digital com garantia para assinatura: '+signUrl+' Código de assinatura: '+code+' Total: '+moneyBR(note.total)+' (CET '+rateAA+'% ao ano).';
   return send(res,201,{note,signUrl,code,mensagem:msg,whatsappLink:waLink(devedor.telefone,msg),
@@ -852,7 +880,7 @@ async function api(req,res,p){
    const token=crypto.randomBytes(24).toString('base64url');
    const code=String(crypto.randomInt(100000,1000000));
    db.prepare('INSERT INTO tokens VALUES(?,?,?,?,?,?,?,?)').run(sha(token),'promissory_sign',owner,
-    JSON.stringify({noteId:note.id,codeHash:sha(code)}),'ativo',null,null,now());
+    encJson({noteId:note.id,codeHash:sha(code)}),'ativo',null,null,now());
    const signUrl=publicBase(req)+'/assinatura.html?token='+token;
    const msg='Olá '+min.devedor.nome+'! Segue o contrato/minuta validada para assinatura: '+signUrl+' Código: '+code+' Total: '+moneyBR(min.total)+' (CET '+min.rateAA+'% ao ano).';
    sign={noteId:note.id,signUrl,code,mensagem:msg,whatsappLink:waLink(min.devedor.telefone,msg),
@@ -916,6 +944,9 @@ async function api(req,res,p){
  return err(res,404,'Rota não encontrada')}
 const CORS=(process.env.CORS_ORIGINS||'https://psouzadeveloper.github.io').split(',');
 const hits=new Map();
+function csrfBlocked(req,p){if(!['POST','PUT','PATCH','DELETE'].includes(req.method)||p.startsWith('/api/webhooks/'))return false;
+ const org=req.headers.origin;if(org&&!CORS.includes(org)&&org!=='https://'+req.headers.host&&org!=='http://'+req.headers.host)return true;
+ return !String(req.headers['content-type']||'').toLowerCase().startsWith('application/json')}
 function rateLimited(req,p){if(!/^\/api\/(auth\/(login|setup|reseller-register)|docs\/|sign\/)/.test(p)||req.method!=='POST')return false;
  const ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim(),k=ip+':'+p.split('/').slice(0,4).join('/'),nowMs=Date.now();
  const a=(hits.get(k)||[]).filter(x=>nowMs-x<15*60e3);a.push(nowMs);hits.set(k,a);return a.length>30}
@@ -923,7 +954,7 @@ const server=http.createServer(async(req,res)=>{const p=new URL(req.url,'http://
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Permissions-Policy','camera=(self), microphone=(), geolocation=()');res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' https://psouzadeveloper.github.io; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");if(req.headers['x-forwarded-proto']==='https')res.setHeader('Strict-Transport-Security','max-age=31536000; includeSubDomains');
  const org=req.headers.origin;if(org&&CORS.includes(org)){res.setHeader('Access-Control-Allow-Origin',org);res.setHeader('Access-Control-Allow-Credentials','true');res.setHeader('Access-Control-Allow-Methods','GET,POST,PUT,PATCH,DELETE,OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type');res.setHeader('Vary','Origin')}
  if(req.method==='OPTIONS'){res.writeHead(204);return res.end()}
- try{if(rateLimited(req,p))return err(res,429,'Muitas tentativas. Aguarde 15 minutos.');if(p.startsWith('/api/'))return await api(req,res,p);
+ try{if(csrfBlocked(req,p))return err(res,403,'Origem ou Content-Type inválido');if(rateLimited(req,p))return err(res,429,'Muitas tentativas. Aguarde 15 minutos.');if(p.startsWith('/api/'))return await api(req,res,p);
   if(p==='/config.js')return send(res,200,`window.CREDTOP_API=${JSON.stringify(process.env.PUBLIC_API||'')};`,{'Content-Type':'text/javascript'});
   const fp=path.join(__dirname,'public',p==='/'?'index.html':p);
   if(fp.startsWith(path.join(__dirname,'public'))&&fs.existsSync(fp)&&fs.statSync(fp).isFile()){
