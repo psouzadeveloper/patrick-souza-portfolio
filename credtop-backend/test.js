@@ -51,4 +51,29 @@ x=await req('/api/users',{method:'POST',body:JSON.stringify({username:'gerente-x
 console.assert(x.r.status===403,'revenda nao cria gerente');
 cookie=admCookie;
 x=await req('/api/clients');console.assert(x.d.length===1&&x.d[0].nome==='Cliente Teste','ADM nao mistura cliente da revenda');
-console.log('TESTES OK: setup ADM, login, token outro aparelho, uso único, análise, CRUD, relatório, CORS, revenda isolada/aprovação/permissões');server.close()})().catch(e=>{console.error(e);process.exit(1)});
+
+// Contrato: número único, multa R$10/dia, templates, pagamento juros/quitação
+const dAgo=n=>new Date(Date.now()-n*864e5).toISOString().slice(0,10);
+x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Patrick Souza Dos Santos',telefone:'35999998888',whatsapp:'35999998888',valor:600,prazo:15,parcelas:1,data:dAgo(18),optIn:true,status:'em dia'})});
+console.assert(x.r.status===201&&/^\d{9}$/.test(x.d.numeroContrato),'numero contrato '+JSON.stringify(x.d));
+console.assert(x.d.diasAtraso===3&&x.d.multa===30&&x.d.totalAtualizado===750&&x.d.saldo===750,'multa automatica '+JSON.stringify(x.d));
+console.assert(/Seu contrato foi criado/.test(x.d.mensagemConfirmacao)&&x.d.mensagemConfirmacao.includes(x.d.numeroContrato)&&/MULTA DIARIA/.test(x.d.mensagemConfirmacao),'msg confirmacao');
+const ct1=x.d;
+x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Outro',telefone:'35999997777',valor:300,prazo:15,data:dAgo(0),numeroContrato:ct1.numeroContrato,optIn:true})});
+console.assert(x.d.numeroContrato!==ct1.numeroContrato,'numero nunca repete');
+const ct2=x.d;
+x=await req('/api/contracts/'+ct2.id,{method:'DELETE'});console.assert(x.d.ok,'exclui contrato');
+x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Terceiro',telefone:'35999996666',valor:300,prazo:15,data:dAgo(0),numeroContrato:ct2.numeroContrato})});
+console.assert(x.d.numeroContrato!==ct2.numeroContrato,'numero excluido nao reutiliza');
+x=await req('/api/whatsapp/templates');console.assert(/parcela \{parcela\}/.test(x.d.lembrete)&&x.d.pagamento_juros,'templates padrao');
+x=await req('/api/whatsapp/queue/generate',{method:'POST',body:'{}'});
+console.assert(x.d.some(q=>q.contractId===ct1.id&&q.multa===30&&/multa de R\$10,00/.test(q.mensagem)&&q.whatsappLink.includes('wa.me')),'fila lembrete multa');
+x=await req('/api/whatsapp/queue/generate',{method:'POST',body:'{}'});
+console.assert(!x.d.some(q=>q.contractId===ct1.id),'fila sem duplicar no dia');
+x=await req('/api/contracts/'+ct1.id+'/payments',{method:'POST',body:JSON.stringify({valor:150})});
+console.assert(x.r.status===201&&x.d.soJuros===true&&x.d.contract.saldo===600&&/Saldo corrigido/.test(x.d.mensagem),'pagou so juros+multa saldo corrigido '+JSON.stringify(x.d));
+x=await req('/api/contracts/'+ct1.id+'/payments',{method:'POST',body:JSON.stringify({valor:600})});
+console.assert(x.d.quitou===true&&x.d.contract.saldo===0&&x.d.contract.status==='quitado'&&/QUITADO/.test(x.d.mensagem),'quitacao');
+x=await req('/api/contracts');const savedCt=x.d.find(c=>c.id===ct1.id);
+console.assert(savedCt.pago===750&&savedCt.saldo===0,'saldo persistido');
+console.log('TESTES OK: contrato numero unico, multa R$10/dia, templates/fila WhatsApp, pagamento juros/quitação,  setup ADM, login, token outro aparelho, uso único, análise, CRUD, relatório, CORS, revenda isolada/aprovação/permissões');server.close()})().catch(e=>{console.error(e);process.exit(1)});

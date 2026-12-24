@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,username TEXT UNIQUE,email 
 CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,user_id TEXT,expires INTEGER);
 CREATE TABLE IF NOT EXISTS entities(id TEXT,owner_id TEXT,type TEXT,data TEXT,created TEXT,updated TEXT,PRIMARY KEY(owner_id,type,id));
 CREATE TABLE IF NOT EXISTS tokens(token_hash TEXT PRIMARY KEY,purpose TEXT,owner_id TEXT,meta TEXT,status TEXT,used_at TEXT,submission TEXT,created TEXT);
-CREATE TABLE IF NOT EXISTS queue(id TEXT PRIMARY KEY,owner_id TEXT,data TEXT,created TEXT);`);
+CREATE TABLE IF NOT EXISTS queue(id TEXT PRIMARY KEY,owner_id TEXT,data TEXT,created TEXT);
+CREATE TABLE IF NOT EXISTS contract_numbers(number TEXT PRIMARY KEY,owner_id TEXT,contract_id TEXT,created TEXT);`);
 const PLANS={gratis:{limit:4,value:0},basico:{limit:40,value:44.9},profissional:{limit:100,value:89.9},empresarial:{limit:Infinity,value:159.9}};
 const id=()=>crypto.randomUUID(),now=()=>new Date().toISOString(),sha=s=>crypto.createHash('sha256').update(s).digest('hex');
 const hashPw=p=>{const s=crypto.randomBytes(16).toString('hex');return s+':'+crypto.scryptSync(p,s,64).toString('hex')};
@@ -38,6 +39,56 @@ function auth(req){const m=(req.headers.cookie||'').match(/credtop_session=([^;]
 const ownerOf=u=>['admin','reseller'].includes(u.role)?u.id:(u.owner_id||u.id); // revenda isolada; gerente/cobrador/cliente no dono
 const ent=(o,t)=>db.prepare('SELECT data FROM entities WHERE owner_id=? AND type=?').all(o,t).map(r=>JSON.parse(r.data));
 function saveEnt(o,t,obj){obj.id=obj.id||id();db.prepare('INSERT INTO entities VALUES(?,?,?,?,?,?) ON CONFLICT(owner_id,type,id) DO UPDATE SET data=excluded.data,updated=excluded.updated').run(obj.id,o,t,JSON.stringify(obj),now(),now());return obj}
+
+/* Contratos: número único global (nunca repete, mesmo se excluir), multa R$10/dia */
+const RATES={15:.20,20:.25,30:.30},MULTA_DIA=10;
+const moneyBR=v=>'R$ '+(+v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const dateBR=d=>d?String(d).slice(0,10).split('-').reverse().join('/'):'';
+const dateLong=d=>{if(!d)return'';const dt=new Date(String(d).slice(0,10)+'T12:00:00Z');return dt.toLocaleDateString('pt-BR',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})};
+function contractCalc(c,todayStr=now().slice(0,10)){
+ const valor=+c.valor||0,rate=RATES[c.prazo]??(+c.taxa||0),juros=+(valor*rate).toFixed(2);
+ const base=+(c.totalBase??c.total??(valor+juros)).toFixed(2);
+ let venc=c.vencimento?String(c.vencimento).slice(0,10):null;
+ if(!venc&&c.data){const d=new Date(String(c.data).slice(0,10)+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+(+c.prazo||0));venc=d.toISOString().slice(0,10)}
+ const quitado=['quitado','cancelado','excluido','finalizado'].includes(c.status)||c.recebido===true&&!(c.pagamentos||[]).length;
+ const diasAtraso=(!quitado&&venc&&venc<todayStr)?Math.round((Date.parse(todayStr)-Date.parse(venc))/864e5):0;
+ const multa=diasAtraso*MULTA_DIA,totalAtualizado=+(base+multa).toFixed(2);
+ const pagamentos=Array.isArray(c.pagamentos)?c.pagamentos:[];
+ let pago=+pagamentos.reduce((a,x)=>a+(+x.valor||0),0).toFixed(2);
+ if(c.recebido===true&&!pagamentos.length)pago=base;
+ const saldo=Math.max(0,+(totalAtualizado-pago).toFixed(2));
+ return{juros,totalBase:base,vencimento:venc,diasAtraso,multaDiaria:MULTA_DIA,multa,totalAtualizado,pago,saldo,parcelas:+c.parcelas||1}}
+function enrichContract(c){const k=contractCalc(c);return{...c,...k,total:k.totalBase,whatsapp:c.whatsapp||c.telefone||'',optIn:!!(c.optIn??c.optin)}}
+function reserveNumber(owner,contractId,wanted){const existing=db.prepare('SELECT number FROM contract_numbers WHERE contract_id=?').get(contractId);if(existing)return existing.number;
+ const tryNum=n=>{try{db.prepare('INSERT INTO contract_numbers VALUES(?,?,?,?)').run(String(n),owner,contractId,now());return String(n)}catch{return null}};
+ if(wanted){const row=db.prepare('SELECT * FROM contract_numbers WHERE number=?').get(String(wanted));
+  if(row&&row.contract_id===contractId)return String(wanted);
+  const got=tryNum(wanted);if(got)return got}
+ for(let i=0;i<50;i++){const n=String(crypto.randomInt(100000000,1000000000));const got=tryNum(n);if(got)return got}
+ throw Error('Não foi possível gerar número de contrato')}
+const WA_DEFAULTS={
+ confirmacao:`👋 Olá {nome} !\n\nSeu contrato foi criado, veja os detalhes!\n📆 Data: {data}\n\n🔢 Nº do contrato: {contrato}\n💵 Valor: {valor}\n🔢 Nº Parcelas: {parcelas}\n📅 Vencimento: {vencimento}\n💰 Total a pagar: {total}\n\nDINHEIRO EMPRESTADO NAO É DADO, NAO ATRAZE PRA NAO GERAR CONSTRANGIMENTO E MULTA DIARIA NO VALOR DE R$ 10,00`,
+ lembrete:`Falaê, {nome}!\n\nEstou entrando em contato sobre a parcela {parcela}/{parcelas} do contrato #{contrato}.\n\n📋 *Detalhes da Parcela*\nValor: {valor}\nVencimento: {vencimentoLongo}\n{atrasoInfo}\nRealize o pagamento até a data de vencimento para evitar juros e multas.\nMantenha seu crédito em dia e continue aproveitando nossos serviços!\n\nLembrando que a cada dia de atraso gera uma multa de R$10,00\n\nOBRIGADO`,
+ pagamento:`👋 Olá {nome}!\n\n✅ Pagamento recebido!\n🔢 Contrato: #{contrato}\n💵 Valor pago: {valorPago}\n📆 Data: {dataPagamento}\n\n💰 Saldo restante da dívida: {saldo}\n{statusPagamento}\n\nObrigado!`,
+ pagamento_quitado:`👋 Olá {nome}!\n\n✅ Pagamento recebido e contrato QUITADO! 🎉\n🔢 Contrato: #{contrato}\n💵 Valor pago: {valorPago}\n📆 Data: {dataPagamento}\n\n💰 Saldo restante da dívida: R$ 0,00\nSua dívida foi quitada. Obrigado pela confiança!`,
+ pagamento_juros:`👋 Olá {nome}!\n\n✅ Pagamento recebido!\n🔢 Contrato: #{contrato}\n💵 Valor pago: {valorPago}\n📆 Data: {dataPagamento}\n\nEsse pagamento cobriu {cobriu} (juros de {juros}{multaInfo}).\n💰 Saldo corrigido restante da dívida: {saldo}\n📅 Vencimento: {vencimento}\n\nLembrando que a cada dia de atraso gera uma multa de R$10,00.\nObrigado!`};
+function waTemplates(owner){const rows=ent(owner,'wa_templates');const saved=rows.find(x=>x.id==='templates')||rows[0]||{};
+ return{...WA_DEFAULTS,...(saved.templates||saved)}}
+function renderWa(owner,kind,c,extra={}){const k=contractCalc(c),tpl=waTemplates(owner)[kind]||WA_DEFAULTS.lembrete;
+ const pagoAgora=+extra.valorPago||0;
+ const vars={nome:c.cliente||c.nome||'',data:dateBR(c.data||now()),contrato:c.numeroContrato||c.numero||c.id,
+  valor:moneyBR(k.saldo||k.totalAtualizado),valorContrato:moneyBR(c.valor),total:moneyBR(k.totalAtualizado),
+  parcelas:k.parcelas,parcela:extra.parcela||Math.min(k.parcelas,(c.pagamentos||[]).length+1),
+  vencimento:dateBR(k.vencimento),vencimentoLongo:dateLong(k.vencimento),juros:moneyBR(k.juros),
+  multa:moneyBR(k.multa),diasAtraso:k.diasAtraso,totalAtualizado:moneyBR(k.totalAtualizado),
+  valorPago:moneyBR(pagoAgora),saldo:moneyBR(k.saldo),dataPagamento:dateBR(extra.dataPagamento||now()),
+  atrasoInfo:k.diasAtraso?`⚠️ Atraso: ${k.diasAtraso} dia(s) • Multa acumulada: ${moneyBR(k.multa)} • Total atualizado: ${moneyBR(k.totalAtualizado)}\n`:'',
+  multaInfo:k.multa?` + multa de ${moneyBR(k.multa)}`:'',
+  cobriu:extra.cobriu||'os juros',
+  statusPagamento:k.saldo<=0?'🎉 Dívida quitada!':`Faltam ${moneyBR(k.saldo)} para quitar.`};
+ return tpl.replace(/\{(\w+)\}/g,(m,key)=>vars[key]!==undefined?String(vars[key]):m)}
+function waLink(phone,msg){let tel=String(phone||'').replace(/\D/g,'');if(!tel)return null;if(tel.length<=11)tel='55'+tel;
+ return 'https://wa.me/'+tel+'?text='+encodeURIComponent(msg)}
 const MIME={'image/jpeg':'.jpg','image/png':'.png','image/webp':'.webp','application/pdf':'.pdf'};
 async function api(req,res,p){
  const m=req.method;let b={};if(['POST','PUT','PATCH'].includes(m))b=await body(req);
@@ -134,25 +185,60 @@ async function api(req,res,p){
   if(u.role==='reseller'&&!['clients','contracts'].includes(type))return err(res,403,'Revendedor só gerencia clientes e contratos');
   if(u.role==='cliente'&&!(m==='GET'&&type==='contracts'))return err(res,403,'Cliente só vê os próprios contratos');
   if(m!=='GET'&&!['admin','reseller','gerente'].includes(u.role)&&!(u.role==='cobrador'&&m==='PUT'&&type==='contracts'))return err(res,403,'Sem permissão de escrita');
-  if(m==='GET'&&!eid){let rows=ent(owner,type);
+  if(m==='GET'&&!eid){let rows=ent(owner,type);if(type==='contracts')rows=rows.map(enrichContract);
    if(u.role==='cliente')rows=rows.filter(c=>String(c.telefone||'')===String(u.username)||String(c.cliente||'').toLowerCase()===String(u.name||'').toLowerCase());
    return send(res,200,rows)}
   if(m==='POST'){if(type==='contracts'&&u.role==='reseller'){const lim=PLANS[u.plan]?.limit??4;
     if(ent(owner,'contracts').filter(c=>!['cancelado','excluido'].includes(c.status)).length>=lim)return err(res,403,'Limite de contratos do plano atingido')}
+   if(type==='contracts'){b.id=b.id||id();b.numeroContrato=reserveNumber(owner,b.id,b.numeroContrato);b.parcelas=+b.parcelas||1;
+    if(b.optIn===undefined)b.optIn=!!b.optin;const saved=saveEnt(owner,type,b);const full=enrichContract(saved);
+    return send(res,201,{...full,mensagemConfirmacao:renderWa(owner,'confirmacao',saved),whatsappLink:waLink(saved.telefone||saved.whatsapp,renderWa(owner,'confirmacao',saved))})}
    return send(res,201,saveEnt(owner,type,b))}
-  if(m==='PUT'&&eid)return send(res,200,saveEnt(owner,type,{...b,id:eid}));
+  if(m==='PUT'&&eid){if(type==='contracts'){const old=ent(owner,type).find(x=>x.id===eid);
+     b.numeroContrato=reserveNumber(owner,eid,old?.numeroContrato||b.numeroContrato)}
+    const saved=saveEnt(owner,type,{...b,id:eid});return send(res,200,type==='contracts'?enrichContract(saved):saved)}
   if(m==='DELETE'&&eid){db.prepare('DELETE FROM entities WHERE owner_id=? AND type=? AND id=?').run(owner,type,eid);return send(res,200,{ok:true})}}
+
+ // Pagamento (parcial/juros/quitação) com saldo corrigido + mensagem
+ mm=p.match(/^\/api\/contracts\/([^/]+)\/payments$/);
+ if(mm&&m==='POST'){if(u.role==='cliente')return err(res,403,'Sem permissão');
+  const c=ent(owner,'contracts').find(x=>x.id===mm[1]);if(!c)return err(res,404,'Contrato não encontrado');
+  const valor=+b.valor;if(!(valor>0))return err(res,400,'Valor do pagamento obrigatório');
+  const antes=contractCalc(c);const pag={id:id(),valor:+valor.toFixed(2),data:(b.data||now()).slice(0,10),createdAt:now()};
+  c.pagamentos=[...(c.pagamentos||[]),pag];const depois=contractCalc(c);
+  const jurosMulta=+(antes.juros+antes.multa).toFixed(2);
+  const soJuros=valor<=jurosMulta&&depois.saldo>0;
+  pag.cobriu=valor<=antes.multa?'a multa por atraso':soJuros?'os juros':'parte do saldo';
+  if(depois.saldo<=0){c.status='quitado';c.recebido=true;c.recebidoEm=pag.data}
+  else{c.status=c.status==='quitado'?'em dia':(c.status||'em dia');c.recebido=false}
+  saveEnt(owner,'contracts',c);const full=enrichContract(c);
+  const kind=depois.saldo<=0?'pagamento_quitado':soJuros?'pagamento_juros':'pagamento';
+  const msg=renderWa(owner,kind,c,{valorPago:valor,dataPagamento:pag.data,cobriu:pag.cobriu});
+  return send(res,201,{contract:full,pagamento:pag,soJuros,quitou:depois.saldo<=0,mensagem:msg,whatsappLink:waLink(c.telefone||c.whatsapp,msg)})}
+ // Renderizar mensagem WhatsApp (confirmação/lembrete/pagamento)
+ if(p==='/api/whatsapp/render'&&m==='POST'){const c=ent(owner,'contracts').find(x=>x.id===b.contractId);
+  if(!c)return err(res,404,'Contrato não encontrado');
+  const msg=renderWa(owner,b.kind||'lembrete',c,b);
+  return send(res,200,{mensagem:msg,whatsappLink:waLink(c.telefone||c.whatsapp,msg),contract:enrichContract(c)})}
  if(p==='/api/reports/summary'){if(u.role==='cliente')return err(res,403,'Sem permissão');const c=ent(owner,'contracts'),e=ent(owner,'expenses');
   const sum=(a,f)=>a.reduce((s,x)=>s+(+f(x)||0),0);
-  return send(res,200,{contracts:c.length,capital:sum(c,x=>x.valor),receber:sum(c.filter(x=>x.status!=='quitado'),x=>x.total),despesas:sum(e,x=>x.valor),clientes:ent(owner,'clients').length})}
+  return send(res,200,{contracts:c.length,capital:sum(c,x=>x.valor),receber:sum(c.filter(x=>x.status!=='quitado'),x=>contractCalc(x).saldo),multas:sum(c,x=>contractCalc(x).multa),despesas:sum(e,x=>x.valor),clientes:ent(owner,'clients').length})}
  // WhatsApp: templates + fila opt-in (envio manual wa.me / automação futura Cloud API)
- if(p==='/api/whatsapp/templates'&&m==='GET')return send(res,200,ent(owner,'wa_templates'));
- if(p==='/api/whatsapp/templates'&&m==='POST')return send(res,201,saveEnt(owner,'wa_templates',b));
+ if(p==='/api/whatsapp/templates'&&m==='GET')return send(res,200,waTemplates(owner));
+ if(p==='/api/whatsapp/templates'&&m==='POST'){const t={...waTemplates(owner),...(b.templates||b)};saveEnt(owner,'wa_templates',{id:'templates',templates:t});return send(res,201,t)}
  if(p==='/api/whatsapp/queue'&&m==='GET')return send(res,200,db.prepare('SELECT data FROM queue WHERE owner_id=? ORDER BY created DESC').all(owner).map(r=>JSON.parse(r.data)));
  if(p==='/api/whatsapp/queue/generate'&&m==='POST'){const today=now().slice(0,10),out=[];
-  for(const c of ent(owner,'contracts')){if(!c.optIn||!c.whatsapp||['quitado','cancelado'].includes(c.status))continue;
-   const due=(c.vencimento||'').slice(0,10);const kind=due<today?'atrasado':due===today?'hoje':due===new Date(Date.now()+864e5).toISOString().slice(0,10)?'amanha':null;
-   if(!kind)continue;const item={id:id(),contractId:c.id,nome:c.cliente||c.nome,whatsapp:c.whatsapp,valor:c.total,vencimento:due,kind,status:'pendente',optIn:true};
+  const existing=db.prepare('SELECT data FROM queue WHERE owner_id=?').all(owner).map(r=>JSON.parse(r.data));
+  for(const c0 of ent(owner,'contracts')){const c=enrichContract(c0);
+   if(!c.optIn||!c.whatsapp||['quitado','cancelado','excluido'].includes(c.status)||c.saldo<=0)continue;
+   const due=c.vencimento;if(!due)continue;
+   const kind=due<today?'atrasado':due===today?'hoje':due===new Date(Date.now()+864e5).toISOString().slice(0,10)?'amanha':null;
+   if(!kind)continue;
+   if(existing.some(x=>x.contractId===c.id&&x.kind===kind&&String(x.createdAt||'').slice(0,10)===today))continue;
+   const msg=renderWa(owner,'lembrete',c0);
+   const item={id:id(),contractId:c.id,numeroContrato:c.numeroContrato,nome:c.cliente||c.nome,whatsapp:c.whatsapp,
+    valor:c.saldo,multa:c.multa,diasAtraso:c.diasAtraso,totalAtualizado:c.totalAtualizado,vencimento:due,kind,
+    mensagem:msg,whatsappLink:waLink(c.whatsapp,msg),status:'pendente',optIn:true,createdAt:now()};
    db.prepare('INSERT INTO queue VALUES(?,?,?,?)').run(item.id,owner,JSON.stringify(item),now());out.push(item)}
   return send(res,201,out)}
  mm=p.match(/^\/api\/whatsapp\/queue\/([^/]+)$/);
