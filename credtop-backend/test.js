@@ -41,8 +41,14 @@ const mockServer=http.createServer((req,res)=>{let ch=[];req.on('data',d=>ch.pus
  if(p==='/v2/checkout/orders/PPORDER1')return j(200,{id:'PPORDER1',status:'APPROVED',
   purchase_units:[{amount:{currency_code:'BRL',value:mock.ppAmount.toFixed(2)}}]});
  if(p==='/payment_check')return j(200,{paid:true,amount:mock.infCentavos,paid_amount:mock.infCentavos});
- if(p.startsWith('/v21.0/123456789/messages')&&req.method==='POST'){mock.waSends++;
-  console.assert(req.headers.authorization==='Bearer wa-secret-123'&&body.type==='template'&&body.template.name==='pagamento_recebido'&&body.template.components[0].parameters.length===4,'mock WhatsApp oficial template');
+ if(p.startsWith('/v21.0/987654321/message_templates')&&req.method==='GET')
+  return j(200,{data:[{name:'credtop_pagamento_confirmado',status:'APPROVED',category:'UTILITY',language:'pt_BR'}]});
+ if(p.startsWith('/v21.0/987654321/message_templates')&&req.method==='POST'){
+  console.assert(body.category==='UTILITY'&&body.components[0].example.body_text[0].length===4,'mock criar template Meta');
+  return j(200,{id:'tpl_'+body.name,status:'PENDING'})}
+ if(p.startsWith('/v21.0/987654321'))return j(200,{name:'CredTop WABA Teste'});
+ if(p.startsWith('/v21.0/123456789/messages')&&req.method==='POST'){mock.waSends++;mock.lastWaTemplate=body.template?.name;
+  console.assert(req.headers.authorization==='Bearer wa-secret-123'&&body.type==='template'&&/^(pagamento_recebido|credtop_)/.test(body.template.name)&&body.template.components[0].parameters.length===4,'mock WhatsApp oficial template '+body.template?.name);
   return j(200,{messages:[{id:'wamid.'+mock.waSends}]})}
  if(p.startsWith('/v21.0/123456789'))return j(200,{verified_name:'CredTop Teste',display_phone_number:'+55 35 99999-0000',quality_rating:'GREEN'});
  return j(404,{message:'mock rota '+p})})});
@@ -476,6 +482,51 @@ x=await req('/api/clients',{method:'POST',body:JSON.stringify({nome:'Cliente Avu
 await new Promise(r=>setTimeout(r,300));
 x=await req('/api/email/queue');
 console.assert(x.d.some(q=>q.event==='cliente_cadastrado'&&q.nome==='Cliente Avulso Email'&&q.status==='enviado'),'email cliente avulso cadastrado');
+// WhatsApp Cloud API oficial completa: WABA/App Secret/Verify Token/webhook/status/SAIR/templates
+x=await req('/api/whatsapp/settings',{method:'PUT',body:JSON.stringify({enabled:true,phoneNumberId:'123456789',wabaId:'987654321',appSecret:'app-secret-123',verifyToken:'verify-credtop-123',templateLanguage:'pt_BR'})});
+console.assert(x.d.configured&&x.d.webhookConfigured&&x.d.hasAppSecret&&x.d.verifyToken==='verify-credtop-123'&&x.d.webhookUrl.endsWith('/api/webhooks/whatsapp/'+ownerId)&&!JSON.stringify(x.d).includes('app-secret')&&!JSON.stringify(x.d).includes('wa-secret'),'settings WABA/secret sem vazar '+JSON.stringify(x.d));
+x=await req('/api/whatsapp/settings/test',{method:'POST',body:'{}'});
+console.assert(x.d.ok&&x.d.wabaName==='CredTop WABA Teste'&&x.d.webhookConfigured,'teste WABA '+JSON.stringify(x.d));
+let wh=await fetch(base+'/api/webhooks/whatsapp/'+ownerId+'?hub.mode=subscribe&hub.verify_token=errado&hub.challenge=42');
+console.assert(wh.status===403,'webhook verify token errado 403');
+wh=await fetch(base+'/api/webhooks/whatsapp/'+ownerId+'?hub.mode=subscribe&hub.verify_token=verify-credtop-123&hub.challenge=42');
+console.assert(wh.status===200&&(await wh.text())==='42','webhook verify devolve challenge');
+const waHook=async payload=>{const raw=JSON.stringify(payload);
+ const sig='sha256='+crypto.createHmac('sha256','app-secret-123').update(raw).digest('hex');
+ const r=await fetch(base+'/api/webhooks/whatsapp/'+ownerId,{method:'POST',headers:{'Content-Type':'application/json','x-hub-signature-256':sig},body:raw});
+ return{r,d:await r.json().catch(()=>({}))}};
+let badSig=await fetch(base+'/api/webhooks/whatsapp/'+ownerId,{method:'POST',headers:{'Content-Type':'application/json','x-hub-signature-256':'sha256=deadbeef'},body:JSON.stringify({entry:[]})});
+console.assert(badSig.status===403,'webhook assinatura invalida 403');
+let stPayload={entry:[{changes:[{value:{metadata:{phone_number_id:'123456789'},statuses:[{id:'wamid.1',status:'delivered',recipient_id:'5535999995555'}]}}]}]};
+x=await waHook(stPayload);console.assert(x.r.status===200&&x.d.processed===1,'webhook status delivered '+JSON.stringify(x.d));
+x=await waHook(stPayload);console.assert(x.d.processed===0,'webhook status duplicado idempotente');
+x=await req('/api/whatsapp/queue');
+console.assert(x.d.find(q=>q.providerMessageId==='wamid.1')?.deliveryStatus==='delivered','fila deliveryStatus delivered');
+x=await req('/api/whatsapp/meta-templates');
+console.assert(x.d.ok&&x.d.templates[0].name==='credtop_pagamento_confirmado'&&x.d.suggested.length===4,'listar templates Meta');
+x=await req('/api/whatsapp/meta-templates/create',{method:'POST',body:'{}'});
+console.assert(x.d.ok&&x.d.results.length===4&&x.d.settings.templates.contrato==='credtop_contrato_criado'&&x.d.settings.templates.lembrete==='credtop_lembrete_vencimento','criar templates sugeridos '+JSON.stringify(x.d.results));
+// contrato novo -> confirmacao oficial automatica com template de contrato
+const waAntesConf=mock.waSends;
+x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Cliente Oficial',telefone:'35999990007',valor:300,prazo:15,data:dAgo(0),optIn:true})});
+const ctOficial=x.d;console.assert(x.r.status===201,'contrato oficial criado');
+for(let i=0;i<20&&mock.waSends===waAntesConf;i++)await new Promise(r=>setTimeout(r,50));
+console.assert(mock.waSends===waAntesConf+1&&mock.lastWaTemplate==='credtop_contrato_criado','confirmacao contrato enviada template oficial');
+x=await req('/api/whatsapp/queue');
+console.assert(x.d.find(q=>q.id==='conf-'+ctOficial.id)?.status==='enviado_oficial','fila confirmacao enviado_oficial');
+// SAIR: desliga opt-in do contrato, bloqueia fila pendente e vale p/ contrato futuro
+x=await req('/api/whatsapp/settings',{method:'PUT',body:JSON.stringify({enabled:false})});
+x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Cliente Sair',telefone:'35999990009',valor:300,prazo:15,data:dAgo(0),optIn:true})});
+const ctSair=x.d;
+x=await waHook({entry:[{changes:[{value:{metadata:{phone_number_id:'123456789'},contacts:[{wa_id:'5535999990009',profile:{name:'Cliente Sair'}}],messages:[{id:'wamid.in1',from:'5535999990009',type:'text',text:{body:'SAIR'}}]}}]}]});
+console.assert(x.d.optouts===1,'webhook SAIR optout '+JSON.stringify(x.d));
+x=await req('/api/contracts');console.assert(x.d.find(c=>c.id===ctSair.id)?.optIn===false,'SAIR desligou opt-in contrato');
+x=await req('/api/whatsapp/queue');
+console.assert(x.d.find(q=>q.id==='conf-'+ctSair.id)?.status==='bloqueado_sem_optin','SAIR bloqueou fila pendente');
+x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Cliente Sair Novo',telefone:'35999990009',valor:300,prazo:15,data:dAgo(0),optIn:true})});
+console.assert(x.d.optIn===false,'opt-out anterior forca optIn false em contrato novo');
+x=await req('/api/whatsapp/inbox');
+console.assert(x.d.messages.some(m=>m.text==='SAIR')&&x.d.optouts.length>=1,'inbox/optouts registrados');
 smtpMock.close();
 
-console.log('TESTES OK: contrato numero unico, condicoes primeiro acesso revenda/ADM teto12/CET/multa2, multa legal, templates/fila WhatsApp, pagamento juros/quitação, setup ADM, login, token outro aparelho, uso único, análise, CRUD, relatório, CORS, revenda isolada/aprovação/permissões, Pix Asaas/MP/Efi/InfinitePay/PayPal, plano grátis sem vencimento, promissória/minuta DOC editável validação anti-burla teto12/CET/multa2/assinatura/PDF (settings criptografadas, QR/link, lembrete, webhooks idempotentes + msg pagamento automatica opt-in/oficial, email SMTP eventos/fila idempotente/destinatarios, isolamento)');server.close();mockServer.close()})().catch(e=>{console.error(e);process.exit(1)});
+console.log('TESTES OK: contrato numero unico, condicoes primeiro acesso revenda/ADM teto12/CET/multa2, multa legal, templates/fila WhatsApp, pagamento juros/quitação, setup ADM, login, token outro aparelho, uso único, análise, CRUD, relatório, CORS, revenda isolada/aprovação/permissões, Pix Asaas/MP/Efi/InfinitePay/PayPal, plano grátis sem vencimento, promissória/minuta DOC editável validação anti-burla teto12/CET/multa2/assinatura/PDF (settings criptografadas, QR/link, lembrete, webhooks idempotentes + msg pagamento automatica opt-in/oficial, email SMTP eventos/fila idempotente/destinatarios, WhatsApp oficial WABA/webhook verify+assinatura/status/SAIR/templates Meta, isolamento)');server.close();mockServer.close()})().catch(e=>{console.error(e);process.exit(1)});

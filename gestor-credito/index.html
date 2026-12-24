@@ -930,6 +930,7 @@ async function waServerBox(){
  const rows=pays.length?pays.map(q=>`<tr><td><b>${esc(q.nome||'')}</b><br><small>${esc(q.whatsapp||'sem telefone')} • contrato #${esc(q.numeroContrato||'')}</small></td>
   <td>${money(q.valorPago||0)}<br><small>saldo ${money(q.saldo||0)}${q.quitou?' • quitado':''}</small></td>
   <td><span class="pill ${q.status.startsWith('enviado')?'ok':q.status==='pendente'?'warn':'bad'}">${esc(statusTxt(q))}</span>
+  ${q.deliveryStatus?`<br><small>Meta: ${esc({sent:'enviado',delivered:'entregue ✓✓',read:'lido',failed:'falhou'}[q.deliveryStatus]||q.deliveryStatus)}</small>`:''}
   ${q.lastError?`<br><small>${esc(q.lastError)}</small>`:''}<br><small>${new Date(q.createdAt).toLocaleString('pt-BR')}</small></td>
   <td>${q.whatsappLink&&q.status==='pendente'?`<a class="btn2" target="_blank" rel="noopener" href="${esc(q.whatsappLink)}" onclick="waQueueManual('${q.id}')">Enviar no WhatsApp</a> `:''}
   ${q.optIn&&['pendente','erro_oficial'].includes(q.status)?`<button class="btn2" onclick="waQueueOfficial('${q.id}')">Enviar oficial</button>`:''}</td></tr>`).join('')
@@ -937,26 +938,77 @@ async function waServerBox(){
  $('#view').insertAdjacentHTML('afterbegin',`<div class="box" id="waServerBox"><h3>💳 Pagamentos via API — mensagem automática</h3>
  <p class="muted">Webhook/refresh identifica o pagamento, atualiza saldo/status do contrato e gera a mensagem (parcial, só juros ou quitação) somente para cliente com <b>opt-in</b>. Com a API oficial Meta configurada abaixo, o envio é automático; sem ela, fica pendente para envio manual 1x1.</p>
  <p>Status oficial: <b>${settings?.configured?'🟢 configurado':'⚪ não configurado'}</b>${settings?.templateName?` • template <b>${esc(settings.templateName)}</b> (${esc(settings.templateLanguage)})`:''}</p>
- ${canEdit?`<form id="waOfficialForm"><div class="row">
+ ${canEdit?`<details style="margin:10px 0"><summary><b>❓ Como funciona a API oficial (sem QR)</b></summary>
+  <div style="display:grid;gap:6px;margin-top:10px">
+  ${[['1','Número dedicado','Um número exclusivo por ADM/revenda, verificado na Meta. Não é o WhatsApp comum do celular.'],
+     ['2','WABA','Conta WhatsApp Business da empresa na Meta, vinculada ao número.'],
+     ['3','App Meta','Aplicativo no Meta for Developers com o produto WhatsApp (Cloud API).'],
+     ['4','Token de acesso','Token permanente do usuário do sistema. Fica criptografado no servidor e nunca é mostrado de volta.'],
+     ['5','Template aprovado','Mensagem Utility pré-aprovada pela Meta para iniciar conversa fora da janela de 24h.'],
+     ['6','Cliente com opt-in','Só recebe quem autorizou. Se responder SAIR, o sistema desliga o opt-in automaticamente.'],
+     ['7','Webhook','A Meta avisa entrega/leitura/falha e mensagens recebidas; a fila é atualizada sozinha.']]
+    .map(x=>`<div style="display:flex;gap:10px;align-items:flex-start;background:#f4f8ff;border:1px solid #dbe7f5;border-radius:10px;padding:8px 10px">
+     <b style="background:#0a7d42;color:#fff;border-radius:50%;width:24px;height:24px;display:grid;place-items:center;flex:none">${x[0]}</b>
+     <span><b>${x[1]}</b><br><small>${x[2]}</small></span></div>`).join('')}
+  <p class="muted">🚫 Sem QR Code e sem aparelho conectado: nada de parear celular. Cada revenda usa o <b>próprio número/WABA/token</b>.</p></div></details>
+  <form id="waOfficialForm"><div class="row">
   <div><label>Phone Number ID (Meta)</label><input id="waPhoneId" inputmode="numeric" value="${esc(settings?.phoneNumberId||'')}" placeholder="Ex.: 123456789012345"></div>
-  <div><label>Access Token ${settings?.hasAccessToken?'(salvo — deixe vazio para manter)':''}</label><input id="waToken" type="password" autocomplete="off" placeholder="Token da Meta"></div>
-  <div><label>Template aprovado (opcional)</label><input id="waTemplate" value="${esc(settings?.templateName||'')}" placeholder="pagamento_recebido"></div>
-  <div><label>Idioma do template</label><input id="waTemplateLang" value="${esc(settings?.templateLanguage||'pt_BR')}"></div></div>
-  <p class="muted">Template de pagamento deve ter 4 variáveis no corpo: {{1}} nome, {{2}} nº do contrato, {{3}} valor pago, {{4}} saldo restante. Sem template, envia texto livre (janela de 24h da Meta).</p>
+  <div><label>WABA ID (conta WhatsApp Business)</label><input id="waWabaId" inputmode="numeric" value="${esc(settings?.wabaId||'')}" placeholder="Ex.: 987654321098765"></div>
+  <div><label>Access Token ${settings?.hasAccessToken?'(salvo — deixe vazio para manter)':''}</label><input id="waToken" type="password" autocomplete="off" placeholder="Token permanente da Meta"></div>
+  <div><label>App Secret ${settings?.hasAppSecret?'(salvo — deixe vazio para manter)':''}</label><input id="waAppSecret" type="password" autocomplete="off" placeholder="Segredo do app Meta (assinatura do webhook)"></div>
+  <div><label>Verify Token (webhook)</label><input id="waVerifyToken" value="${esc(settings?.verifyToken||'')}" placeholder="Ex.: credtop-verify-123">
+   <button class="btn2" type="button" onclick="waGenVerify()">Gerar</button></div>
+  <div><label>Idioma dos templates</label><input id="waTemplateLang" value="${esc(settings?.templateLanguage||'pt_BR')}"></div></div>
+  <label>URL do webhook (cole no app Meta → WhatsApp → Configuração)</label>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="waWebhookUrl" readonly value="${esc(settings?.webhookUrl||'')}" style="flex:1;min-width:220px">
+  <button class="btn2" type="button" onclick="waCopyWebhook()">Copiar URL</button></div>
+  <p class="muted">Webhook: ${settings?.webhookConfigured?'🟢 Verify Token + App Secret salvos':'⚪ salve Verify Token e App Secret para a Meta validar'} • Assine o campo <b>messages</b> no app Meta.</p>
+  <h4>Templates aprovados por tipo (Utility)</h4><div class="row">
+  <div><label>Pagamento confirmado</label><input id="waTplPagamento" value="${esc(settings?.templates?.pagamento||settings?.templateName||'')}" placeholder="credtop_pagamento_confirmado"></div>
+  <div><label>Lembrete de vencimento</label><input id="waTplLembrete" value="${esc(settings?.templates?.lembrete||'')}" placeholder="credtop_lembrete_vencimento"></div>
+  <div><label>Contrato criado</label><input id="waTplContrato" value="${esc(settings?.templates?.contrato||'')}" placeholder="credtop_contrato_criado"></div>
+  <div><label>Vence hoje</label><input id="waTplHoje" value="${esc(settings?.templates?.hoje||'')}" placeholder="credtop_vencimento_hoje"></div></div>
+  <p class="muted">Cada template tem 4 variáveis: {{1}} nome, {{2}} nº do contrato, {{3}} valor, {{4}} saldo (pagamento) ou vencimento (demais). Sem template do tipo, envia texto livre (janela de 24h da Meta).</p>
   <label style="display:block;margin:10px 0"><input type="checkbox" id="waEnabled" ${settings?.enabled?'checked':''} style="width:auto"> Ativar envio automático oficial</label>
   <button class="btn">Salvar WhatsApp oficial</button>
-  <button class="btn2" type="button" onclick="waOfficialTest()">Testar conexão</button></form>`:''}
+  <button class="btn2" type="button" onclick="waOfficialTest()">Testar conexão</button>
+  <button class="btn2" type="button" onclick="waMetaTemplates()">Listar templates da Meta</button>
+  <button class="btn2" type="button" onclick="waMetaTemplatesCreate()">Criar templates sugeridos</button>
+  <div id="waMetaTplOut"></div></form>
+  <div id="waInbox"></div>`:''}
  <h4>Mensagens de pagamento geradas (${pays.length})</h4>
  <table><tr><th>Cliente</th><th>Pagamento</th><th>Status</th><th>Ação</th></tr>${rows}</table></div>`);
  const form=document.querySelector('#waOfficialForm');
  if(form)form.onsubmit=async e=>{e.preventDefault();
   try{await window.__ctReq('/api/whatsapp/settings',{method:'PUT',body:JSON.stringify({
-   enabled:$('#waEnabled').checked,phoneNumberId:$('#waPhoneId').value,accessToken:$('#waToken').value,
-   templateName:$('#waTemplate').value.trim(),templateLanguage:$('#waTemplateLang').value.trim()||'pt_BR'})});
+   enabled:$('#waEnabled').checked,phoneNumberId:$('#waPhoneId').value,wabaId:$('#waWabaId').value,
+   accessToken:$('#waToken').value,appSecret:$('#waAppSecret').value,verifyToken:$('#waVerifyToken').value.trim(),
+   templates:{pagamento:$('#waTplPagamento').value.trim(),lembrete:$('#waTplLembrete').value.trim(),
+    contrato:$('#waTplContrato').value.trim(),hoje:$('#waTplHoje').value.trim()},
+   templateLanguage:$('#waTemplateLang').value.trim()||'pt_BR'})});
    alert('WhatsApp oficial salvo.');whatsapp()}catch(err){alert('Erro: '+err.message)}};
 }
 window.waOfficialTest=async()=>{try{const d=await window.__ctReq('/api/whatsapp/settings/test',{method:'POST',body:'{}'});
- alert(d.ok?('Conexão OK: '+(d.verifiedName||'')+' '+(d.displayPhoneNumber||'')):('Não conectado: '+(d.error||'verifique as credenciais')))}catch(e){alert(e.message)}};
+ alert(d.ok?('Conexão OK: '+(d.verifiedName||'')+' '+(d.displayPhoneNumber||'')+(d.wabaName?' • WABA: '+d.wabaName:'')+(d.wabaError?' • WABA erro: '+d.wabaError:'')+' • Webhook: '+(d.webhookConfigured?'configurado':'falta Verify Token/App Secret')):('Não conectado: '+(d.error||'verifique as credenciais')))}catch(e){alert(e.message)}};
+window.waGenVerify=()=>{$('#waVerifyToken').value='credtop-'+Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,10)};
+window.waCopyWebhook=async()=>{try{await navigator.clipboard.writeText($('#waWebhookUrl').value);alert('URL do webhook copiada.')}catch(e){$('#waWebhookUrl').select();alert('Selecione e copie a URL.')}};
+window.waMetaTemplates=async()=>{const out=$('#waMetaTplOut');out.innerHTML='<p class="muted">Consultando a Meta…</p>';
+ try{const d=await window.__ctReq('/api/whatsapp/meta-templates');
+  out.innerHTML=d.ok?('<h4>Templates na WABA ('+d.templates.length+')</h4>'+(d.templates.length?d.templates.map(t=>`<p>• <b>${esc(t.name)}</b> — ${esc(t.status||'')} • ${esc(t.category||'')} • ${esc(t.language||'')}</p>`).join(''):'<p class="muted">Nenhum template ainda. Use “Criar templates sugeridos”.</p>'))
+   :'<p style="color:#b00">'+esc(d.error||'Não foi possível listar')+'</p>'}catch(e){out.innerHTML='<p style="color:#b00">'+esc(e.message)+'</p>'}};
+window.waMetaTemplatesCreate=async()=>{if(!confirm('Criar os 4 templates Utility sugeridos na sua WABA? Eles passam pela aprovação da Meta.'))return;
+ const out=$('#waMetaTplOut');out.innerHTML='<p class="muted">Criando na Meta…</p>';
+ try{const d=await window.__ctReq('/api/whatsapp/meta-templates/create',{method:'POST',body:'{}'});
+  out.innerHTML='<h4>Resultado</h4>'+d.results.map(r=>`<p>${r.ok?'✅':'⚠️'} <b>${esc(r.name)}</b>${r.status?' — '+esc(r.status):''}${r.error?' — '+esc(r.error):''}</p>`).join('')
+   +'<p class="muted">Nomes salvos nos campos acima. Aguarde a aprovação da Meta antes de ativar o envio.</p>';
+  setTimeout(whatsapp,2500)}catch(e){out.innerHTML='<p style="color:#b00">'+esc(e.message)+'</p>'}};
+async function waInboxRender(){const el=document.querySelector('#waInbox');if(!el)return;
+ try{const d=await window.__ctReq('/api/whatsapp/inbox');
+  el.innerHTML='<h4>📥 Respostas recebidas / SAIR ('+d.messages.length+')</h4>'
+   +(d.messages.length?d.messages.slice(0,15).map(m=>`<p><b>${esc(m.name||m.from)}</b> <small>${esc(m.from)} • ${new Date(m.at).toLocaleString('pt-BR')}</small><br>${esc(m.text||'('+esc(m.type)+')')}</p>`).join(''):'<p class="muted">Nenhuma resposta recebida pelo webhook ainda.</p>')
+   +(d.optouts.length?'<p class="muted">Opt-out (SAIR): '+d.optouts.map(o=>esc(o.phone)).join(', ')+'</p>':'')}
+ catch(e){}}
+const _waServerBoxInbox=waServerBox;waServerBox=async function(){await _waServerBoxInbox();waInboxRender()};
 window.waQueueOfficial=async id=>{try{const d=await window.__ctReq('/api/whatsapp/queue/'+encodeURIComponent(id)+'/send-official',{method:'POST',body:'{}'});
  alert(d.sent?'Mensagem enviada pela API oficial.':d.duplicate?'Já enviada — duplicado bloqueado.':'Não enviado: '+(d.error||d.reason||'configure a API oficial'));
  whatsapp()}catch(e){alert(e.message)}};

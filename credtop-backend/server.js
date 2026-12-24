@@ -36,7 +36,7 @@ function sessionCookie(req,u){const t=crypto.randomBytes(32).toString('hex');
  const https=req.headers['x-forwarded-proto']==='https';return `credtop_session=${t};HttpOnly;Path=/;Max-Age=604800;SameSite=${https?'None':'Lax'}${https?';Secure':''}`}
 function send(res,code,obj,headers={}){const b=typeof obj==='string'?obj:JSON.stringify(obj);res.writeHead(code,{'Content-Type':typeof obj==='string'?'text/html;charset=utf-8':'application/json',...headers});res.end(b)}
 const err=(res,c,m)=>send(res,c,{error:m});
-function body(req){return new Promise((res,rej)=>{let n=0,ch=[];req.on('data',d=>{n+=d.length;if(n>30e6){rej(Error('payload'));req.destroy()}ch.push(d)});req.on('end',()=>{try{res(ch.length?JSON.parse(Buffer.concat(ch)): {})}catch{rej(Error('json'))}});req.on('error',rej)})}
+function body(req){return new Promise((res,rej)=>{let n=0,ch=[];req.on('data',d=>{n+=d.length;if(n>30e6){rej(Error('payload'));req.destroy()}ch.push(d)});req.on('end',()=>{req.rawBody=Buffer.concat(ch);try{res(ch.length?JSON.parse(req.rawBody): {})}catch{rej(Error('json'))}});req.on('error',rej)})}
 function canAccess(u){if(!u||u.status!=='aprovado'||u.role==='cliente')return false;
  if(u.role==='reseller'&&u.plan!=='gratis'&&u.plan_expires&&u.plan_expires<now().slice(0,10))return false;
  if(['gerente','cobrador'].includes(u.role)&&u.owner_id){const o=db.prepare('SELECT * FROM users WHERE id=?').get(u.owner_id);
@@ -276,30 +276,60 @@ const queueAll=owner=>db.prepare('SELECT data FROM queue WHERE owner_id=? ORDER 
 const queueInsert=(owner,item)=>db.prepare('INSERT OR IGNORE INTO queue VALUES(?,?,?,?)').run(item.id,owner,encJson(item),item.createdAt||now());
 const queueSave=(owner,item)=>db.prepare('UPDATE queue SET data=? WHERE id=? AND owner_id=?').run(encJson(item),item.id,owner);
 const queueGet=(owner,idq)=>{const r=db.prepare('SELECT data FROM queue WHERE id=? AND owner_id=?').get(idq,owner);return r?queueParse(r):null};
+const WA_TEMPLATE_KINDS=['pagamento','lembrete','contrato','hoje','atrasado'];
+const WA_SUGGESTED_TEMPLATES=[
+ {kind:'pagamento',name:'credtop_pagamento_confirmado',body:'Olá {{1}}! Pagamento recebido do contrato #{{2}}: {{3}}. Saldo restante: {{4}}. Obrigado!',example:['Maria','123456789','R$ 100,00','R$ 0,00']},
+ {kind:'lembrete',name:'credtop_lembrete_vencimento',body:'Olá {{1}}! Lembrete do contrato #{{2}}: valor {{3}}, vencimento em {{4}}. Se já pagou, desconsidere. Para parar de receber, responda SAIR.',example:['Maria','123456789','R$ 100,00','25/12/2026']},
+ {kind:'contrato',name:'credtop_contrato_criado',body:'Olá {{1}}! Seu contrato #{{2}} foi criado: total {{3}}, vencimento {{4}}. Guarde este número. Para parar de receber, responda SAIR.',example:['Maria','123456789','R$ 706,55','25/01/2027']},
+ {kind:'hoje',name:'credtop_vencimento_hoje',body:'Olá {{1}}! Seu contrato #{{2}} vence hoje: valor {{3}}, vencimento {{4}}. Se já pagou, desconsidere. Para parar de receber, responda SAIR.',example:['Maria','123456789','R$ 100,00','25/12/2026']}];
 function waSettings(owner){const saved=ent(owner,'wa_settings').find(x=>x.id==='settings')||{};
+ const templates={};for(const k of WA_TEMPLATE_KINDS)templates[k]=String(saved.templates?.[k]||'');
+ if(!templates.pagamento&&saved.templateName)templates.pagamento=String(saved.templateName);
  const cfg={enabled:!!saved.enabled,phoneNumberId:String(saved.phoneNumberId||''),accessToken:String(saved.accessToken||''),
-  templateName:String(saved.templateName||''),templateLanguage:String(saved.templateLanguage||'pt_BR'),
+  wabaId:String(saved.wabaId||''),appSecret:String(saved.appSecret||''),verifyToken:String(saved.verifyToken||''),
+  templateName:templates.pagamento,templates,templateLanguage:String(saved.templateLanguage||'pt_BR'),
   apiVersion:String(saved.apiVersion||'v21.0'),updatedAt:saved.updatedAt||null};
  if(!cfg.accessToken&&process.env.WHATSAPP_ACCESS_TOKEN&&process.env.WHATSAPP_PHONE_NUMBER_ID){
   const u=db.prepare('SELECT role FROM users WHERE id=?').get(owner);
   if(u?.role==='admin')Object.assign(cfg,{enabled:process.env.WHATSAPP_ENABLED!=='0',
    phoneNumberId:process.env.WHATSAPP_PHONE_NUMBER_ID,accessToken:process.env.WHATSAPP_ACCESS_TOKEN,
+   wabaId:process.env.WHATSAPP_WABA_ID||cfg.wabaId,appSecret:process.env.WHATSAPP_APP_SECRET||cfg.appSecret,
+   verifyToken:process.env.WHATSAPP_VERIFY_TOKEN||cfg.verifyToken,
    templateName:process.env.WHATSAPP_TEMPLATE_NAME||cfg.templateName,
    templateLanguage:process.env.WHATSAPP_TEMPLATE_LANGUAGE||cfg.templateLanguage,
    apiVersion:process.env.WHATSAPP_API_VERSION||cfg.apiVersion})}
- return cfg}
-const waSettingsView=owner=>{const c=waSettings(owner);return{enabled:c.enabled,phoneNumberId:c.phoneNumberId,
- hasAccessToken:!!c.accessToken,templateName:c.templateName,templateLanguage:c.templateLanguage,
- apiVersion:c.apiVersion,configured:!!(c.enabled&&c.phoneNumberId&&c.accessToken),updatedAt:c.updatedAt}};
+ cfg.templates.pagamento=cfg.templateName;return cfg}
+function waWebhookUrl(req,owner){const base=(process.env.PUBLIC_API||'').replace(/\/$/,'');
+ if(base)return `${base}/api/webhooks/whatsapp/${owner}`;
+ const proto=req.headers['x-forwarded-proto']||'https',host=req.headers['x-forwarded-host']||req.headers.host;
+ return `${proto}://${host}/api/webhooks/whatsapp/${owner}`}
+const waSettingsView=(owner,req,role)=>{const c=waSettings(owner);const canSee=['admin','reseller'].includes(role);
+ return{enabled:c.enabled,phoneNumberId:c.phoneNumberId,wabaId:c.wabaId,
+ hasAccessToken:!!c.accessToken,hasAppSecret:!!c.appSecret,hasVerifyToken:!!c.verifyToken,
+ verifyToken:canSee?c.verifyToken:'',templateName:c.templateName,templates:c.templates,
+ templateLanguage:c.templateLanguage,apiVersion:c.apiVersion,
+ configured:!!(c.enabled&&c.phoneNumberId&&c.accessToken),
+ webhookConfigured:!!(c.verifyToken&&c.appSecret),
+ webhookUrl:req?waWebhookUrl(req,owner):null,updatedAt:c.updatedAt}};
 function validateWaSettings(owner,b){const old=waSettings(owner);
+ const templates={...old.templates};
+ if(b.templates&&typeof b.templates==='object')for(const k of WA_TEMPLATE_KINDS)
+  if(b.templates[k]!==undefined)templates[k]=String(b.templates[k]||'').trim().slice(0,120);
+ if(b.templateName!==undefined)templates.pagamento=String(b.templateName||'').trim().slice(0,120);
  const cfg={id:'settings',enabled:b.enabled!==undefined?!!b.enabled:old.enabled,
   phoneNumberId:digits(b.phoneNumberId!==undefined?b.phoneNumberId:old.phoneNumberId).slice(0,20),
+  wabaId:digits(b.wabaId!==undefined?b.wabaId:old.wabaId).slice(0,20),
   accessToken:b.clearCredentials?'':(String(b.accessToken||'').trim()||old.accessToken),
-  templateName:String(b.templateName!==undefined?b.templateName:old.templateName).trim().slice(0,120),
+  appSecret:b.clearCredentials?'':(String(b.appSecret||'').trim()||old.appSecret),
+  verifyToken:String(b.verifyToken!==undefined?b.verifyToken:old.verifyToken).trim().slice(0,128),
+  templateName:templates.pagamento,templates,
   templateLanguage:String(b.templateLanguage!==undefined?b.templateLanguage:old.templateLanguage).trim().slice(0,20)||'pt_BR',
   apiVersion:String(b.apiVersion!==undefined?b.apiVersion:old.apiVersion).trim().slice(0,12)||'v21.0',updatedAt:now()};
  if(cfg.phoneNumberId&&!/^\d{5,20}$/.test(cfg.phoneNumberId))throw Object.assign(Error('Phone Number ID deve conter só números'),{status:400});
- if(cfg.templateName&&!/^[a-z0-9_]+$/.test(cfg.templateName))throw Object.assign(Error('Nome do template Meta: letras minúsculas, números e _'),{status:400});
+ if(cfg.wabaId&&!/^\d{5,20}$/.test(cfg.wabaId))throw Object.assign(Error('WABA ID deve conter só números'),{status:400});
+ if(cfg.verifyToken&&!/^[A-Za-z0-9_-]{8,128}$/.test(cfg.verifyToken))throw Object.assign(Error('Verify Token: 8–128 caracteres (letras, números, _ ou -)'),{status:400});
+ for(const k of WA_TEMPLATE_KINDS)if(templates[k]&&!/^[a-z0-9_]+$/.test(templates[k]))
+  throw Object.assign(Error('Nome do template Meta ('+k+'): letras minúsculas, números e _'),{status:400});
  if(!/^v\d+\.\d+$/.test(cfg.apiVersion))throw Object.assign(Error('Versão da Graph API inválida (ex.: v21.0)'),{status:400});
  if(cfg.enabled&&(!cfg.phoneNumberId||!cfg.accessToken))throw Object.assign(Error('Para ativar: informe Phone Number ID e Access Token da Meta'),{status:400});
  return cfg}
@@ -315,8 +345,11 @@ async function sendWaOfficial(owner,itemId){
  waSending.add(itemId);
  try{item.status='enviando_oficial';item.attempts=(item.attempts||0)+1;item.lastAttemptAt=now();queueSave(owner,item);
   const to=digits(item.whatsapp).length<=11?'55'+digits(item.whatsapp):digits(item.whatsapp);
-  const payload=cfg.templateName
-   ?{messaging_product:'whatsapp',to,type:'template',template:{name:cfg.templateName,language:{code:cfg.templateLanguage},
+  const kindMap={pagamento_api:'pagamento',pagamento:'pagamento',confirmacao:'contrato',contrato:'contrato',
+   amanha:'lembrete',lembrete:'lembrete',hoje:'hoje',atrasado:'atrasado'};
+  const tplName=item.templateName||cfg.templates[kindMap[item.kind]||'lembrete']||cfg.templates.lembrete||cfg.templateName;
+  const payload=tplName
+   ?{messaging_product:'whatsapp',to,type:'template',template:{name:tplName,language:{code:cfg.templateLanguage},
      components:[{type:'body',parameters:(item.templateParams||[item.nome||'',item.numeroContrato||'',moneyBR(item.valorPago||item.valor||0),moneyBR(item.saldo||0)])
       .map(v=>({type:'text',text:String(v)}))}]}}
    :{messaging_product:'whatsapp',to,type:'text',text:{preview_url:false,body:item.mensagem}};
@@ -330,6 +363,58 @@ async function sendWaOfficial(owner,itemId){
  catch(e){item.status='erro_oficial';item.lastError=sanitize(e.message,{accessToken:cfg.accessToken});queueSave(owner,item);
   return{sent:false,reason:'erro',error:item.lastError,item}}
  finally{waSending.delete(itemId)}}
+
+/* Webhook oficial Meta: verify (hub.challenge) + assinatura X-Hub-Signature-256
+   com App Secret + status delivered/read/failed + SAIR desliga opt-in.
+   Sem QR/aparelho conectado: número dedicado na WABA de cada ADM/revenda. */
+const waPhoneNorm=v=>{let d=digits(v);if(d.length>11&&d.startsWith('55'))d=d.slice(2);return d};
+const waOptedOut=(owner,phone)=>{const n=waPhoneNorm(phone);return !!n&&ent(owner,'wa_optouts').some(x=>waPhoneNorm(x.phone)===n)};
+function waApplyOptOut(owner,phone){const n=waPhoneNorm(phone);if(!n)return{contracts:0,queue:0};
+ saveEnt(owner,'wa_optouts',{id:sha(n),phone:n,at:now(),source:'whatsapp_sair'});
+ let contracts=0;for(const c of ent(owner,'contracts'))
+  if(waPhoneNorm(c.whatsapp||c.telefone)===n&&c.optIn!==false){c.optIn=false;saveEnt(owner,'contracts',c);contracts++}
+ for(const c of ent(owner,'clients'))
+  if(waPhoneNorm(c.telefone||c.whatsapp)===n&&c.optIn!==false){c.optIn=false;saveEnt(owner,'clients',c)}
+ let queue=0;for(const item of queueAll(owner))
+  if(waPhoneNorm(item.whatsapp)===n&&['pendente','erro_oficial'].includes(item.status)){
+   item.status='bloqueado_sem_optin';item.optIn=false;item.whatsappLink=null;queueSave(owner,item);queue++}
+ return{contracts,queue}}
+function waWebhook(req,res,ownerId,b){
+ const ownerUser=db.prepare('SELECT id FROM users WHERE id=?').get(ownerId);
+ if(!ownerUser)return err(res,404,'Conta não encontrada');
+ const cfg=waSettings(ownerId);
+ if(req.method==='GET'){const q=new URL(req.url,'http://x').searchParams;
+  if(q.get('hub.mode')==='subscribe'&&cfg.verifyToken&&timingEq(q.get('hub.verify_token')||'',cfg.verifyToken))
+   return send(res,200,String(q.get('hub.challenge')||''),{'Content-Type':'text/plain;charset=utf-8'});
+  return err(res,403,'Verify Token inválido')}
+ if(req.method!=='POST')return err(res,405,'Método inválido');
+ if(!cfg.appSecret)return err(res,403,'Webhook não configurado: salve o App Secret no painel');
+ const expected='sha256='+crypto.createHmac('sha256',cfg.appSecret).update(req.rawBody||Buffer.from(JSON.stringify(b))).digest('hex');
+ if(!timingEq(req.headers['x-hub-signature-256']||'',expected))return err(res,403,'Assinatura do webhook inválida');
+ let processed=0,optouts=0;
+ for(const entry of b.entry||[])for(const change of entry.changes||[]){
+  const v=change.value||{};
+  if(cfg.phoneNumberId&&v.metadata?.phone_number_id&&String(v.metadata.phone_number_id)!==cfg.phoneNumberId)continue;
+  for(const st of v.statuses||[]){const eid='wa:status:'+st.id+':'+st.status;
+   if(db.prepare('SELECT id FROM webhook_events WHERE id=?').get(eid))continue;
+   db.prepare('INSERT OR IGNORE INTO webhook_events VALUES(?,?,?,?,?)').run(eid,'whatsapp',ownerId,String(st.id),now());
+   const item=queueAll(ownerId).find(x=>x.providerMessageId===st.id);
+   if(item){item.deliveryStatus=st.status;item.deliveryAt=now();
+    if(st.status==='delivered')item.deliveredAt=now();
+    if(st.status==='read')item.readAt=now();
+    if(st.status==='failed')item.lastError=sanitize(st.errors?.[0]?.title||st.errors?.[0]?.message||'Falha na entrega Meta',{accessToken:cfg.accessToken,appSecret:cfg.appSecret});
+    queueSave(ownerId,item)}processed++}
+  for(const msg of v.messages||[]){const eid='wa:msg:'+msg.id;
+   if(db.prepare('SELECT id FROM webhook_events WHERE id=?').get(eid))continue;
+   db.prepare('INSERT OR IGNORE INTO webhook_events VALUES(?,?,?,?,?)').run(eid,'whatsapp',ownerId,String(msg.id),now());
+   const text=String(msg.text?.body||msg.button?.text||msg.interactive?.button_reply?.title||'').slice(0,1000);
+   const contact=(v.contacts||[]).find(c=>c.wa_id===msg.from);
+   saveEnt(ownerId,'wa_inbox',{id:sha(String(msg.id)),from:msg.from,name:contact?.profile?.name||'',
+    type:msg.type||'text',text,at:now()});
+   const norm=text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+   if(/^(sair|parar|cancelar|stop|descadastrar|remover)\b/.test(norm)){waApplyOptOut(ownerId,msg.from);optouts++}
+   processed++}}
+ return send(res,200,{ok:true,processed,optouts})}
 
 /* Notificações por e-mail (SMTP por dono ADM/revenda; equipe do painel recebe).
    Eventos: cliente a vencer/vencido, contrato novo, lembrete, cliente cadastrado.
@@ -895,6 +980,8 @@ async function api(req,res,p){
    return send(res,201,{ok:true,message:'Nota promissória assinada',hash:note.assinatura.hash})}}
  mm=p.match(/^\/api\/webhooks\/pix\/([^/]+)\/([^/]+)$/);
  if(mm&&m==='POST')return pixWebhook(req,res,mm[1],decodeURIComponent(mm[2]),b);
+ mm=p.match(/^\/api\/webhooks\/whatsapp\/([^/]+)$/);
+ if(mm)return waWebhook(req,res,decodeURIComponent(mm[1]),b);
  const u=auth(req);if(!u)return err(res,401,'Não autenticado');
  if(p==='/api/auth/me')return send(res,200,{user:pub(u)});
  const owner=ownerOf(u);
@@ -1016,11 +1103,24 @@ async function api(req,res,p){
    if(type==='contracts'&&u.role==='reseller'){const lim=PLANS[u.plan]?.limit??4;
     if(ent(owner,'contracts').filter(c=>!['cancelado','excluido'].includes(c.status)).length>=lim)return err(res,403,'Limite de contratos do plano atingido')}
    if(type==='contracts'){b.id=b.id||id();b.numeroContrato=reserveNumber(owner,b.id,b.numeroContrato);b.parcelas=+b.parcelas||1;
-    if(b.optIn===undefined)b.optIn=!!b.optin;const saved=saveEnt(owner,type,b);
+    if(b.optIn===undefined)b.optIn=!!b.optin;
+    if(b.optIn&&waOptedOut(owner,b.whatsapp||b.telefone))b.optIn=false; // SAIR anterior vale
+    const saved=saveEnt(owner,type,b);
     let novoCliente=null;
     if(b.cliente&&!ent(owner,'clients').some(c=>String(c.telefone||'')===String(b.telefone||'')&&b.telefone||String(c.nome||'').toLowerCase()===String(b.cliente).toLowerCase()))
      novoCliente=saveEnt(owner,'clients',{id:id(),nome:b.cliente,telefone:b.telefone||'',instagram:b.instagram||'',origem:'contrato'});
-    if(!existing){enqueueEmail(owner,'contrato_novo',saved);
+    if(!existing){const full0=enrichContract(saved),phone0=saved.whatsapp||saved.telefone||'';
+     if(saved.optIn&&phone0){const msg0=renderWa(owner,'confirmacao',saved);
+      const item0={id:'conf-'+saved.id,type:'confirmacao',kind:'confirmacao',contractId:saved.id,
+       numeroContrato:saved.numeroContrato,nome:saved.cliente||saved.nome||'',whatsapp:phone0,
+       valor:full0.totalBase,saldo:full0.saldo,vencimento:full0.vencimento,mensagem:msg0,
+       whatsappLink:waLink(phone0,msg0),optIn:true,status:'pendente',createdAt:now(),
+       templateParams:[saved.cliente||saved.nome||'',String(saved.numeroContrato||''),moneyBR(full0.totalBase),dateBR(full0.vencimento)]};
+      queueInsert(owner,item0);
+      const cfg0=waSettings(owner);
+      if(cfg0.enabled&&cfg0.phoneNumberId&&cfg0.accessToken)
+       sendWaOfficial(owner,item0.id).catch(e=>console.error('WhatsApp oficial:',e.message))}
+     enqueueEmail(owner,'contrato_novo',saved);
      if(novoCliente)enqueueEmail(owner,'cliente_cadastrado',null,{cliente:novoCliente,day:'cliente-'+novoCliente.id});
      scanDueEmails(owner)}
     const full=enrichContract(saved);
@@ -1213,21 +1313,60 @@ async function api(req,res,p){
    const item={id:id(),contractId:c.id,numeroContrato:c.numeroContrato,nome:c.cliente||c.nome,whatsapp:c.whatsapp,
     valor:c.saldo,multa:c.multa,diasAtraso:c.diasAtraso,totalAtualizado:c.totalAtualizado,vencimento:due,kind,
     mensagem:r.mensagem,whatsappLink:waLink(c.whatsapp,r.mensagem),pix:r.pix,pixError:r.pixError,
+    templateParams:[c.cliente||c.nome||'',String(c.numeroContrato||''),moneyBR(c.saldo),dateBR(due)],
     status:'pendente',optIn:true,createdAt:now()};
    queueInsert(owner,item);out.push(item);enqueueEmail(owner,'lembrete_vencimento',c0)}
   return send(res,201,out)}
  if(p==='/api/whatsapp/settings'&&m==='GET'){if(u.role==='cobrador')return err(res,403,'Sem permissão');
-  return send(res,200,waSettingsView(owner))}
+  return send(res,200,waSettingsView(owner,req,u.role))}
  if(p==='/api/whatsapp/settings'&&m==='PUT'){if(!['admin','reseller'].includes(u.role))return err(res,403,'Só ADM/revendedor configura WhatsApp oficial');
-  try{saveEnt(owner,'wa_settings',validateWaSettings(owner,b));return send(res,200,waSettingsView(owner))}
+  try{saveEnt(owner,'wa_settings',validateWaSettings(owner,b));return send(res,200,waSettingsView(owner,req,u.role))}
   catch(e){return err(res,e.status||400,e.message)}}
+ if(p==='/api/whatsapp/inbox'&&m==='GET'){if(u.role==='cobrador')return err(res,403,'Sem permissão');
+  return send(res,200,{messages:ent(owner,'wa_inbox').sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,100),
+   optouts:ent(owner,'wa_optouts').sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,100)})}
+ if(p==='/api/whatsapp/meta-templates'&&m==='GET'){if(!['admin','reseller'].includes(u.role))return err(res,403,'Só ADM/revendedor');
+  const cfg=waSettings(owner);
+  if(!(cfg.wabaId&&cfg.accessToken))return send(res,200,{ok:false,error:'Informe WABA ID e Access Token para listar templates',suggested:WA_SUGGESTED_TEMPLATES});
+  try{const r=await providerReq('GET',`${waApiBase()}/${cfg.apiVersion}/${cfg.wabaId}/message_templates?fields=name,status,category,language&limit=100`,
+    {Authorization:'Bearer '+cfg.accessToken});
+   if(r.status>=400)return send(res,200,{ok:false,error:sanitize(r.json?.error?.message||('HTTP '+r.status),{accessToken:cfg.accessToken}),suggested:WA_SUGGESTED_TEMPLATES});
+   return send(res,200,{ok:true,templates:r.json.data||[],suggested:WA_SUGGESTED_TEMPLATES})}
+  catch(e){return send(res,200,{ok:false,error:sanitize(e.message,{accessToken:cfg.accessToken}),suggested:WA_SUGGESTED_TEMPLATES})}}
+ if(p==='/api/whatsapp/meta-templates/create'&&m==='POST'){if(!['admin','reseller'].includes(u.role))return err(res,403,'Só ADM/revendedor');
+  const cfg=waSettings(owner);
+  if(!(cfg.wabaId&&cfg.accessToken))return err(res,400,'Informe WABA ID e Access Token antes de criar templates');
+  const results=[];
+  for(const t of WA_SUGGESTED_TEMPLATES){
+   try{const r=await providerReq('POST',`${waApiBase()}/${cfg.apiVersion}/${cfg.wabaId}/message_templates`,
+     {Authorization:'Bearer '+cfg.accessToken},
+     {name:t.name,language:cfg.templateLanguage,category:'UTILITY',
+      components:[{type:'BODY',text:t.body,example:{body_text:[t.example]}}]});
+    if(r.status>=400){const msg=r.json?.error?.message||('HTTP '+r.status);
+     results.push({kind:t.kind,name:t.name,ok:/exist/i.test(msg),error:sanitize(msg,{accessToken:cfg.accessToken})})}
+    else results.push({kind:t.kind,name:t.name,ok:true,id:r.json.id||null,status:r.json.status||'PENDING'})}
+   catch(e){results.push({kind:t.kind,name:t.name,ok:false,error:sanitize(e.message,{accessToken:cfg.accessToken})})}}
+  const okNames=results.filter(r=>r.ok);
+  if(okNames.length){const cur=waSettings(owner);const templates={...cur.templates};
+   for(const r of okNames)templates[r.kind]=r.name;
+   saveEnt(owner,'wa_settings',{id:'settings',enabled:cur.enabled,phoneNumberId:cur.phoneNumberId,
+    accessToken:cur.accessToken,wabaId:cur.wabaId,appSecret:cur.appSecret,verifyToken:cur.verifyToken,
+    templateName:templates.pagamento,templates,templateLanguage:cur.templateLanguage,
+    apiVersion:cur.apiVersion,updatedAt:now()})}
+  return send(res,200,{ok:results.every(r=>r.ok),results,settings:waSettingsView(owner,req,u.role)})}
  if(p==='/api/whatsapp/settings/test'&&m==='POST'){if(!['admin','reseller'].includes(u.role))return err(res,403,'Só ADM/revendedor testa WhatsApp oficial');
   const cfg=waSettings(owner);
   if(!(cfg.phoneNumberId&&cfg.accessToken))return send(res,200,{ok:false,error:'Phone Number ID/Access Token não configurados'});
   try{const r=await providerReq('GET',`${waApiBase()}/${cfg.apiVersion}/${cfg.phoneNumberId}?fields=verified_name,display_phone_number,quality_rating`,
     {Authorization:'Bearer '+cfg.accessToken});
    if(r.status>=400)return send(res,200,{ok:false,error:sanitize(r.json?.error?.message||('HTTP '+r.status),{accessToken:cfg.accessToken})});
-   return send(res,200,{ok:true,verifiedName:r.json.verified_name||null,displayPhoneNumber:r.json.display_phone_number||null,qualityRating:r.json.quality_rating||null})}
+   let wabaName=null,wabaError=null;
+   if(cfg.wabaId){try{const w=await providerReq('GET',`${waApiBase()}/${cfg.apiVersion}/${cfg.wabaId}?fields=name`,
+     {Authorization:'Bearer '+cfg.accessToken});
+    if(w.status>=400)wabaError=sanitize(w.json?.error?.message||('HTTP '+w.status),{accessToken:cfg.accessToken});
+    else wabaName=w.json.name||null}catch(e){wabaError=sanitize(e.message,{accessToken:cfg.accessToken})}}
+   return send(res,200,{ok:true,verifiedName:r.json.verified_name||null,displayPhoneNumber:r.json.display_phone_number||null,
+    qualityRating:r.json.quality_rating||null,wabaName,wabaError,webhookConfigured:!!(cfg.verifyToken&&cfg.appSecret)})}
   catch(e){return send(res,200,{ok:false,error:sanitize(e.message,{accessToken:cfg.accessToken})})}}
  mm=p.match(/^\/api\/whatsapp\/queue\/([^/]+)\/send-official$/);
  if(mm&&m==='POST'){if(u.role==='cobrador')return err(res,403,'Sem permissão');
