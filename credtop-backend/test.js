@@ -94,8 +94,13 @@ x=await req('/api/lending-settings',{method:'PUT',body:JSON.stringify({terms:[{d
 console.assert(x.r.status===400&&/teto legal de 12%/.test(x.d.error),'20% em 15d bloqueado CET '+JSON.stringify(x.d));
 x=await req('/api/lending-settings',{method:'PUT',body:JSON.stringify({terms:[{days:15,percent:0.4},{days:20,percent:0.6},{days:30,percent:0.9}],multaPct:10})});
 console.assert(x.r.status===400&&/Multa de mora acima de 2%/.test(x.d.error),'multa acima 2 bloqueada');
-x=await req('/api/lending-settings',{method:'PUT',body:JSON.stringify({terms:[{days:15,percent:0.4},{days:20,percent:0.6},{days:30,percent:0.9}],multaPct:2})});
-console.assert(x.r.status===200&&x.d.configured===true&&x.d.terms[0].cetAA<12,'revenda salva condicoes legais '+JSON.stringify(x.d));
+x=await req('/api/lending-settings',{method:'PUT',body:JSON.stringify({terms:[{days:15,percent:0.4}],cardTerms:[{days:30,percent:37}]})});
+console.assert(x.r.status===400&&/teto legal de 12%/.test(x.d.error),'cartao 37% bloqueado CET '+JSON.stringify(x.d));
+x=await req('/api/lending-settings',{method:'PUT',body:JSON.stringify({terms:[{days:15,percent:0.4},{days:20,percent:0.6},{days:30,percent:0.9}],cardTerms:[{days:15,percent:0.45},{days:30,percent:0.85}],multaPct:2})});
+console.assert(x.r.status===200&&x.d.configured===true&&x.d.terms[0].cetAA<12&&x.d.cardTerms[1].percent===0.85,'revenda salva pessoal+cartao legais '+JSON.stringify(x.d));
+x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Cliente Cartao',telefone:'35977775555',valor:700,tipo:'cartao',prazo:30,data:new Date().toISOString().slice(0,10),optIn:true})});
+console.assert(x.r.status===201&&x.d.tipo==='cartao'&&x.d.juros===5.95&&x.d.totalBase===705.95&&x.d.cetAA<12,'contrato cartao usa % cartao configurada '+JSON.stringify(x.d));
+const cardCt=x.d;x=await req('/api/contracts/'+cardCt.id,{method:'DELETE'});console.assert(x.d.ok,'limpa contrato cartao teste');
 x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Cliente Revenda Ct',telefone:'35977776666',valor:700,prazo:30,data:new Date().toISOString().slice(0,10),optIn:true})});
 console.assert(x.r.status===201&&x.d.juros===6.3&&x.d.totalBase===706.3&&x.d.multaPct===2&&x.d.cetAA<12,'contrato revenda usa % configurada '+JSON.stringify(x.d));
 const revCt=x.d;x=await req('/api/contracts/'+revCt.id,{method:'DELETE'});console.assert(x.d.ok,'limpa contrato teste revenda');
@@ -150,8 +155,10 @@ console.assert(x.r.status===200,'gratis vencido antigo nao bloqueia login '+JSON
 cookie=admCookie2;
 // ADM também configura no primeiro acesso (isolado da revenda)
 x=await req('/api/lending-settings');console.assert(x.d.configured===false,'ADM condicoes isoladas da revenda');
-x=await req('/api/lending-settings',{method:'PUT',body:JSON.stringify({terms:[{days:15,percent:0.4},{days:20,percent:0.6},{days:30,percent:0.9}],multaPct:2})});
-console.assert(x.r.status===200&&x.d.configured===true,'ADM salva condicoes');
+x=await req('/api/lending-settings',{method:'PUT',body:JSON.stringify({terms:[{days:15,percent:0.4},{days:20,percent:0.6},{days:30,percent:0.9}],cardTerms:[{days:15,percent:0.45},{days:30,percent:0.85}],multaPct:2})});
+console.assert(x.r.status===200&&x.d.configured===true,'ADM salva condicoes pessoal+cartao');
+let pubCookie=cookie;cookie='';x=await req('/api/public/lending-settings');
+console.assert(x.r.status===200&&x.d.configured===true&&x.d.terms.length===3&&x.d.cardTerms.length===2,'site publico le condicoes ADM sem login '+JSON.stringify(x.d));cookie=pubCookie;
 // Contrato: número único, multa legal 2%+mora, templates, pagamento juros/quitação
 const dAgo=n=>new Date(Date.now()-n*864e5).toISOString().slice(0,10);
 x=await req('/api/contracts',{method:'POST',body:JSON.stringify({cliente:'Patrick Souza Dos Santos',telefone:'35999998888',whatsapp:'35999998888',valor:600,prazo:15,parcelas:1,data:dAgo(18),optIn:true,status:'em dia'})});
