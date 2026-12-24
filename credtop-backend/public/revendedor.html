@@ -1,0 +1,25 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CredTop — Cadastro de revendedor</title>
+<body style="font-family:system-ui;background:#073b7a;margin:0;padding:20px;color:#123"><main style="max-width:560px;margin:auto;background:#fff;border-radius:20px;padding:24px">
+<h1 style="color:#073b7a">Cred<span style="color:#e6a800">Top</span> Revendedor</h1>
+<p>Primeiro acesso com token: cadastre nome, e-mail, senha e WhatsApp. Depois da aprovação do ADM, você entra no painel só com e-mail e senha e gerencia seus clientes.</p>
+<p id="msg"></p>
+<form id="f">
+<label>Nome completo<input name="nome" required></label>
+<label>E-mail (login)<input name="email" type="email" required></label>
+<label>Senha<input name="senha" type="password" minlength="8" required></label>
+<label>WhatsApp<input name="whats" type="tel" inputmode="tel" placeholder="(35) 99999-9999" required></label>
+<label>Plano<select name="plano">
+<option value="gratis">Grátis — até 4 contratos • R$ 0/sempre</option>
+<option value="basico">Básico — até 40 contratos • R$ 44,90/mês</option>
+<option value="profissional">Profissional — até 100 contratos • R$ 89,90/mês</option>
+<option value="empresarial">Empresarial — ilimitado • R$ 159,90/mês</option>
+</select></label>
+<label>Token de convite<input name="token" required></label>
+<button>Cadastrar e aguardar aprovação</button></form>
+<p><a href="https://psouzadeveloper.github.io/patrick-souza-portfolio/gestor-credito/">Já sou revendedor — entrar no painel</a></p></main>
+<style>label{display:block;margin:14px 0}input,select{width:100%;padding:12px;margin-top:5px;box-sizing:border-box}button{background:#073b7a;color:#fff;border:0;padding:15px 22px;border-radius:12px;font-weight:700;width:100%}</style>
+<script>const q=new URLSearchParams(location.search),f=document.getElementById('f'),msg=document.getElementById('msg');
+if(q.get('token'))f.token.value=q.get('token');if(q.get('plan'))f.plano.value=q.get('plan');
+f.onsubmit=async e=>{e.preventDefault();msg.textContent='Enviando…';
+const r=await fetch('/api/auth/reseller-register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:f.nome.value,email:f.email.value,password:f.senha.value,whatsapp:f.whats.value,plan:f.plano.value,token:f.token.value.trim()})});
+const d=await r.json();msg.textContent=r.ok?'✅ Cadastro recebido! Aguarde a aprovação do ADM para acessar o painel.':(d.error||'Erro no cadastro');if(r.ok)f.hidden=true};</script></body></html>

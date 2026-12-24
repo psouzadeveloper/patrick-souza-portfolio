@@ -26,7 +26,7 @@ function seed(){const pw=process.env.ADMIN_PASSWORD;
 seed();
 function sessionCookie(req,u){const t=crypto.randomBytes(32).toString('hex');
  db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(sha(t),u.id,Date.now()+7*864e5);
- return `credtop_session=${t};HttpOnly;SameSite=Lax;Path=/;Max-Age=604800${req.headers['x-forwarded-proto']==='https'?';Secure':''}`}
+ const https=req.headers['x-forwarded-proto']==='https';return `credtop_session=${t};HttpOnly;Path=/;Max-Age=604800;SameSite=${https?'None':'Lax'}${https?';Secure':''}`}
 function send(res,code,obj,headers={}){const b=typeof obj==='string'?obj:JSON.stringify(obj);res.writeHead(code,{'Content-Type':typeof obj==='string'?'text/html;charset=utf-8':'application/json',...headers});res.end(b)}
 const err=(res,c,m)=>send(res,c,{error:m});
 function body(req){return new Promise((res,rej)=>{let n=0,ch=[];req.on('data',d=>{n+=d.length;if(n>30e6){rej(Error('payload'));req.destroy()}ch.push(d)});req.on('end',()=>{try{res(ch.length?JSON.parse(Buffer.concat(ch)): {})}catch{rej(Error('json'))}});req.on('error',rej)})}
@@ -35,7 +35,7 @@ function auth(req){const m=(req.headers.cookie||'').match(/credtop_session=([^;]
  const u=db.prepare('SELECT * FROM users WHERE id=?').get(s.user_id);
  if(!u||u.status!=='aprovado')return null;
  if(u.role==='reseller'&&u.plan_expires&&u.plan_expires<now().slice(0,10))return null;return u}
-const ownerOf=u=>u.role==='admin'?u.id:(u.owner_id||u.id);
+const ownerOf=u=>['admin','reseller'].includes(u.role)?u.id:(u.owner_id||u.id); // revenda isolada; gerente/cobrador/cliente no dono
 const ent=(o,t)=>db.prepare('SELECT data FROM entities WHERE owner_id=? AND type=?').all(o,t).map(r=>JSON.parse(r.data));
 function saveEnt(o,t,obj){obj.id=obj.id||id();db.prepare('INSERT INTO entities VALUES(?,?,?,?,?,?) ON CONFLICT(owner_id,type,id) DO UPDATE SET data=excluded.data,updated=excluded.updated').run(obj.id,o,t,JSON.stringify(obj),now(),now());return obj}
 const MIME={'image/jpeg':'.jpg','image/png':'.png','image/webp':'.webp','application/pdf':'.pdf'};
@@ -95,7 +95,7 @@ async function api(req,res,p){
  if(p==='/api/auth/me')return send(res,200,{user:pub(u)});
  const owner=ownerOf(u);
  // Tokens (docs/convite revendedor)
- if(p==='/api/tokens'&&m==='POST'){if(!['admin','reseller'].includes(u.role))return err(res,403,'Sem permissão');
+ if(p==='/api/tokens'&&m==='POST'){if(!['admin','reseller'].includes(u.role))return err(res,403,'Sem permissão');if(b.purpose==='reseller'&&u.role!=='admin')return err(res,403,'Só ADM gera convite de revendedor');
   const t=crypto.randomBytes(24).toString('base64url');
   db.prepare('INSERT INTO tokens VALUES(?,?,?,?,?,?,?,?)').run(sha(t),b.purpose==='reseller'?'reseller':'docs',u.id,JSON.stringify({clientName:b.clientName||'',whatsapp:b.whatsapp||'',plan:b.plan||''}),'ativo',null,null,now());
   return send(res,201,{token:t,purpose:b.purpose||'docs'})}
@@ -103,6 +103,8 @@ async function api(req,res,p){
   return send(res,200,rows.map(r=>({...r,meta:JSON.parse(r.meta||'{}'),submission:r.submission?JSON.parse(r.submission):null})))}
  mm=p.match(/^\/api\/tokens\/([a-f0-9]{64})\/(status)$/);
  if(mm&&m==='PATCH'){db.prepare('UPDATE tokens SET status=? WHERE token_hash=? AND owner_id=?').run(b.status,mm[1],u.id);return send(res,200,{ok:true})}
+ mm=p.match(/^\/api\/tokens\/([a-f0-9]{64})$/);
+ if(mm&&m==='DELETE'){db.prepare('DELETE FROM tokens WHERE token_hash=? AND owner_id=?').run(mm[1],u.id);return send(res,200,{ok:true})}
  mm=p.match(/^\/api\/files\/([a-f0-9]+\.(jpg|png|webp|pdf))$/);
  if(mm&&m==='GET'){const rows=db.prepare("SELECT submission FROM tokens WHERE owner_id=? AND submission IS NOT NULL").all(u.id);
   if(!rows.some(r=>r.submission.includes(mm[1])))return err(res,404,'Arquivo não encontrado');
@@ -119,19 +121,28 @@ async function api(req,res,p){
   return send(res,200,{ok:true})}
  // Usuários gerente/cobrador/cliente (ADM/revendedor)
  if(p==='/api/users'&&m==='POST'){if(!['admin','reseller'].includes(u.role))return err(res,403,'Sem permissão');
-  const uid=id();try{db.prepare('INSERT INTO users VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').run(uid,b.username||b.email,b.email||null,b.name||'',b.whatsapp||'',hashPw(b.password||crypto.randomBytes(8).toString('hex')),b.role||'cliente','aprovado',null,0,null,u.id,now())}catch{return err(res,409,'Usuário já existe')}
+  const role=['gerente','cobrador','cliente'].includes(b.role)?b.role:'cliente';if(u.role==='reseller'&&role!=='cliente')return err(res,403,'Revendedor só cadastra cliente');const uid=id();try{db.prepare('INSERT INTO users VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').run(uid,b.username||b.email,b.email||null,b.name||'',b.whatsapp||'',hashPw(b.password||crypto.randomBytes(8).toString('hex')),role,'aprovado',null,0,null,u.id,now())}catch{return err(res,409,'Usuário já existe')}
   return send(res,201,{id:uid})}
  if(p==='/api/users'&&m==='GET')return send(res,200,db.prepare('SELECT * FROM users WHERE owner_id=?').all(u.id).map(pub));
+ mm=p.match(/^\/api\/users\/([^/]+)$/);
+ if(mm&&(m==='PATCH'||m==='DELETE')){const t=db.prepare('SELECT * FROM users WHERE id=? AND owner_id=?').get(mm[1],u.id);if(!t)return err(res,404,'Não encontrado');
+  if(m==='DELETE'){db.prepare('DELETE FROM users WHERE id=?').run(t.id);db.prepare('DELETE FROM sessions WHERE user_id=?').run(t.id);return send(res,200,{ok:true})}
+  if(b.status)db.prepare('UPDATE users SET status=? WHERE id=?').run(b.status,t.id);return send(res,200,{ok:true})}
  // CRUD genérico isolado por dono
- mm=p.match(/^\/api\/(clients|contracts|expenses)(?:\/([^/]+))?$/);
+ mm=p.match(/^\/api\/(clients|contracts|expenses|gerentes|cobradores)(?:\/([^/]+))?$/);
  if(mm){const[,type,eid]=mm;
-  if(m==='GET'&&!eid)return send(res,200,ent(owner,type));
+  if(u.role==='reseller'&&!['clients','contracts'].includes(type))return err(res,403,'Revendedor só gerencia clientes e contratos');
+  if(u.role==='cliente'&&!(m==='GET'&&type==='contracts'))return err(res,403,'Cliente só vê os próprios contratos');
+  if(m!=='GET'&&!['admin','reseller','gerente'].includes(u.role)&&!(u.role==='cobrador'&&m==='PUT'&&type==='contracts'))return err(res,403,'Sem permissão de escrita');
+  if(m==='GET'&&!eid){let rows=ent(owner,type);
+   if(u.role==='cliente')rows=rows.filter(c=>String(c.telefone||'')===String(u.username)||String(c.cliente||'').toLowerCase()===String(u.name||'').toLowerCase());
+   return send(res,200,rows)}
   if(m==='POST'){if(type==='contracts'&&u.role==='reseller'){const lim=PLANS[u.plan]?.limit??4;
     if(ent(owner,'contracts').filter(c=>!['cancelado','excluido'].includes(c.status)).length>=lim)return err(res,403,'Limite de contratos do plano atingido')}
    return send(res,201,saveEnt(owner,type,b))}
   if(m==='PUT'&&eid)return send(res,200,saveEnt(owner,type,{...b,id:eid}));
   if(m==='DELETE'&&eid){db.prepare('DELETE FROM entities WHERE owner_id=? AND type=? AND id=?').run(owner,type,eid);return send(res,200,{ok:true})}}
- if(p==='/api/reports/summary'){const c=ent(owner,'contracts'),e=ent(owner,'expenses');
+ if(p==='/api/reports/summary'){if(u.role==='cliente')return err(res,403,'Sem permissão');const c=ent(owner,'contracts'),e=ent(owner,'expenses');
   const sum=(a,f)=>a.reduce((s,x)=>s+(+f(x)||0),0);
   return send(res,200,{contracts:c.length,capital:sum(c,x=>x.valor),receber:sum(c.filter(x=>x.status!=='quitado'),x=>x.total),despesas:sum(e,x=>x.valor),clientes:ent(owner,'clients').length})}
  // WhatsApp: templates + fila opt-in (envio manual wa.me / automação futura Cloud API)
@@ -148,8 +159,11 @@ async function api(req,res,p){
  if(mm&&m==='PATCH'){const r=db.prepare('SELECT data FROM queue WHERE id=? AND owner_id=?').get(mm[1],owner);if(!r)return err(res,404,'Não encontrado');
   const item={...JSON.parse(r.data),...b};db.prepare('UPDATE queue SET data=? WHERE id=?').run(JSON.stringify(item),mm[1]);return send(res,200,item)}
  return err(res,404,'Rota não encontrada')}
+const CORS=(process.env.CORS_ORIGINS||'https://psouzadeveloper.github.io').split(',');
 const server=http.createServer(async(req,res)=>{const p=new URL(req.url,'http://x').pathname;
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
+ const org=req.headers.origin;if(org&&CORS.includes(org)){res.setHeader('Access-Control-Allow-Origin',org);res.setHeader('Access-Control-Allow-Credentials','true');res.setHeader('Access-Control-Allow-Methods','GET,POST,PUT,PATCH,DELETE,OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type');res.setHeader('Vary','Origin')}
+ if(req.method==='OPTIONS'){res.writeHead(204);return res.end()}
  try{if(p.startsWith('/api/'))return await api(req,res,p);
   if(p==='/config.js')return send(res,200,`window.CREDTOP_API=${JSON.stringify(process.env.PUBLIC_API||'')};`,{'Content-Type':'text/javascript'});
   const fp=path.join(__dirname,'public',p==='/'?'index.html':p);

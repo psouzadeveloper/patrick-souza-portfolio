@@ -193,4 +193,164 @@ function revAction(id,act){let u=reg.users.find(x=>x.id===id);if(!u)return;
  if(act==='desbloquear')u.status='aprovado';
  if(act==='renovar'){let base=u.expiresAt&&u.expiresAt>today()?new Date(u.expiresAt+'T12:00'):new Date();base.setDate(base.getDate()+30);u.expiresAt=base.toISOString().slice(0,10);if(u.status!=='bloqueado')u.status='aprovado';u.active=true}
  saveReg();revendedores()}
-</script></body></html>
+</script><script>
+/* CredTop API layer — painel gestor-credito (GitHub Pages) <-> backend Railway.
+   Ponytail: reaproveita telas/estado locais; API é a fonte entre aparelhos.
+   ADM gerencia tudo; revenda só clientes/contratos/documentos próprios. */
+(function(){
+const API='https://patrick-souza-portfolio-production.up.railway.app';
+let apiUser=null, syncing=false, pushed={};
+async function req(p,o={}){const r=await fetch(API+p,{credentials:'include',headers:{'Content-Type':'application/json'},...o});
+ const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||('Erro '+r.status));return d}
+const roleMap={admin:'adm',reseller:'revendedor'};
+function mirror(u){const role=roleMap[u.role]||u.role;
+ let e=reg.users.find(x=>x.id===u.id)||reg.users.find(x=>x.user===(u.username||u.email));
+ if(!e){e={id:u.id};reg.users.push(e)}
+ Object.assign(e,{id:u.id,user:u.username||u.email,name:u.name||u.username,whats:u.whatsapp||'',role,
+  status:u.status,active:u.status==='aprovado',plan:u.plan,planValue:u.plan_value,expiresAt:u.plan_expires,api:true});
+ saveReg();return e}
+const ENT={clientes:'clients',contratos:'contracts',despesas:'expenses',gerentes:'gerentes',cobradores:'cobradores'};
+function allowedEnt(){if(!apiUser)return[];
+ if(apiUser.role==='admin')return Object.keys(ENT);
+ if(apiUser.role==='reseller')return['clientes','contratos'];
+ if(apiUser.role==='gerente')return['clientes','contratos','despesas','cobradores'];
+ if(apiUser.role==='cobrador')return['clientes','contratos'];
+ if(apiUser.role==='cliente')return['contratos'];return[]}
+async function pull(){if(!apiUser)return;
+ for(const k of allowedEnt()){try{const rows=await req('/api/'+ENT[k]);
+   if(rows.length){db[k]=rows}else if(db[k]?.length){await push(k,true)}
+   pushed[k]=JSON.stringify(db[k]||[])}catch(e){console.warn('pull',k,e.message)}}
+ if(apiUser.role==='admin'){try{const revs=await req('/api/resellers');
+   reg.users=reg.users.filter(u=>u.role!=='revendedor'||revs.some(r=>r.id===u.id));
+   revs.forEach(r=>{const e=mirror(r);e.contractsCount=r.contracts});saveReg()}catch(e){}}
+ ensureDb();save()}
+async function push(k,force){if(!apiUser||syncing)return;const cur=JSON.stringify(db[k]||[]);
+ if(!force&&pushed[k]===cur)return;const prev=pushed[k]?JSON.parse(pushed[k]):[];
+ try{for(const o of(db[k]||[]))await req('/api/'+ENT[k],{method:'POST',body:JSON.stringify(o)});
+  const ids=new Set((db[k]||[]).map(o=>o.id));
+  for(const o of prev)if(o.id&&!ids.has(o.id))await req('/api/'+ENT[k]+'/'+encodeURIComponent(o.id),{method:'DELETE'});
+  pushed[k]=cur}catch(e){console.warn('push',k,e.message)}}
+async function pushAll(){if(syncing)return;syncing=true;
+ try{for(const k of allowedEnt())await push(k)}finally{syncing=false}}
+setInterval(pushAll,12000);addEventListener('beforeunload',()=>{pushAll()});
+const _go=go;go=function(t){pushAll();return _go(t)};
+const _perms=perms;perms=function(u){if(u?.role==='revendedor')
+ return['dashboard','contratos','documentos','simulador','receber','clientes'];return _perms(u)};
+const _logout=logout;logout=function(){req('/api/auth/logout',{method:'POST'}).finally(()=>_logout())};
+async function enter(u){apiUser=u;const e=mirror(u);
+ tenantKey=u.role==='reseller'?'gestorCredito:'+u.id:'gestorCredito';
+ db=JSON.parse(localStorage.getItem(tenantKey)||'null')||blankDb();ensureDb();
+ me={id:e.id,user:e.user,name:e.name,role:e.role,plan:e.plan,planValue:e.planValue,expiresAt:e.expiresAt};
+ sessionStorage.setItem('gcMe',JSON.stringify(me));
+ await pull();start();renderNav();go(perms(me).includes(cur)?cur:homeFor(me))}
+$('#loginForm').onsubmit=async e=>{e.preventDefault();
+ const login=$('#lu').value.trim().toLowerCase(),password=$('#lp').value;
+ try{const d=await req('/api/auth/login',{method:'POST',body:JSON.stringify({login,password})});
+  await enter(d.user)}
+ catch(err){if(/inválidos|Cadastro|expirado/i.test(err.message))return alert(err.message);
+  alert('Backend indisponível agora ('+err.message+'). Tente de novo em instantes.')}};
+/* Documentos: token API, envio WhatsApp, análise do upload de outro aparelho */
+let docTokens=[];const plainMap=JSON.parse(sessionStorage.getItem('ctPlain')||'{}');
+async function keepPlain(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));
+ const h=[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+ plainMap[h]=t;sessionStorage.setItem('ctPlain',JSON.stringify(plainMap))}
+const docLink=t=>API+'/documentos.html?token='+t;
+async function loadDocs(){docTokens=(await req('/api/tokens')).filter(t=>t.purpose==='docs');docTokens.forEach(t=>t.plain=plainMap[t.token_hash])}
+documentos=async function(){try{await loadDocs()}catch(e){return $('#view').innerHTML='<div class="box">Backend indisponível: '+esc(e.message)+'</div>'}
+ $('#view').innerHTML=`<div class="box"><h3>📎 Link de documentos do cliente</h3>
+ <p class="muted">Token único de uso único no servidor: cliente sobe arquivos/fotos, @Instagram, Pix e 2 contatos de parentes (telefone obrigatório) de qualquer aparelho; o envio aparece aqui para análise e o link expira.</p>
+ <form id="docForm"><div class="row"><div><label>Nome do cliente</label><input id="dNome" required placeholder="Nome completo"></div>
+ <div><label>WhatsApp do cliente</label><input id="dWhats" required inputmode="tel" placeholder="(35) 99999-9999"></div>
+ <button class="btn">Gerar link</button></div></form></div>
+ <div class="box"><h3>Links gerados (${docTokens.length})</h3>${docTokens.length?`<table><tr><th>Cliente</th><th>Status</th><th>Criado</th><th>Ações</th></tr>
+ ${docTokens.map(t=>`<tr><td><b>${esc(t.meta.clientName||'—')}</b><br><small>${esc(t.meta.whatsapp||'')}</small></td>
+ <td><span class="pill ${t.status==='aprovado'?'ok':t.status==='recusado'?'bad':'warn'}">${esc(t.status==='ativo'?'aguardando envio':t.status)}</span></td>
+ <td>${new Date(t.created).toLocaleString('pt-BR')}</td>
+ <td>${t.plain?`<button class="btn2" onclick="apiCopyDoc('${t.plain}')">Copiar link</button> <button class="btn2" onclick="apiSendDoc('${t.plain}','${esc(t.meta.clientName||'')}','${esc(t.meta.whatsapp||'')}')">Enviar WhatsApp</button>`:''}
+ ${t.submission?`<button class="btn" onclick="apiDocDetail('${t.token_hash}')">Analisar arquivos</button>`:''}
+ <button class="btn2 danger" onclick="apiDelDoc('${t.token_hash}')">Excluir</button></td></tr>`).join('')}</table>`
+ :'<p class="muted">Nenhum link gerado ainda.</p>'}</div><div id="docDetail"></div>`;
+ $('#docForm').onsubmit=async e=>{e.preventDefault();
+  const nome=$('#dNome').value.trim(),whats=$('#dWhats').value.trim();
+  try{const d=await req('/api/tokens',{method:'POST',body:JSON.stringify({purpose:'docs',clientName:nome,whatsapp:whats})});
+   await keepPlain(d.token);await documentos();apiSendDoc(d.token,nome,whats)}
+  catch(err){alert(err.message)}}};
+window.apiCopyDoc=async t=>{try{await navigator.clipboard.writeText(docLink(t));alert('Link copiado: '+docLink(t))}catch(e){prompt('Copie o link:',docLink(t))}};
+window.apiSendDoc=(t,nome,whats)=>{let tel=String(whats).replace(/\D/g,'');if(tel.length<=11)tel='55'+tel;
+ const msg='Olá, '+nome+'! Segue o link dos documentos necessários: '+docLink(t);
+ open('https://wa.me/'+tel+'?text='+encodeURIComponent(msg),'_blank')};
+window.apiDelDoc=async h=>{if(!confirm('Excluir link e envio deste cliente?'))return;
+ await req('/api/tokens/'+h,{method:'DELETE'});documentos()};
+window.apiDocStatus=async(h,st)=>{await req('/api/tokens/'+h+'/status',{method:'PATCH',body:JSON.stringify({status:st})});
+ await documentos();apiDocDetail(h)};
+window.apiDocDetail=h=>{const t=docTokens.find(x=>x.token_hash===h);if(!t?.submission)return;
+ const s=t.submission,labels={docFrente:'Documento — frente',docVerso:'Documento — verso',endereco:'Comprovante de endereço',carteira:'Carteira de trabalho',rosto:'Foto do rosto',extrato:'Extrato bancário último mês'};
+ $('#docDetail').innerHTML=`<div class="box"><h3>🔎 Análise — ${esc(t.meta.clientName||'')}</h3>
+ <p><span class="pill warn">${esc(t.status)}</span> Enviado em ${new Date(s.submittedAt).toLocaleString('pt-BR')}</p>
+ <p><b>Instagram:</b> ${esc(s.instagram)}<br><b>Chave Pix:</b> ${esc(s.pix)}<br><b>WhatsApp:</b> ${esc(t.meta.whatsapp||'')}</p>
+ <h4>Contatos de parentes</h4>${(s.contatos||[]).map((c,i)=>`<p>${i+1}. <b>${esc(c.nome)}</b> — ${esc(c.telefone)} (${esc(c.relacao)})</p>`).join('')}
+ <div class="grid">${Object.entries(labels).map(([k,label])=>{const f=(s.files||[]).find(x=>x.field===k);
+  if(!f)return `<div class="kpi">${label}<b style="font-size:16px">Não enviado</b></div>`;
+  const url=API+'/api/files/'+f.file;
+  return `<div class="kpi">${label}${f.mime.startsWith('image/')?`<img src="${url}" crossorigin="use-credentials" style="width:100%;max-height:260px;object-fit:contain;border-radius:12px;background:#eef">`:'<div style="font-size:42px">📄</div>'}
+  <small>${esc(f.name)} • ${Math.round(f.size/1024)} KB</small><br><a class="btn2" target="_blank" href="${url}">Abrir/baixar</a></div>`}).join('')}</div>
+ <p><button class="btn" onclick="apiDocStatus('${h}','aprovado')">✅ Aprovar</button>
+ <button class="btn2 danger" onclick="apiDocStatus('${h}','recusado')">Recusar</button>
+ <button class="btn2" onclick="apiDocStatus('${h}','pendente')">Voltar pendente</button></p></div>`;
+ $('#docDetail').scrollIntoView({behavior:'smooth'})};
+/* Revendedores: convite/aprovação/bloqueio/renovação/plano via API (só ADM) */
+let invites=[];
+const _revendedores=revendedores;
+revendedores=async function(){if(me.role!=='adm')return _revendedores();
+ try{invites=(await req('/api/tokens')).filter(t=>t.purpose==='reseller');invites.forEach(t=>t.plain=plainMap[t.token_hash]);
+  const revs=await req('/api/resellers');revs.forEach(r=>{const e=mirror(r);e.contractsCount=r.contracts});saveReg()}
+ catch(e){return $('#view').innerHTML='<div class="box">Backend indisponível: '+esc(e.message)+'</div>'}
+ const revs=reg.users.filter(u=>u.role==='revendedor');
+ $('#view').innerHTML=`<div class="box"><h3>🤝 Revendedores — convite com token</h3>
+ <p class="muted">Token único no servidor. Revendedor cadastra nome, e-mail, senha e WhatsApp e fica <b>pendente</b> até você aprovar. Aprovado, entra só com e-mail/senha e gerencia somente os clientes dele.</p>
+ <form id="invf"><div class="row"><div><label>Nome do revendedor (opcional)</label><input id="invNome"></div>
+ <div><label>WhatsApp (opcional)</label><input id="invWhats" placeholder="(35) 99999-9999"></div>
+ <div><label>Plano do convite</label><select id="invPlan">${Object.entries(PLANS).map(([k,v])=>`<option value="${k}">${v.nome} — ${v.preco?money(v.preco)+'/mês':'Grátis'} • até ${v.limite===Infinity?'∞':v.limite} contratos</option>`).join('')}</select></div>
+ <button class="btn">Gerar token</button></div></form>
+ ${invites.length?`<table><tr><th>Convite</th><th>Para</th><th>Plano</th><th>Status</th><th>Ações</th></tr>
+ ${invites.map(i=>`<tr><td><small>${new Date(i.created).toLocaleString('pt-BR')}</small></td><td>${esc(i.meta.clientName||'—')}<br><small>${esc(i.meta.whatsapp||'')}</small></td>
+ <td>${PLANS[i.meta.plan]?.nome||i.meta.plan||'—'}</td><td><span class="pill ${i.status==='ativo'?'ok':'warn'}">${i.status==='ativo'?'disponível':'usado'}</span></td>
+ <td>${i.plain?`<button class="btn2" onclick="apiCopyInvite('${i.plain}','${i.meta.plan||'gratis'}')">Copiar link</button> <button class="btn2" onclick="apiWaInvite('${i.plain}','${i.meta.plan||'gratis'}','${esc(i.meta.clientName||'')}','${esc(i.meta.whatsapp||'')}')">Enviar WhatsApp</button>`:''}
+ ${i.status==='ativo'?`<button class="btn2 danger" onclick="apiDelInvite('${i.token_hash}')">Excluir</button>`:''}</td></tr>`).join('')}</table>`
+ :'<p class="muted">Nenhum convite gerado ainda.</p>'}</div>
+ <div class="box"><h3>Revendedores cadastrados (${revs.length})</h3>
+ ${revs.length?`<table><tr><th>Revendedor</th><th>Plano / valor</th><th>Contratos</th><th>Vencimento</th><th>Status</th><th>Ações</th></tr>
+ ${revs.map(u=>{const st=revStatus(u);return `<tr><td><b>${esc(u.name)}</b><br><small>${esc(u.user)}<br>${esc(u.whats||'')}</small></td>
+ <td><select id="plan-${u.id}">${Object.entries(PLANS).map(([k,v])=>`<option value="${k}" ${u.plan===k?'selected':''}>${v.nome} (até ${v.limite===Infinity?'∞':v.limite})</option>`).join('')}</select>
+ <label>Valor R$/mês</label><input id="val-${u.id}" type="number" step="0.01" min="0" value="${u.planValue??planOf(u).preco}"></td>
+ <td><b>${u.contractsCount??0}</b>/${planOf(u).limite===Infinity?'∞':planOf(u).limite}</td>
+ <td><input id="exp-${u.id}" type="date" value="${u.expiresAt||''}"></td>
+ <td><span class="pill ${st==='aprovado'?'ok':st==='pendente'?'warn':'bad'}">${st}</span></td>
+ <td><button class="btn2" onclick="apiRevSave('${u.id}')">Salvar plano</button>
+ ${st==='pendente'?`<button class="btn2" onclick="apiRevAction('${u.id}','aprovar')">✅ Aprovar</button> <button class="btn2 danger" onclick="apiRevAction('${u.id}','recusar')">Recusar</button>`:''}
+ ${st==='aprovado'||st==='expirado'?`<button class="btn2" onclick="apiRevAction('${u.id}','renovar')">🔄 Renovar +30 dias</button> <button class="btn2 danger" onclick="apiRevAction('${u.id}','bloquear')">🚫 Bloquear</button>`:''}
+ ${st==='bloqueado'?`<button class="btn2" onclick="apiRevAction('${u.id}','desbloquear')">Desbloquear</button>`:''}
+ ${st==='recusado'?`<button class="btn2" onclick="apiRevAction('${u.id}','aprovar')">✅ Aprovar</button>`:''}
+ </td></tr>`}).join('')}</table>`:'<p class="muted">Nenhum revendedor cadastrado ainda. Gere um token acima e envie o link.</p>'}</div>`;
+ $('#invf').onsubmit=async e=>{e.preventDefault();
+  const nome=$('#invNome').value,whats=$('#invWhats').value,plan=$('#invPlan').value;
+  try{const d=await req('/api/tokens',{method:'POST',body:JSON.stringify({purpose:'reseller',clientName:nome,whatsapp:whats,plan})});
+   await keepPlain(d.token);await revendedores();apiWaInvite(d.token,plan,nome,whats)}catch(err){alert(err.message)}}};
+const inviteLink=(t,plan)=>API+'/revendedor.html?token='+t+'&plan='+plan;
+window.apiCopyInvite=async(t,plan)=>{try{await navigator.clipboard.writeText(inviteLink(t,plan));alert('Link copiado')}catch(e){prompt('Copie o link:',inviteLink(t,plan))}};
+window.apiWaInvite=(t,plan,nome,whats)=>{let tel=String(whats).replace(/\D/g,'');
+ const msg=encodeURIComponent(`Olá${nome?' '+nome:''}! 🤝 Segue seu link para contratar o sistema CredTop (plano ${PLANS[plan]?.nome||plan}) e fazer seu cadastro de revendedor: ${inviteLink(t,plan)}`);
+ open(tel?'https://wa.me/'+(tel.startsWith('55')?tel:'55'+tel)+'?text='+msg:'https://wa.me/?text='+msg,'_blank')};
+window.apiDelInvite=async h=>{if(confirm('Excluir convite não usado?')){await req('/api/tokens/'+h,{method:'DELETE'});revendedores()}};
+window.apiRevSave=async id=>{await req('/api/resellers/'+id,{method:'PATCH',body:JSON.stringify(
+ {plan:$('#plan-'+id).value,plan_value:+$('#val-'+id).value||0,plan_expires:$('#exp-'+id).value||null})});
+ alert('Plano salvo.');revendedores()};
+window.apiRevAction=async(id,act)=>{const body=act==='aprovar'?{status:'aprovado',renewDays:30}
+ :act==='renovar'?{status:'aprovado',renewDays:30}:act==='bloquear'?{status:'bloqueado'}
+ :act==='desbloquear'?{status:'aprovado'}:{status:'recusado'};
+ await req('/api/resellers/'+id,{method:'PATCH',body:JSON.stringify(body)});revendedores()};
+/* Sessão API existente: entra direto sincronizado */
+(async()=>{try{const d=await req('/api/auth/me');if(d.user)await enter(d.user)}catch(e){}})();
+})();
+</script>
+</body></html>
