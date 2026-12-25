@@ -1,0 +1,42 @@
+{
+  "name": "WhatsApp preço/foto/vídeo",
+  "channel": "whatsapp",
+  "trigger": {
+    "type": "keyword",
+    "keywords": [
+      "preço",
+      "foto",
+      "vídeo"
+    ],
+    "mode": "contains"
+  },
+  "flow": {
+    "start": "m1",
+    "nodes": [
+      {
+        "id": "m1",
+        "type": "message",
+        "text": "Oi! Te mando foto e vídeo agora 📸",
+        "next": "f1"
+      },
+      {
+        "id": "f1",
+        "type": "image",
+        "url": "https://exemplo.com/foto.jpg",
+        "caption": "Foto do produto",
+        "next": "v1"
+      },
+      {
+        "id": "v1",
+        "type": "video",
+        "url": "https://exemplo.com/video.mp4",
+        "caption": "Vídeo demonstrativo",
+        "next": "h1"
+      },
+      {
+        "id": "h1",
+        "type": "human"
+      }
+    ]
+  }
+}

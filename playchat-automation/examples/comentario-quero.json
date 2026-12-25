@@ -1,0 +1,33 @@
+{
+  "name": "Comentário QUERO → DM",
+  "channel": "instagram",
+  "trigger": {
+    "type": "comment",
+    "keywords": [
+      "QUERO"
+    ],
+    "mode": "word"
+  },
+  "publicReply": "Te mandei no direct! 📩",
+  "flow": {
+    "start": "m1",
+    "nodes": [
+      {
+        "id": "m1",
+        "type": "message",
+        "text": "Oi {username}! Aqui está o link 👇",
+        "next": "b1"
+      },
+      {
+        "id": "b1",
+        "type": "buttons",
+        "buttons": [
+          {
+            "title": "Abrir link",
+            "url": "https://exemplo.com"
+          }
+        ]
+      }
+    ]
+  }
+}

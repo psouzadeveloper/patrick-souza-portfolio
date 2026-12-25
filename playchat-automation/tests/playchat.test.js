@@ -1,0 +1,13 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {matchKeyword} from '../src/matcher.js';
+import {canSend,isOptOut} from '../src/policy.js';
+import {verifySignature,verifyChallenge} from '../src/webhook.js';
+import {createHmac} from 'node:crypto';
+import {SendQueue} from '../src/queue.js';
+import {runFlow} from '../src/flow-engine.js';
+import {duePosts} from '../src/scheduler.js';
+test('matcher acento/caixa',()=>{assert.equal(matchKeyword('QUERO!!',['quero'],'word'),'quero');assert.equal(matchKeyword('preço?',['preco']),'preco');assert.equal(matchKeyword('oi',['quero']),null);});
+test('policy optin/janela/SAIR',()=>{assert.equal(isOptOut(' SAIR '),true);assert.equal(canSend({optIn:false}).ok,false);assert.equal(canSend({lastInboundAt:0,now:25*3600*1000}).reason,'fora_janela_24h_sem_template');assert.equal(canSend({lastInboundAt:0,now:25*3600*1000,hasTemplate:true}).ok,true);});
+test('webhook hmac/desafio',()=>{const body='{"a":1}';const sig='sha256='+createHmac('sha256','segredo').update(body).digest('hex');assert.equal(verifySignature(body,sig,'segredo'),true);assert.equal(verifySignature(body,sig,'outro'),false);assert.equal(verifyChallenge({'hub.mode':'subscribe','hub.verify_token':'t','hub.challenge':'42'},'t'),'42');});
+test('fila dedupe',async()=>{const q=new SendQueue();assert.equal(q.enqueue({id:'1',channel:'ig',to:'x'}).queued,true);assert.equal(q.enqueue({id:'1',channel:'ig',to:'x'}).queued,false);const r=await q.drain(async()=>({ok:true}));assert.equal(r[0].status,'enviado');});
+test('fluxo e scheduler',()=>{const a=runFlow({start:'a',nodes:[{id:'a',type:'message',text:'oi',next:'h'},{id:'h',type:'human'}]});assert.deepEqual(a.map(x=>x.type),['message','human']);assert.equal(duePosts([{status:'agendado',scheduledAt:'2020-01-01'}]).length,1);});

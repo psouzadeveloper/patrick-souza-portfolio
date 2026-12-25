@@ -1,0 +1,14 @@
+{
+  "name": "playchat-automation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Automação comercial original: comentário→DM, autoresponder oficial, posts agendados",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  }
+}
