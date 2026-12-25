@@ -235,6 +235,11 @@ function normalizeDb(){if(!db||typeof db!=='object')db={};if(!Array.isArray(db.c
  if(!Array.isArray(db.central.notes))db.central.notes=[];
  if(!Array.isArray(db.central.discounts))db.central.discounts=[];
  if(!Array.isArray(db.central.team))db.central.team=[];
+ if(!db.apiStudy||typeof db.apiStudy!=='object')db.apiStudy={};
+ db.apiStudy={baseUrl:'mock://gestor.local/v1',clientId:'gestor-demo',token:'',tokenExpires:0,online:1,lastSync:'',...db.apiStudy};
+ if(!Array.isArray(db.apiStudy.serverClients))db.apiStudy.serverClients=[{id:'srv-1',name:'Cliente Exemplo A',plan:'Mensal',value:29.9,due:'2027-01-15',updated_at:new Date().toISOString()},{id:'srv-2',name:'Cliente Exemplo B',plan:'Trimestral',value:79.9,due:'2027-02-01',updated_at:new Date().toISOString()}];
+ if(!Array.isArray(db.apiStudy.queue))db.apiStudy.queue=[];
+ if(!Array.isArray(db.apiStudy.log))db.apiStudy.log=[];
  let d=defaultAutomation();if(!db.automation||typeof db.automation!=='object')db.automation=d;
  db.automation.settings={...d.settings,...(db.automation.settings||{})};
  if(!Array.isArray(db.automation.rules))db.automation.rules=d.rules;
@@ -391,7 +396,7 @@ function identityBlock(){let u=(authData()||{}).username||'Administrador';return
 function infoModal(){if(sessionStorage.getItem('ggp_info_seen'))return '';return `<div class="info-backdrop" id="infoModal" role="dialog" aria-modal="true" aria-labelledby="infoTitle"><section class="info-sheet"><header><h2 id="infoTitle">Informativo</h2><button class="info-close" aria-label="Fechar" onclick="closeInfo()">×</button></header><div class="info-body"><p>Bem-vindo ao <b>Gestor Play</b>.</p><p>Aqui você acompanha clientes e vencimentos, conecta o WhatsApp, envia lembretes e campanhas para quem autorizou, gera cobranças e mantém backup dos dados.</p><p>Confira os vencidos e quem vence nos próximos 7 dias no card de status. Antes de disparar marketing, confirme o opt-in de cada cliente.</p></div><a class="btn green info-support" href="#suporte" onclick="closeInfo()">Falar com o suporte</a></section></div>`}
 function closeInfo(){sessionStorage.setItem('ggp_info_seen','1');document.querySelector('#infoModal')?.remove()}
 function statusCard(cs,venc,soon){let on=waConnected();let next=cs.filter(c=>daysLeft(c.due)>=0).sort((a,b)=>a.due.localeCompare(b.due))[0];return `<section class="status-card"><div class="status-top"><span><span class="wa-badge ${on?'wa-on':'wa-off'}">${on?'🟢 WHATSAPP CONECTADO':'🔴 WHATSAPP DESCONECTADO'}</span><h2>Gestor Play</h2><p class="muted">${next?'Próximo vencimento: '+fmt(next.due)+' • '+esc(next.name):'Nenhum vencimento futuro cadastrado.'}</p></span><span class="active-seal">● ATIVO</span></div><div class="status-grid"><div><b>${cs.length}</b><span>Clientes</span></div><div><b>${venc.length}</b><span>Vencidos</span></div><div><b>${soon.length}</b><span>Vencem em 7 dias</span></div><div><b>${brl(cs.reduce((a,c)=>a+ +c.value,0))}</b><span>Valor mensal</span></div></div><a class="status-cta" href="#clientes">Gerenciar vencimentos e renovações</a></section>`}
-function shortcuts(){let items=[['👥','Clientes','Buscar e gerenciar','#clientes'],['🧭','Central','Assinatura, serviços e anotações','#central'],['➕','Novo cliente','Cadastrar rápido','#novo-cliente'],['📦','Planos','Catálogo de planos','#planos'],['📊','Relatórios','Receita e vencimentos','#relatorios'],['🚀','Marketing','Imagem/vídeo + texto','#marketing'],['💬','Mensagens','Modelos de lembrete','#mensagens'],['📷','WhatsApp','Conectar por QR','#whatsapp'],['🤖','Automação WhatsApp','Autoresponder e fluxo','#automacao'],['🧾','Histórico','Renovações e ações','#historico'],['🎧','Suporte','Chamados internos','#suporte'],['⚙️','Configurações','Empresa e suporte','#configuracoes'],['💾','Backup','Exportar / importar','#backup'],['🖥️','Servidores','Cadastro interno','#recursos'],['🌐','DNS','Cadastro interno','#recursos'],['🔋','Recargas','Controle interno','#recursos'],['🎧','Suporte interno','Contatos e registros','#recursos'],['ℹ️','Informações','Passo a passo','#informacoes']];let colors=['#7a0000','#14532d','#713f12','#1e3a5f','#581c87','#7c2d12','#164e63','#3f3f46'];return `<nav class="shortcuts" aria-label="Atalhos">${items.map((i,n)=>`<a class="shortcut ${n===0?'wide':''}" href="${i[3]}"><span class="ico" style="background:${colors[n%colors.length]}">${i[0]}</span><span><b>${i[1]}</b><small>${i[2]}</small></span><span class="arrow">›</span></a>`).join('')}</nav>`}
+function shortcuts(){let items=[['👥','Clientes','Buscar e gerenciar','#clientes'],['🧭','Central','Assinatura, serviços e anotações','#central'],['➕','Novo cliente','Cadastrar rápido','#novo-cliente'],['📦','Planos','Catálogo de planos','#planos'],['📊','Relatórios','Receita e vencimentos','#relatorios'],['🚀','Marketing','Imagem/vídeo + texto','#marketing'],['💬','Mensagens','Modelos de lembrete','#mensagens'],['📷','WhatsApp','Conectar por QR','#whatsapp'],['🤖','Automação WhatsApp','Autoresponder e fluxo','#automacao'],['🧾','Histórico','Renovações e ações','#historico'],['🎧','Suporte','Chamados internos','#suporte'],['⚙️','Configurações','Empresa e suporte','#configuracoes'],['💾','Backup','Exportar / importar','#backup'],['🖥️','Servidor','Conector API (estudo)','#/servidor'],['🌐','DNS','Cadastro interno','#recursos'],['🔋','Recargas','Controle interno','#recursos'],['🎧','Suporte interno','Contatos e registros','#recursos'],['ℹ️','Informações','Passo a passo','#informacoes']];let colors=['#7a0000','#14532d','#713f12','#1e3a5f','#581c87','#7c2d12','#164e63','#3f3f46'];return `<nav class="shortcuts" aria-label="Atalhos">${items.map((i,n)=>`<a class="shortcut ${n===0?'wide':''}" href="${i[3]}"><span class="ico" style="background:${colors[n%colors.length]}">${i[0]}</span><span><b>${i[1]}</b><small>${i[2]}</small></span><span class="arrow">›</span></a>`).join('')}</nav>`}
 function searchCatalog(cs){let clientCards=cs.map(c=>{let d=daysLeft(c.due),st=d<0?'vencidos':d<=7?'vencendo':'emdia',seal=d<0?'VENCIDO':d<=7?'VENCENDO':'EM DIA';return `<a class="catalog-card" href="#clientes" data-status="${st}" data-search="${esc((c.name+' '+c.whats+' '+c.plan).toLowerCase())}"><span class="mono">${esc(c.name.trim().slice(0,2).toUpperCase())}</span><span><b>${esc(c.name)}</b><small>${esc(c.plan)} • vence ${fmt(c.due)}</small></span><span class="seal ${d<0?'bad':d<=7?'warn':''}">${seal}</span></a>`}).join('')||'<p class="muted">Nenhum cliente cadastrado.</p>';
  let planCards=db.plans.map(p=>`<a class="catalog-card" href="#planos" data-plan-search="${esc((p.name+' '+(p.desc||'')).toLowerCase())}"><span class="mono">📦</span><span><b>${esc(p.name)}</b><small>${brl(p.value)} • ${p.days} dias</small></span><span class="seal">ATIVO</span></a>`).join('')||'<p class="muted">Nenhum plano cadastrado.</p>';
  return `<h2 class="section-title">Clientes</h2><input id="clientSearch" class="catalog-search" type="search" placeholder="Buscar cliente, WhatsApp ou plano..." oninput="filterClients()"><div class="catalog" role="group" aria-label="Filtros"><button class="active" onclick="catalogFilter('todos',this)">Todos</button><button onclick="catalogFilter('vencidos',this)">Vencidos</button><button onclick="catalogFilter('vencendo',this)">Vencendo</button><button onclick="catalogFilter('emdia',this)">Em dia</button></div><p class="muted" id="searchCount"></p><div class="catalog-grid">${clientCards}</div><h2 class="section-title">Planos e serviços</h2><input class="catalog-search" type="search" placeholder="Buscar plano..." oninput="filterPlans(this.value)"><div class="catalog-grid">${planCards}</div>`}
@@ -488,7 +493,115 @@ function downloadServices(){let rows=[['tipo','nome','referencia','status','obse
 function settingsCard(){return `<div class="card" id="configuracoes"><h2>⚙️ Configurações</h2><form onsubmit="saveSettings(event)"><label>Nome da empresa/painel</label><input name="company" value="${esc(db.settings.company||'Gestor Play')}"><label>Suporte (WhatsApp ou e-mail)</label><input name="support" value="${esc(db.settings.support||'')}" placeholder="Ex.: 35 99999-9999"><button>Salvar configurações</button></form></div>`}
 function saveSettings(e){e.preventDefault();let f=new FormData(e.target);db.settings={company:f.get('company'),support:f.get('support')};logHist('config','Configurações atualizadas');save();alert('Configurações salvas neste aparelho.');render()}
 
-const PAGES=[['inicio','🏠 Início'],['central','🧭 Central'],['clientes','👥 Clientes'],['planos','📦 Planos'],['marketing','🚀 Marketing'],['mensagens','💬 Mensagens'],['whatsapp','📷 WhatsApp'],['automacao','🤖 Automação WhatsApp'],['recursos','🗂️ Recursos'],['relatorios','📊 Relatórios'],['historico','🧾 Histórico'],['suporte','🎧 Suporte'],['conta','👤 Conta'],['configuracoes','⚙️ Configurações'],['backup','💾 Backup'],['informacoes','ℹ️ Informações']];
+
+/* ===== Aba Servidor: estudo de conector API genérico (mock, sem IPTV/credencial real) ===== */
+function apiLog(method,path,status){db.apiStudy.log.unshift({at:new Date().toLocaleTimeString('pt-BR'),method,path,status});db.apiStudy.log=db.apiStudy.log.slice(0,30)}
+function apiConnected(){let a=db.apiStudy;return !!a.token&&Date.now()<a.tokenExpires}
+async function mockApi(method,path,body){
+ let a=db.apiStudy;await new Promise(r=>setTimeout(r,180)); // latência simulada
+ let reply=(status,data)=>{apiLog(method,path,status);return{status,data}};
+ if(path==='/health')return reply(200,{ok:true,service:'gestor-mock'});
+ if(path==='/auth/token'){
+   if(body.client_id!=='gestor-demo'||body.client_secret!=='demo-secret')return reply(401,{error:'invalid_client'});
+   a.token='demo_'+[...crypto.getRandomValues(new Uint8Array(9))].map(x=>x.toString(16).padStart(2,'0')).join('');
+   a.tokenExpires=Date.now()+15*60000;
+   return reply(200,{access_token:a.token,expires_in:900});}
+ if(!apiConnected())return reply(401,{error:'unauthorized'});
+ if(path==='/clients'&&method==='GET')return reply(200,{clients:a.serverClients});
+ if(path==='/clients'&&method==='POST'){
+   if(!body.name)return reply(422,{error:'name_required'});
+   let c={id:'srv-'+Date.now(),name:body.name,plan:body.plan||'Mensal',value:+body.value||0,due:body.due||'',updated_at:new Date().toISOString()};
+   a.serverClients.push(c);return reply(201,{client:c});}
+ let m=/^\/clients\/(.+)$/.exec(path);
+ if(m&&method==='PUT'){let c=a.serverClients.find(x=>x.id===m[1]);if(!c)return reply(404,{error:'not_found'});
+   Object.assign(c,body,{updated_at:new Date().toISOString()});return reply(200,{client:c});}
+ if(m&&method==='DELETE'){let n=a.serverClients.length;a.serverClients=a.serverClients.filter(x=>x.id!==m[1]);
+   return reply(n===a.serverClients.length?404:200,{deleted:n!==a.serverClients.length});}
+ if(path==='/sync'&&method==='POST'){
+   for(let ch of body.changes||[]){
+     if(ch.op==='create'&&ch.client.name)a.serverClients.push({...ch.client,id:'srv-'+Date.now()+Math.floor(Math.random()*999),updated_at:new Date().toISOString()});
+     else if(ch.op==='update'){let c=a.serverClients.find(x=>x.id===ch.client.id);if(c)Object.assign(c,ch.client,{updated_at:new Date().toISOString()});}
+     else if(ch.op==='delete')a.serverClients=a.serverClients.filter(x=>x.id!==ch.client.id);}
+   a.lastSync=new Date().toISOString();return reply(200,{clients:a.serverClients,synced_at:a.lastSync});}
+ return reply(404,{error:'route_not_found'});}
+function apiGo(){save();render();setTimeout(()=>document.querySelector('#servidor')?.scrollIntoView(),30)}
+async function apiConnect(e){e.preventDefault();let f=new FormData(e.target),a=db.apiStudy;
+ a.baseUrl=f.get('baseUrl');a.clientId=f.get('clientId');
+ let r=await mockApi('POST','/auth/token',{client_id:f.get('clientId'),client_secret:f.get('clientSecret')});
+ if(r.status!==200)alert('Mock recusou: '+r.data.error+' (use gestor-demo / demo-secret)');
+ else logHist('servidor','Conector API (mock) autenticado, token válido por 15 min');
+ apiGo()}
+function apiDisconnect(){db.apiStudy.token='';db.apiStudy.tokenExpires=0;apiLog('—','desconectado',0);apiGo()}
+async function apiHealth(){let r=await mockApi('GET','/health');alert(r.status===200?'Servidor mock respondeu: OK':'Falhou: '+r.status);apiGo()}
+async function apiCrud(op,id,body){
+ let a=db.apiStudy;
+ if(!a.online){a.queue.push({op,client:{id,...body}});apiLog('FILA',op+' '+(body.name||id),'offline');apiGo();return}
+ let r=op==='create'?await mockApi('POST','/clients',body)
+      :op==='update'?await mockApi('PUT','/clients/'+id,body)
+      :await mockApi('DELETE','/clients/'+id);
+ if(r.status>=400)alert('API mock: '+r.status+' '+r.data.error+(r.status===401?' — conecte para gerar o token.':''));
+ apiGo()}
+function apiAddClient(e){e.preventDefault();let f=new FormData(e.target);
+ apiCrud('create','local-'+Date.now(),{name:f.get('name'),plan:f.get('plan'),value:+f.get('value'),due:f.get('due')})}
+function apiRenew(id){let c=db.apiStudy.serverClients.find(x=>x.id===id);if(c)apiCrud('update',id,{due:addDays(daysLeft(c.due)<0?today():c.due,30)})}
+function apiToggleOnline(){db.apiStudy.online=db.apiStudy.online?0:1;apiGo()}
+async function apiSync(){let a=db.apiStudy;
+ if(!a.online){alert('Você está OFFLINE no estudo. Ligue o online para sincronizar.');return}
+ if(!apiConnected()){alert('Conecte primeiro (token).');return}
+ let changes=a.queue.splice(0);
+ let r=await mockApi('POST','/sync',{changes});
+ if(r.status===200)logHist('servidor','Sync mock: '+changes.length+' mudança(s) enviada(s)');
+ apiGo()}
+async function apiPull(){let r=await mockApi('GET','/clients');
+ if(r.status!==200){alert('API mock: '+r.status+' '+r.data.error);apiGo();return}
+ let added=0;for(let sc of r.data.clients){
+   let local=db.clients.find(c=>c.remoteId===sc.id);
+   if(local){local.name=sc.name;local.plan=sc.plan;local.value=sc.value;local.due=sc.due}
+   else{db.clients.push({id:Date.now()+added,remoteId:sc.id,name:sc.name,whats:'',plan:sc.plan,value:sc.value,due:sc.due,optin:0,optout:0});added++}}
+ logHist('servidor','Importados/atualizados do servidor mock: '+r.data.clients.length+' cliente(s)');
+ alert('Gestor atualizado com '+r.data.clients.length+' cliente(s) do servidor mock ('+added+' novo(s)). Confira na aba Clientes.');
+ apiGo()}
+async function apiPushAll(){let a=db.apiStudy;
+ if(!apiConnected()){alert('Conecte primeiro (token).');return}
+ for(let c of db.clients){if(c.remoteId)await mockApi('PUT','/clients/'+c.remoteId,{name:c.name,plan:c.plan,value:c.value,due:c.due});
+  else{let r=await mockApi('POST','/clients',{name:c.name,plan:c.plan,value:c.value,due:c.due});if(r.status===201)c.remoteId=r.data.client.id}}
+ logHist('servidor','Clientes do Gestor enviados ao servidor mock: '+db.clients.length);apiGo()}
+function servidorCard(){normalizeDb();let a=db.apiStudy,on=apiConnected();
+ let mins=on?Math.max(0,Math.round((a.tokenExpires-Date.now())/60000)):0;
+ return `<div class="card" id="servidor"><h2>🖥️ Servidor — conector API (estudo)</h2>
+ <p class="muted">Como um painel se conecta a um servidor: <b>1)</b> pede token, <b>2)</b> chama a API com o token, <b>3)</b> CRUD de clientes, <b>4)</b> fila offline + sync. Aqui é <b>mock dentro do navegador</b> — nenhum servidor real, nenhuma credencial real, nada de IPTV. Credenciais fictícias: <b>gestor-demo / demo-secret</b>.</p>
+ <p>Status: <span class="badge ${on?'ok':'red'}">${on?'🟢 CONECTADO':'🔴 DESCONECTADO'}</span>
+ <span class="badge ${a.online?'ok':'yellow'}">${a.online?'🌐 ONLINE':'📴 OFFLINE (fila)'}</span>
+ ${on?`<span class="muted">token ${esc(a.token.slice(0,10))}… expira em ~${mins} min</span>`:''}
+ ${a.lastSync?`<br><small class="muted">Último sync: ${new Date(a.lastSync).toLocaleString('pt-BR')}</small>`:''}</p>
+ <form onsubmit="apiConnect(event)">
+  <label>URL base da API (mock)</label><input name="baseUrl" value="${esc(a.baseUrl)}">
+  <label>Client ID (fictício)</label><input name="clientId" value="${esc(a.clientId)}" autocomplete="off">
+  <label>Client Secret (fictício — nunca cole credencial real aqui)</label><input name="clientSecret" type="password" value="demo-secret" autocomplete="off">
+  <div class="row"><button>🔑 Conectar (gerar token)</button>
+  <button type="button" class="gray" onclick="apiHealth()">Testar /health</button>
+  ${on?'<button type="button" class="gray" onclick="apiDisconnect()">Desconectar</button>':''}</div></form></div>
+ <div class="card"><h2>👥 Clientes no servidor mock (${a.serverClients.length})</h2>
+ ${a.serverClients.map(c=>`<div class="note-card"><b>${esc(c.name)}</b> — ${esc(c.plan)} • ${brl(c.value)}<br><small class="muted">${esc(c.id)} • vence ${fmt(c.due)}</small><br>
+  <button class="green small" onclick="apiRenew('${c.id}')">PUT Renovar +30d</button>
+  <button class="gray small" onclick="if(confirm('Excluir no servidor mock?'))apiCrud('delete','${c.id}',{})">DELETE Excluir</button></div>`).join('')||'<p class="muted">Nenhum cliente no servidor mock.</p>'}
+ <h3>POST /clients — novo cliente no servidor</h3>
+ <form onsubmit="apiAddClient(event)"><label>Nome</label><input name="name" required>
+ <label>Plano</label><input name="plan" value="Mensal"><label>Valor (R$)</label><input name="value" type="number" step="0.01" value="29.90">
+ <label>Vencimento</label><input name="due" type="date" value="${addDays(today(),30)}"><button>Criar via API</button></form></div>
+ <div class="card"><h2>🔄 Sync offline</h2>
+ <p class="muted">Desligue o online, crie/renove/exclua: as mudanças entram na fila. Ligue e sincronize para enviar tudo de uma vez (<code>POST /sync</code>).</p>
+ <div class="row"><button class="gray" onclick="apiToggleOnline()">${a.online?'📴 Simular offline':'🌐 Voltar online'}</button>
+ <button onclick="apiSync()">🔄 Sincronizar agora (${a.queue.length} na fila)</button></div>
+ ${a.queue.map(q=>`<p><span class="badge yellow">fila</span> ${esc(q.op)} — ${esc(q.client.name||q.client.id)}</p>`).join('')}
+ <h3>Gestor ⇄ Servidor</h3><div class="row">
+ <button class="green" onclick="apiPull()">⬇️ Importar servidor → aba Clientes</button>
+ <button class="green" onclick="apiPushAll()">⬆️ Enviar aba Clientes → servidor</button></div></div>
+ <div class="card"><h2>🧾 Log de requisições</h2>
+ ${a.log.map(l=>`<p><small class="muted">${esc(l.at)}</small> <b>${esc(l.method)}</b> ${esc(l.path)} → <span class="badge ${l.status<300?'ok':l.status<500?'yellow':'red'}">${esc(l.status)}</span></p>`).join('')||'<p class="muted">Nenhuma chamada ainda. Conecte para ver o token nascer.</p>'}
+ <p class="muted">Código do estudo (mock-server + conector + testes): pasta <b>gestor-api-estudo</b> no GitHub do portfólio. Em produção, credencial real fica só no servidor, nunca no navegador.</p></div>`}
+
+const PAGES=[['inicio','🏠 Início'],['central','🧭 Central'],['servidor','🖥️ Servidor'],['clientes','👥 Clientes'],['planos','📦 Planos'],['marketing','🚀 Marketing'],['mensagens','💬 Mensagens'],['whatsapp','📷 WhatsApp'],['automacao','🤖 Automação WhatsApp'],['recursos','🗂️ Recursos'],['relatorios','📊 Relatórios'],['historico','🧾 Histórico'],['suporte','🎧 Suporte'],['conta','👤 Conta'],['configuracoes','⚙️ Configurações'],['backup','💾 Backup'],['informacoes','ℹ️ Informações']];
 function tabs(){return `<nav class="tabs" aria-label="Páginas do painel">${PAGES.map(p=>`<a href="#/${p[0]}" data-tab="${p[0]}">${p[1]}</a>`).join('')}</nav>`}
 function applyPage(){let h=decodeURIComponent(location.hash.replace(/^#\/?/,'')),page='inicio',target=null;
  if(PAGES.some(p=>p[0]===h))page=h;else if(h){target=document.getElementById(h);let sec=target?.closest('.page');if(sec)page=sec.dataset.page}
@@ -504,6 +617,7 @@ function dash(){let cs=db.clients, venc=cs.filter(c=>daysLeft(c.due)<0), soon=cs
  ${searchCatalog(cs)}
  <p class="muted">✅ Piloto oficial: cadastre seus clientes reais. Os dados ficam salvos neste aparelho — exporte o backup com frequência. A cobrança Pix real entra quando o servidor/Mercado Pago for conectado.</p>
  </section><section class="page" data-page="central"><h1 class="page-title">Central do Gestor</h1>${centralCard()}
+ </section><section class="page" data-page="servidor"><h1 class="page-title">Servidor</h1>${servidorCard()}
  </section><section class="page" data-page="whatsapp"><h1 class="page-title">WhatsApp</h1>${waConnCard()}
  <div class="card"><h2>📲 WhatsApp Business API</h2>
  <p class="muted">O envio direto de notificação de vencimento (template aprovado da Meta, status sent/delivered/read/failed, opt-out PARAR e autoresponder 1x1 na aba Automação WhatsApp) já está implementado no backend do Gerenciador. Neste piloto público o token da Meta <b>não</b> fica no navegador por segurança — ele vai só no servidor. Aqui o botão “Lembrar 💬” continua abrindo o WhatsApp com a mensagem pronta; ao hospedar o backend e conectar o número oficial, o painel passa a notificar sozinho.</p>
