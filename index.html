@@ -1,99 +1,219 @@
 <!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Patrick Souza — Sites, Landing Pages, Apps e Automações</title>
-<meta name="description" content="Patrick Souza cria sites e landing pages que chamam no WhatsApp, apps, automações e produtos digitais. Caldas e Poços de Caldas/MG.">
+<title>Patrick Souza — Desenvolvedor Web & Android | Sistemas que vendem</title>
+<meta name="description" content="Patrick Souza cria sites, sistemas web, apps Android e automações para pequenos negócios: OS e estoque, painéis de gestão, landing pages que chamam no WhatsApp. Caldas/MG, atendimento online.">
+<meta property="og:title" content="Patrick Souza — Sistemas, sites e apps que vendem">
+<meta property="og:description" content="Veja projetos reais funcionando: sistema de OS e estoque, plataforma de turismo, painéis e automações. Orçamento no WhatsApp.">
 <style>
-*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#050b16;color:#eaf2ff;overflow-x:hidden}
-a{color:inherit}.orb{position:fixed;border-radius:50%;filter:blur(70px);opacity:.55;pointer-events:none;z-index:0}
-.orb.a{width:420px;height:420px;background:#1450a0;top:-120px;left:-120px}.orb.b{width:360px;height:360px;background:#0e7a4d;top:45%;right:-160px}.orb.c{width:300px;height:300px;background:#5b2ea6;bottom:-100px;left:20%}
-nav{position:fixed;inset:0 0 auto;z-index:50;display:flex;justify-content:space-between;align-items:center;padding:14px 22px;background:rgba(5,11,22,.72);backdrop-filter:blur(14px);border-bottom:1px solid rgba(124,196,255,.18)}
-.logo{font-weight:900;font-size:20px}.logo b{color:#57b6ff}nav .links{display:flex;gap:18px;font-size:14px;align-items:center}nav .links a{text-decoration:none;color:#b9cbe4}
-@media(max-width:640px){nav .links a:not(.cta-nav){display:none}}
-.cta-nav{background:#128c4a;color:#fff!important;padding:9px 16px;border-radius:999px;font-weight:700}
+:root{--bg:#050914;--bg2:#0a1326;--card:#0d1930;--line:#1e3357;--txt:#eef4ff;--mut:#9db2d1;--blue:#38bdf8;--green:#22c55e;--wa:#25d366;--amber:#fbbf24}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt);overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+.grid-bg{position:fixed;inset:0;background-image:linear-gradient(rgba(56,189,248,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(56,189,248,.05) 1px,transparent 1px);background-size:44px 44px;mask-image:radial-gradient(ellipse 90% 60% at 50% 0%,#000 30%,transparent 75%);pointer-events:none}
+.orb{position:fixed;border-radius:50%;filter:blur(80px);opacity:.5;pointer-events:none}
+.orb.a{width:460px;height:460px;background:#0c4a8a;top:-160px;left:-140px}.orb.b{width:380px;height:380px;background:#065f46;top:55%;right:-180px}
+nav{position:fixed;inset:0 0 auto;z-index:50;display:flex;justify-content:space-between;align-items:center;padding:13px 20px;background:rgba(5,9,20,.78);backdrop-filter:blur(14px);border-bottom:1px solid rgba(56,189,248,.16)}
+.logo{font-weight:900;font-size:19px}.logo b{color:var(--blue)}.logo span{color:var(--green)}
+nav .links{display:flex;gap:18px;align-items:center;font-size:14px}nav .links a{color:var(--mut)}nav .links a:hover{color:#fff}
+@media(max-width:680px){nav .links a:not(.cta){display:none}}
+.cta{background:var(--wa);color:#052e16!important;font-weight:800;padding:9px 16px;border-radius:999px}
 header,main,footer{position:relative;z-index:1}
-header{min-height:96vh;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:120px 20px 70px}
-.badge-top{border:1px solid #24507f;background:rgba(16,36,63,.8);padding:8px 16px;border-radius:999px;color:#7cc4ff;font-size:13px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
-h1{font-size:clamp(38px,7.5vw,76px);line-height:1.05;margin:24px 0 14px;max-width:900px}h1 .grad{background:linear-gradient(90deg,#57b6ff,#2ee6a8);-webkit-background-clip:text;background-clip:text;color:transparent}
-header p{color:#b9cbe4;max-width:680px;line-height:1.65;font-size:clamp(16px,2.4vw,19px)}
-.btns{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:30px}
-.btn{display:inline-block;padding:15px 28px;border-radius:999px;text-decoration:none;font-weight:800;transition:transform .25s}
-.btn:hover{transform:translateY(-3px)}.btn.whats{background:#128c4a;color:#fff;box-shadow:0 12px 32px rgba(18,140,74,.4)}
-.btn.ghost{border:1px solid #24507f;color:#eaf2ff;background:rgba(16,36,63,.6)}
-.stats{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;margin-top:52px}
-.stat{background:rgba(12,28,49,.78);border:1px solid #1d3a5c;border-radius:18px;padding:18px 24px;min-width:150px;box-shadow:0 18px 40px rgba(0,0,0,.35)}
-.stat b{display:block;font-size:26px;color:#57b6ff}.stat span{color:#8fa8c4;font-size:13px}
-main{max-width:1180px;margin:auto;padding:10px 18px 70px}
-section{padding:56px 0 8px}h2{font-size:clamp(27px,4.5vw,40px);margin:0 0 10px}.sub{color:#8fa8c4;line-height:1.6;max-width:720px;margin:0 0 28px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:22px}
-.card{background:linear-gradient(160deg,rgba(18,40,68,.92),rgba(9,22,40,.92));border:1px solid #1d3a5c;border-radius:22px;padding:26px;box-shadow:0 22px 48px rgba(0,0,0,.38);transition:transform .35s,border-color .35s;will-change:transform}
-.card:hover{border-color:#57b6ff}.card .ico{font-size:34px}.card h3{margin:14px 0 8px;font-size:20px}.card p{color:#b9cbe4;line-height:1.6;margin:0 0 14px}
-.tag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#7cc4ff;background:#0e2c4d;padding:5px 10px;border-radius:999px}
-.tag.green{color:#2ee6a8;background:#0a3527}.tag.amber{color:#ffc46b;background:#3a2a0a}
-.card a.link{color:#57b6ff;font-weight:800;text-decoration:none}
-.price{font-size:22px;font-weight:900;color:#2ee6a8}.price small{font-size:13px;color:#8fa8c4;font-weight:600}
-.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:20px}
-.step{background:rgba(12,28,49,.8);border:1px solid #1d3a5c;border-radius:20px;padding:24px}.step b.num{display:inline-flex;width:38px;height:38px;border-radius:50%;background:#1450a0;align-items:center;justify-content:center;margin-bottom:12px}
-.step h3{margin:0 0 8px}.step p{color:#b9cbe4;line-height:1.6;margin:0}
-.cta-final{text-align:center;background:linear-gradient(150deg,rgba(20,80,160,.5),rgba(14,122,77,.45));border:1px solid #24507f;border-radius:28px;padding:56px 24px;margin-top:64px}
-.cta-final p{color:#cfe2f7;line-height:1.65;max-width:600px;margin:0 auto}
-.social{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:26px}
-.social a{border:1px solid rgba(255,255,255,.35);padding:11px 20px;border-radius:999px;text-decoration:none;font-weight:700;background:rgba(5,11,22,.45)}
-footer{text-align:center;color:#8fa8c4;padding:34px 20px 44px;font-size:14px;position:relative;z-index:1}
-.float-wa{position:fixed;right:18px;bottom:18px;z-index:60;background:#25d366;color:#06351c;font-weight:900;text-decoration:none;padding:15px 22px;border-radius:999px;box-shadow:0 16px 40px rgba(37,211,102,.45);animation:bob 2.6s ease-in-out infinite}
-@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
-.reveal{opacity:0;transform:translateY(44px);transition:opacity .8s ease,transform .8s cubic-bezier(.2,.7,.2,1)}
+.wrap{max-width:1160px;margin:auto;padding:0 18px}
+header{padding:128px 0 56px}
+.pill{display:inline-flex;gap:8px;align-items:center;border:1px solid var(--line);background:rgba(13,25,48,.85);padding:7px 14px;border-radius:999px;font-size:13px;color:#bfe3ff}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 0 rgba(34,197,94,.6);animation:pulse 2s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 9px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
+h1{font-size:clamp(38px,7vw,72px);line-height:1.04;margin:22px 0 16px;letter-spacing:-.02em;max-width:920px}
+h1 .grad{background:linear-gradient(92deg,var(--blue),#2ee6a8);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{color:var(--mut);font-size:clamp(16px,2.4vw,19px);line-height:1.65;max-width:720px}
+.btns{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px}
+.btn{display:inline-block;padding:15px 26px;border-radius:999px;font-weight:800;transition:transform .2s}
+.btn:hover{transform:translateY(-3px)}.btn.wa{background:var(--wa);color:#052e16;box-shadow:0 14px 34px rgba(37,211,102,.35)}
+.btn.ghost{border:1px solid var(--line);background:rgba(13,25,48,.7)}
+.hero-grid{display:grid;gap:26px;margin-top:44px}@media(min-width:900px){.hero-grid{grid-template-columns:1.15fr .85fr}}
+.terminal{background:#070d1d;border:1px solid var(--line);border-radius:16px;padding:18px;font-family:ui-monospace,Consolas,monospace;font-size:13.5px;line-height:1.75;box-shadow:0 24px 50px rgba(0,0,0,.45);min-height:210px}
+.terminal .bar{display:flex;gap:7px;margin-bottom:12px}.terminal .bar i{width:11px;height:11px;border-radius:50%;display:block}
+.t-green{color:#4ade80}.t-blue{color:var(--blue)}.t-mut{color:#64748b}.cursor{display:inline-block;width:8px;height:15px;background:var(--green);vertical-align:-2px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}@media(min-width:900px){.stats{grid-template-columns:1fr 1fr}}
+.stat{background:rgba(13,25,48,.85);border:1px solid var(--line);border-radius:16px;padding:18px}
+.stat b{font-size:27px;color:var(--blue);display:block}.stat span{color:var(--mut);font-size:13px;line-height:1.45;display:block;margin-top:3px}
+section{padding:58px 0 6px}h2{font-size:clamp(27px,4.5vw,40px);margin:0 0 10px;letter-spacing:-.01em}
+.sub{color:var(--mut);line-height:1.65;max-width:740px;margin:0 0 26px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px}
+.filters button{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-weight:700;cursor:pointer}
+.filters button.on{background:var(--blue);color:#04263b;border-color:var(--blue)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(305px,1fr));gap:20px}
+.card{background:linear-gradient(165deg,rgba(16,32,58,.95),rgba(9,18,36,.95));border:1px solid var(--line);border-radius:20px;padding:24px;transition:transform .3s,border-color .3s;display:flex;flex-direction:column}
+.card:hover{transform:translateY(-6px);border-color:var(--blue)}
+.card.featured{border-color:rgba(34,197,94,.55);box-shadow:0 0 0 1px rgba(34,197,94,.25),0 24px 50px rgba(0,0,0,.4)}
+.tag{align-self:flex-start;font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:5px 10px;border-radius:999px;color:#7dd3fc;background:#0b2c47}
+.tag.green{color:#6ee7b7;background:#06351f}.tag.amber{color:#fcd34d;background:#3a2a05}
+.card h3{margin:14px 0 8px;font-size:20px}.card p{color:var(--mut);line-height:1.62;margin:0 0 12px;flex:1}
+.stack{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}.stack span{font-size:11.5px;border:1px solid var(--line);color:#bfe3ff;border-radius:999px;padding:3px 9px}
+.card a.go{color:var(--blue);font-weight:800}.card a.go:hover{text-decoration:underline}
+.price{font-size:21px;font-weight:900;color:#4ade80}.price small{font-size:13px;color:var(--mut);font-weight:600}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:18px}
+.step{background:rgba(13,25,48,.85);border:1px solid var(--line);border-radius:18px;padding:22px}
+.step b.num{display:inline-flex;width:36px;height:36px;border-radius:50%;background:#0c4a8a;align-items:center;justify-content:center;margin-bottom:11px}
+.step h3{margin:0 0 7px}.step p{color:var(--mut);line-height:1.6;margin:0}
+.about{display:grid;gap:22px}@media(min-width:900px){.about{grid-template-columns:1fr 1fr}}
+.panel{background:rgba(13,25,48,.85);border:1px solid var(--line);border-radius:20px;padding:26px}
+.panel p{color:var(--mut);line-height:1.7}
+.skills{display:flex;flex-wrap:wrap;gap:8px}.skills span{border:1px solid var(--line);background:#0a1730;border-radius:999px;padding:7px 13px;font-size:13.5px}
+details{background:rgba(13,25,48,.85);border:1px solid var(--line);border-radius:14px;padding:16px 20px;margin-bottom:10px}
+summary{font-weight:800;cursor:pointer}details p{color:var(--mut);line-height:1.65;margin:10px 0 0}
+.cta-final{text-align:center;background:linear-gradient(150deg,rgba(12,74,138,.55),rgba(6,95,70,.5));border:1px solid var(--line);border-radius:26px;padding:52px 22px;margin:64px 0 10px}
+.cta-final p{color:#d6e7fb;line-height:1.65;max-width:620px;margin:0 auto}
+.social{display:flex;gap:11px;justify-content:center;flex-wrap:wrap;margin-top:24px}
+.social a{border:1px solid rgba(255,255,255,.3);padding:10px 18px;border-radius:999px;font-weight:700;background:rgba(5,9,20,.45)}
+footer{text-align:center;color:var(--mut);padding:36px 18px 46px;font-size:14px}
+.float-wa{position:fixed;right:16px;bottom:16px;z-index:60;background:var(--wa);color:#052e16;font-weight:900;padding:14px 20px;border-radius:999px;box-shadow:0 16px 40px rgba(37,211,102,.45)}
+.reveal{opacity:0;transform:translateY(36px);transition:opacity .7s ease,transform .7s cubic-bezier(.2,.7,.2,1)}
 .reveal.in{opacity:1;transform:none}
-@media(prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none;transition:none}.float-wa{animation:none}}
+@media(prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none;transition:none}.dot{animation:none}}
 </style></head><body>
-<div class="orb a" data-parallax="0.12"></div><div class="orb b" data-parallax="-0.08"></div><div class="orb c" data-parallax="0.06"></div>
-<nav><div class="logo">&lt;/&gt; Patrick <b>Souza</b></div><div class="links"><a href="#servicos">Serviços</a><a href="#projetos">Projetos</a><a href="#processo">Como funciona</a><a class="cta-nav" href="https://wa.me/5535998176644?text=Ol%C3%A1%20Patrick!%20Vi%20seu%20portf%C3%B3lio%20e%20quero%20um%20or%C3%A7amento." target="_blank" rel="noopener">Orçamento no WhatsApp</a></div></nav>
-<header>
-<div class="badge-top reveal">Caldas · Poços de Caldas/MG · Atendimento online</div>
-<h1 class="reveal">Crio sites e landing pages que <span class="grad">chamam no WhatsApp</span></h1>
-<p class="reveal">Seu negócio no Google e no Instagram com página profissional, botão de WhatsApp e visual que passa confiança — sem mensalidade de plataforma e com entrega rápida.</p>
-<div class="btns reveal"><a class="btn whats" href="https://wa.me/5535998176644?text=Ol%C3%A1%20Patrick!%20Quero%20uma%20p%C3%A1gina%20pro%20meu%20neg%C3%B3cio." target="_blank" rel="noopener">Pedir orçamento grátis</a><a class="btn ghost" href="#projetos">Ver projetos ↓</a></div>
-<div class="stats reveal">
-<div class="stat"><b>10+</b><span>páginas demonstrativas criadas</span></div>
-<div class="stat"><b>3–7 dias</b><span>prazo típico de entrega</span></div>
-<div class="stat"><b>50/50</b><span>metade pra começar, metade na entrega</span></div>
-<div class="stat"><b>100%</b><span>responsivo no celular</span></div>
-</div></header>
-<main>
-<section id="servicos"><h2 class="reveal">Serviços</h2><p class="sub reveal">Do primeiro site à automação do atendimento. Preços de referência — orçamento final fechado antes de começar.</p>
-<div class="grid">
-<article class="card reveal"><div class="ico">🎯</div><h3>Landing page que vende</h3><p>Página única focada em oferta, com botão de WhatsApp flutuante e chamada pra ação.</p><div class="price">a partir de R$ 397 <small>· 3–5 dias</small></div></article>
-<article class="card reveal"><div class="ico">🌐</div><h3>Site completo do negócio</h3><p>Site institucional ou catálogo com serviços, fotos, localização, horários e pedidos pelo WhatsApp.</p><div class="price">a partir de R$ 697 <small>· 5–7 dias</small></div></article>
-<article class="card reveal"><div class="ico">📱</div><h3>Apps e plataformas</h3><p>Aplicativo Android e plataformas web: agenda, catálogo, área do cliente e painel de gestão.</p><div class="price">sob consulta</div></article>
-<article class="card reveal"><div class="ico">🤖</div><h3>Automações e bots</h3><p>Bot de Telegram, planilhas Excel/Google Sheets e automações em Python.</p><div class="price">a partir de R$ 297</div></article>
-<article class="card reveal"><div class="ico">📣</div><h3>Tráfego pago local</h3><p>Campanhas Meta/Google para negócios da região, na sua conta de anúncios.</p><div class="price">gestão sob consulta</div></article>
-<article class="card reveal"><div class="ico">🛠️</div><h3>Gestão mensal</h3><p>Atualização de ofertas, fotos e textos todo mês, sem mexer em nada técnico.</p><div class="price">a partir de R$ 150<small>/mês</small></div></article>
+<div class="grid-bg"></div><div class="orb a"></div><div class="orb b"></div>
+<nav><div class="logo">&lt;/<span>&gt;</span> Patrick <b>Souza</b></div>
+<div class="links"><a href="#projetos">Projetos</a><a href="#servicos">Serviços</a><a href="#sobre">Sobre</a><a href="#processo">Como funciona</a>
+<a class="cta" href="https://wa.me/5535998176644?text=Ol%C3%A1%20Patrick!%20Vi%20seu%20portf%C3%B3lio%20e%20quero%20um%20or%C3%A7amento." target="_blank" rel="noopener">Orçamento no WhatsApp</a></div></nav>
+
+<header><div class="wrap">
+<span class="pill"><span class="dot"></span> Disponível para novos projetos · Caldas/MG · online para todo o Brasil</span>
+<h1>Eu construo o sistema que <span class="grad">organiza e vende</span> pelo seu negócio.</h1>
+<p class="lead">Sites, sistemas web, apps Android e automações sob medida — do controle de ordens de serviço da sua assistência à página que transforma visita em conversa no WhatsApp. Sem mensalidade de plataforma, com prévia antes de fechar.</p>
+<div class="btns">
+<a class="btn wa" href="https://wa.me/5535998176644?text=Ol%C3%A1%20Patrick!%20Quero%20um%20or%C3%A7amento%20pro%20meu%20neg%C3%B3cio." target="_blank" rel="noopener">Pedir orçamento grátis</a>
+<a class="btn ghost" href="#projetos">Ver projetos funcionando ↓</a></div>
+<div class="hero-grid">
+<div class="terminal" aria-label="Terminal demonstrativo">
+<div class="bar"><i style="background:#ef4444"></i><i style="background:#f59e0b"></i><i style="background:#22c55e"></i></div>
+<div><span class="t-mut">$</span> <span class="t-blue">patrick</span> --quem-sou<br>
+<span class="t-green">→</span> Desenvolvedor web &amp; Android · Análise e Desenvolvimento de Sistemas<br>
+<span class="t-mut">$</span> <span class="t-blue">patrick</span> --entrega<br>
+<span class="t-green">→</span> sistema de OS e estoque · site que vende · painel de gestão · automação<br>
+<span class="t-mut">$</span> <span class="t-blue">patrick</span> --prazo<br>
+<span class="t-green">→</span> prévia primeiro, preço fechado, entrega em dias <span class="cursor"></span></div></div>
+<div class="stats">
+<div class="stat"><b data-count="18">0</b><span>projetos e prévias publicados para você testar</span></div>
+<div class="stat"><b>3–10 dias</b><span>prazo típico, do site ao sistema</span></div>
+<div class="stat"><b>50/50</b><span>metade para começar, metade na entrega</span></div>
+<div class="stat"><b>100%</b><span>responsivo: celular, tablet e computador</span></div>
+</div></div></div></header>
+
+<main><div class="wrap">
+<section id="projetos"><h2 class="reveal">Projetos que você pode abrir e testar</h2>
+<p class="sub reveal">Nada de imagem bonita de mentira: clique, navegue e use. Cada projeto mostra o problema que resolve — o seu pode ser o próximo.</p>
+<div class="filters reveal">
+<button class="on" data-f="all">Todos</button><button data-f="sistema">Sistemas</button><button data-f="site">Sites</button><button data-f="app">Apps &amp; automação</button>
+</div>
+<div class="grid" id="projGrid">
+<article class="card featured reveal" data-cat="sistema"><span class="tag green">★ Novo · teste agora</span>
+<h3>Sistema OS &amp; Estoque</h3>
+<p>Para assistência técnica e pequena loja: ordem de serviço completa com modelo, IMEI/número de série, checklist de entrada, tipo de manutenção, peças × mão de obra, sinal e saldo — mais pedidos e alerta de estoque baixo.</p>
+<div class="stack"><span>OS completa</span><span>IMEI/série</span><span>Estoque</span><span>Pedidos</span></div>
+<a class="go" href="sistema-os-estoque/index.html" target="_blank" rel="noopener">Abrir e cadastrar uma OS →</a></article>
+
+<article class="card reveal" data-cat="sistema"><span class="tag green">Publicado</span>
+<h3>CredTop — site e painel de gestão</h3>
+<p>Site comercial com painel administrativo completo: clientes, contratos, revendedores, documentos e configurações editáveis sem mexer em código.</p>
+<div class="stack"><span>Painel ADM</span><span>Revendedores</span><span>Documentos</span></div>
+<a class="go" href="https://credtop.pages.dev/" target="_blank" rel="noopener">Abrir o site →</a></article>
+
+<article class="card reveal" data-cat="site"><span class="tag">Cliente</span>
+<h3>SPH Tour — Turismo Receptivo</h3>
+<p>Plataforma de turismo em Poços de Caldas: roteiros, agenda, guias credenciados, notícias automáticas e painel do cliente.</p>
+<div class="stack"><span>Site</span><span>Agenda</span><span>Painel</span></div>
+<a class="go" href="https://psouzadeveloper.github.io/sph-tour/" target="_blank" rel="noopener">Abrir o site →</a></article>
+
+<article class="card reveal" data-cat="site"><span class="tag green">Publicado</span>
+<h3>Kwè sejá Hundê Togun Omin Cilé</h3>
+<p>Site institucional com identidade Afro forte: liderança em destaque, notícias atualizadas, Instagram integrado e páginas de Afoxé e Live &amp; Podcast.</p>
+<div class="stack"><span>Identidade</span><span>Notícias</span><span>Instagram</span></div>
+<a class="go" href="https://psouzadeveloper.github.io/kwe-seja-hunde/" target="_blank" rel="noopener">Abrir o site →</a></article>
+
+<article class="card reveal" data-cat="sistema"><span class="tag">Prévia interativa</span>
+<h3>Gestor Play — painel de clientes</h3>
+<p>Gestão de clientes e planos com vencimentos, lembretes de renovação, central de serviços e anotações — tudo organizado por abas.</p>
+<div class="stack"><span>Clientes</span><span>Planos</span><span>Lembretes</span></div>
+<a class="go" href="gerenciador-grupo-play-demo/" target="_blank" rel="noopener">Abrir a prévia →</a></article>
+
+<article class="card reveal" data-cat="app"><span class="tag">Prévia interativa</span>
+<h3>PlayChat Connect — automação comercial</h3>
+<p>Posts agendados, comentário que vira mensagem, fluxos de atendimento e autoresponder — automação oficial, com opt-in e sem spam.</p>
+<div class="stack"><span>Automação</span><span>Fluxos</span><span>Agendamento</span></div>
+<a class="go" href="playchat-connect/" target="_blank" rel="noopener">Abrir a prévia →</a></article>
+
+<article class="card reveal" data-cat="site"><span class="tag">Demonstrativas</span>
+<h3>10 landing pages de negócios locais</h3>
+<p>Prévias para supermercado, materiais elétricos, oficina, estética, advocacia e mais — cada negócio com visual próprio e botão de WhatsApp.</p>
+<div class="stack"><span>Landing page</span><span>WhatsApp</span><span>Local</span></div>
+<a class="go" href="prospectos/" target="_blank" rel="noopener">Ver as 10 prévias →</a></article>
+
+<article class="card reveal" data-cat="app"><span class="tag amber">Em desenvolvimento</span>
+<h3>Red Pro &amp; Play TV Retro</h3>
+<p>Player Android em Kotlin para listas do próprio usuário e emulador web de jogos retrô com console do cliente em APK.</p>
+<div class="stack"><span>Android</span><span>Kotlin</span><span>Web</span></div>
+<a class="go" href="retro-play/" target="_blank" rel="noopener">Abrir o Retro →</a></article>
+
+<article class="card reveal" data-cat="app"><span class="tag green">Publicados</span>
+<h3>E-books e curso digital</h3>
+<p>Produtos digitais completos na Hotmart, Kiwify e Cakto — incluindo o curso “Conserto de Celular do Zero”, com 39 videoaulas.</p>
+<div class="stack"><span>Hotmart</span><span>Curso</span><span>E-books</span></div>
+<a class="go" href="https://go.hotmart.com/B108999422G" target="_blank" rel="noopener">Ver o curso →</a></article>
 </div></section>
-<section id="projetos"><h2 class="reveal">Projetos</h2><p class="sub reveal">Trabalhos reais e demonstrativos, marcados com honestidade. Clique e navegue.</p>
+
+<section id="servicos"><h2 class="reveal">Serviços e investimento</h2>
+<p class="sub reveal">Preços de referência, sem surpresa: orçamento final fechado por escrito antes de começar.</p>
 <div class="grid">
-<article class="card reveal"><span class="tag amber">Cliente em apresentação</span><h3>SPH Tour — Turismo Receptivo</h3><p>Plataforma de turismo em Poços de Caldas: roteiros, agenda, guias credenciados, jornal turístico automático e painel do cliente.</p><a class="link" href="https://psouzadeveloper.github.io/sph-tour/" target="_blank" rel="noopener">Abrir o site →</a></article>
-<article class="card reveal"><span class="tag green">Publicado</span><h3>Kwè sejá Hundê Togun Omin Cilé</h3><p>Site institucional com identidade Afro: página principal, Afoxé Herança Africana, Live &amp; Podcast e notícias automáticas.</p><a class="link" href="https://psouzadeveloper.github.io/kwe-seja-hunde/" target="_blank" rel="noopener">Abrir o site →</a></article>
-<article class="card reveal"><span class="tag">Demonstrativas</span><h3>10 landing pages de negócios locais</h3><p>Prévias para supermercado, materiais elétricos, oficina, calçados, estética, advocacia e mais — cada uma com visual próprio.</p><a class="link" href="prospectos/" target="_blank" rel="noopener">Ver as 10 prévias →</a></article>
-<article class="card reveal"><span class="tag amber">Em desenvolvimento</span><h3>Red Pro — Player Android</h3><p>App Android (Kotlin) para listas M3U/Xtream do próprio usuário, favoritos, busca e player em tela cheia. APK de teste gerado.</p></article>
-<article class="card reveal"><span class="tag green">Publicados</span><h3>E-books e curso digital</h3><p>15 e-books e o curso “Conserto de Celular do Zero” (39 videoaulas) na Hotmart, Kiwify e Cakto.</p><a class="link" href="https://go.hotmart.com/B108999422G" target="_blank" rel="noopener">Ver o curso →</a></article>
-<article class="card reveal"><span class="tag">Demonstrativos</span><h3>One Page, fibra óptica e automação</h3><p>Base one page para pequeno negócio, landing de fibra óptica e automação Python/CSV com planilhas.</p></article>
+<article class="card reveal"><span class="tag">Mais pedido</span><h3>Landing page que vende</h3><p>Página única focada na sua oferta, com WhatsApp flutuante e chamada para ação.</p><div class="price">a partir de R$ 397 <small>· 3–5 dias</small></div></article>
+<article class="card reveal"><span class="tag">Negócio local</span><h3>Site completo</h3><p>Serviços, fotos, localização, horários e pedidos pelo WhatsApp.</p><div class="price">a partir de R$ 697 <small>· 5–7 dias</small></div></article>
+<article class="card reveal"><span class="tag green">Novo</span><h3>Sistema sob medida</h3><p>OS, estoque, pedidos, clientes e painel de gestão do seu jeito — como o Sistema OS &amp; Estoque acima.</p><div class="price">a partir de R$ 800 <small>· sob escopo</small></div></article>
+<article class="card reveal"><span class="tag">Android</span><h3>Apps e plataformas</h3><p>Aplicativo Android e plataforma web: agenda, catálogo, área do cliente.</p><div class="price">sob consulta</div></article>
+<article class="card reveal"><span class="tag">Automação</span><h3>Bots e automações</h3><p>Atendimento automatizado oficial, planilhas inteligentes e rotinas em Python.</p><div class="price">a partir de R$ 297</div></article>
+<article class="card reveal"><span class="tag">Recorrente</span><h3>Gestão mensal</h3><p>Ofertas, fotos e textos sempre atualizados, sem você mexer em nada técnico.</p><div class="price">a partir de R$ 150<small>/mês</small></div></article>
 </div></section>
-<section id="processo"><h2 class="reveal">Como funciona</h2><p class="sub reveal">Simples, sem enrolação e sem precisar entender de tecnologia.</p>
+
+<section id="sobre"><h2 class="reveal">Quem constrói</h2>
+<div class="about">
+<div class="panel reveal"><h3 style="margin-top:0">Patrick Souza dos Santos</h3>
+<p>Desenvolvedor web e Android de Caldas/MG, com formação em Análise e Desenvolvimento de Sistemas e experiência de campo em telecom e fibra óptica — ou seja: entendo de tecnologia e de negócio de verdade, do balcão à bancada.</p>
+<p>Meu jeito de trabalhar é simples: você vê a prévia funcionando antes de fechar, o preço é fechado por escrito e a entrega é rápida. Se eu não consigo entregar com qualidade, eu falo antes — não depois.</p></div>
+<div class="panel reveal"><h3 style="margin-top:0">Tecnologias</h3>
+<div class="skills"><span>HTML · CSS · JavaScript</span><span>Node.js</span><span>Python</span><span>Kotlin / Android</span><span>WordPress</span><span>APIs e webhooks</span><span>WhatsApp oficial (Meta)</span><span>Telegram bots</span><span>GitHub Pages</span><span>Cloudflare</span><span>Excel / Google Sheets</span><span>Tráfego pago local</span></div>
+<p style="margin-bottom:0">Atendimento online para todo o Brasil e presencial na região de Caldas e Poços de Caldas/MG.</p></div>
+</div></section>
+
+<section id="processo"><h2 class="reveal">Como funciona</h2>
+<p class="sub reveal">Do primeiro “oi” à entrega, sem enrolação e sem você precisar entender de tecnologia.</p>
 <div class="steps">
-<div class="step reveal"><b class="num">1</b><h3>Conversa no WhatsApp</h3><p>Você conta do negócio e eu monto uma prévia pra você ver antes de fechar.</p></div>
-<div class="step reveal"><b class="num">2</b><h3>Aprovação e 50%</h3><p>Gostou? Preço e prazo por escrito e metade pra começar.</p></div>
-<div class="step reveal"><b class="num">3</b><h3>Entrega em 3–7 dias</h3><p>Página no ar com seu WhatsApp e suas fotos. Restante na entrega, 2 rodadas de ajustes.</p></div>
-<div class="step reveal"><b class="num">4</b><h3>Suporte de verdade</h3><p>Gestão mensal opcional pra manter ofertas sempre atualizadas.</p></div>
+<div class="step reveal"><b class="num">1</b><h3>Conversa no WhatsApp</h3><p>Você conta do negócio e do problema. Eu digo com honestidade o que dá para fazer.</p></div>
+<div class="step reveal"><b class="num">2</b><h3>Prévia funcionando</h3><p>Você vê e testa antes de fechar. Gostou? Preço e prazo por escrito.</p></div>
+<div class="step reveal"><b class="num">3</b><h3>50% e construção</h3><p>Metade para começar, acompanhamento durante a entrega.</p></div>
+<div class="step reveal"><b class="num">4</b><h3>Entrega e suporte</h3><p>No ar, com seu WhatsApp e seus dados. Restante na entrega e ajustes combinados.</p></div>
 </div></section>
-<div class="cta-final reveal"><h2>Seu negócio ainda só tem Instagram?</h2>
-<p>Quem procura no Google e não te acha, compra do concorrente. Me chama no WhatsApp que eu monto a prévia da sua página sem compromisso.</p>
-<div class="btns"><a class="btn whats" href="https://wa.me/5535998176644?text=Ol%C3%A1%20Patrick!%20Quero%20a%20pr%C3%A9via%20gr%C3%A1tis%20da%20p%C3%A1gina%20do%20meu%20neg%C3%B3cio." target="_blank" rel="noopener">Quero minha prévia grátis</a></div>
-<div class="social"><a href="https://www.instagram.com/p_souzaofc/" target="_blank" rel="noopener">📸 @p_souzaofc</a><a href="https://github.com/psouzadeveloper" target="_blank" rel="noopener">💻 GitHub psouzadeveloper</a><a href="https://wa.me/5535998176644" target="_blank" rel="noopener">💬 (35) 99817-6644</a></div></div>
-</main>
-<footer>Site desenvolvido por Patrick Souza · Caldas/MG · © 2026</footer>
+
+<section id="faq"><h2 class="reveal">Perguntas frequentes</h2>
+<details class="reveal"><summary>Preciso pagar mensalidade de plataforma?</summary><p>Não. Seu site ou sistema fica em hospedagem gratuita ou de baixo custo, no seu nome. Gestão mensal é opcional, só se você quiser que eu cuide das atualizações.</p></details>
+<details class="reveal"><summary>Em quanto tempo fica pronto?</summary><p>Landing page em 3–5 dias, site completo em 5–7 dias e sistemas conforme o escopo — sempre com prazo fechado por escrito antes de começar.</p></details>
+<details class="reveal"><summary>E se eu não gostar da prévia?</summary><p>Você não fecha. A prévia existe justamente para você decidir vendo o trabalho funcionando, sem compromisso.</p></details>
+<details class="reveal"><summary>Você atende fora de Minas Gerais?</summary><p>Sim, online para todo o Brasil. Presencial na região de Caldas e Poços de Caldas/MG.</p></details>
+</section>
+
+<div class="cta-final reveal"><h2>Seu concorrente já está no Google. E você?</h2>
+<p>Me chama no WhatsApp, conta do seu negócio e eu monto a prévia sem compromisso. Você decide vendo funcionar.</p>
+<div class="btns" style="justify-content:center"><a class="btn wa" href="https://wa.me/5535998176644?text=Ol%C3%A1%20Patrick!%20Quero%20a%20pr%C3%A9via%20gr%C3%A1tis%20pro%20meu%20neg%C3%B3cio." target="_blank" rel="noopener">Quero minha prévia grátis</a></div>
+<div class="social">
+<a href="https://www.instagram.com/p_souzaofc/" target="_blank" rel="noopener">📸 @p_souzaofc</a>
+<a href="https://github.com/psouzadeveloper" target="_blank" rel="noopener">💻 GitHub psouzadeveloper</a>
+<a href="https://wa.me/5535998176644" target="_blank" rel="noopener">💬 (35) 99817-6644</a></div></div>
+</div></main>
+<footer>Desenvolvido por Patrick Souza · Caldas/MG · © 2026 — feito à mão, sem template comprado.</footer>
 <a class="float-wa" href="https://wa.me/5535998176644?text=Ol%C3%A1%20Patrick!%20Vi%20seu%20portf%C3%B3lio." target="_blank" rel="noopener">💬 WhatsApp</a>
 <script>
-const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.12});
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.1});
 document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
-const orbs=document.querySelectorAll('[data-parallax]');let ticking=false;
-addEventListener('scroll',()=>{if(!ticking){requestAnimationFrame(()=>{const y=scrollY;orbs.forEach(o=>o.style.transform='translateY('+(y*parseFloat(o.dataset.parallax))+'px)');ticking=false});ticking=true}},{passive:true});
-document.querySelectorAll('.card').forEach(c=>{c.addEventListener('pointermove',e=>{const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;c.style.transform='translateY(-8px) perspective(800px) rotateX('+(-y*5)+'deg) rotateY('+(x*5)+'deg)'});c.addEventListener('pointerleave',()=>c.style.transform='')});
+document.querySelectorAll('.filters button').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('.filters button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+ document.querySelectorAll('#projGrid .card').forEach(c=>c.style.display=(b.dataset.f==='all'||c.dataset.cat===b.dataset.f)?'':'none');});
+document.querySelectorAll('[data-count]').forEach(el=>{const alvo=+el.dataset.count;let n=0;
+ const t=setInterval(()=>{n++;el.textContent=n+'+';if(n>=alvo)clearInterval(t)},45)});
 </script></body></html>
