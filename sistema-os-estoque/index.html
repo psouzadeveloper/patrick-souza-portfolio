@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sistema OS & Estoque — prévia interativa</title>
+<style>
+:root{--bg:#0b1220;--card:#121c30;--line:#223354;--txt:#eef3ff;--mut:#9db0d0;--acc:#22c55e;--blue:#38bdf8;--warn:#f59e0b;--bad:#ef4444}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt)}
+header{padding:20px 16px 8px;max-width:980px;margin:auto}
+h1{margin:0;font-size:26px}h1 span{color:var(--acc)}
+.sub{color:var(--mut);margin:6px 0 0;font-size:14px;line-height:1.5}
+.wrap{max-width:980px;margin:auto;padding:12px 16px 32px}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:14px 0}
+@media(min-width:700px){.kpis{grid-template-columns:repeat(4,1fr)}}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.kpi b{font-size:24px;display:block}.kpi small{color:var(--mut)}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 10px}
+.tabs button{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:999px;padding:9px 16px;font-weight:600;cursor:pointer}
+.tabs button.on{background:var(--acc);color:#04150a;border-color:var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+.mut{color:var(--mut);font-size:13px}
+.pill{font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px}
+.aberta{background:#3b2f07;color:var(--warn)}.andamento{background:#082f45;color:var(--blue)}
+.pronta{background:#052e16;color:var(--acc)}.baixo{background:#3b0a0a;color:#fca5a5}.ok{background:#052e16;color:var(--acc)}
+form{display:grid;gap:8px;margin:12px 0}
+@media(min-width:700px){form{grid-template-columns:1fr 1fr}form .full{grid-column:1/-1}}
+input,select,textarea{background:#0b1220;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:11px;font-size:15px;width:100%}
+.btn{background:var(--acc);color:#04150a;border:0;border-radius:10px;padding:11px 18px;font-weight:800;cursor:pointer}
+.ghost{background:transparent;color:var(--blue);border:1px solid var(--line);border-radius:10px;padding:7px 12px;cursor:pointer;font-weight:600}
+footer{color:var(--mut);font-size:13px;text-align:center;padding:0 16px 28px;line-height:1.6}
+footer a{color:var(--blue)}
+.hide{display:none}
+</style></head><body>
+<header>
+<h1>Sistema <span>OS &amp; Estoque</span></h1>
+<p class="sub">Prévia interativa para assistência técnica e pequena loja: ordens de serviço, pedidos e estoque num lugar só, no celular ou no computador. Toque nas abas, cadastre uma OS completa (modelo, IMEI/série, checklist) e avance o status — funciona de verdade nesta prévia.</p>
+</header>
+<div class="wrap">
+<div class="kpis">
+<div class="kpi"><b id="kOs">0</b><small>OS em aberto</small></div>
+<div class="kpi"><b id="kProntas">0</b><small>prontas p/ retirada</small></div>
+<div class="kpi"><b id="kBaixo">0</b><small>itens em estoque baixo</small></div>
+<div class="kpi"><b id="kValor">R$ 0</b><small>em serviços abertos</small></div>
+</div>
+
+<div class="tabs">
+<button class="on" data-t="os">Ordens de serviço</button>
+<button data-t="estoque">Estoque</button>
+<button data-t="pedidos">Pedidos</button>
+</div>
+
+<section id="tab-os">
+<form id="fOs">
+<input id="osCliente" placeholder="Cliente *" required>
+<input id="osTelefone" placeholder="WhatsApp do cliente">
+<select id="osTipo"><option>Celular</option><option>Tablet</option><option>Notebook</option><option>Videogame</option><option>Outro</option></select>
+<input id="osMarca" placeholder="Marca (ex.: Samsung)">
+<input id="osModelo" placeholder="Modelo (ex.: Galaxy A54) *" required>
+<input id="osCor" placeholder="Cor">
+<input id="osImei" placeholder="IMEI ou nº de série">
+<input id="osSenha" placeholder="Senha do aparelho (opcional)">
+<select id="osManutencao"><option>Troca de tela</option><option>Troca de bateria</option><option>Conector de carga</option><option>Reparo de placa</option><option>Software / formatação</option><option>Limpeza / desoxidação</option><option>Diagnóstico</option><option>Outro</option></select>
+<input id="osServico" placeholder="Serviço detalhado *" required>
+<textarea id="osDefeito" class="full" placeholder="Defeito relatado pelo cliente"></textarea>
+<textarea id="osObs" class="full" placeholder="Observação da manutenção (estado, riscos, combinado)"></textarea>
+<input id="osAcessorios" placeholder="Acessórios deixados (capa, carregador, chip...)">
+<select id="osPrioridade"><option>Normal</option><option>Urgente</option><option>Baixa</option></select>
+<input id="osTecnico" placeholder="Técnico responsável">
+<label class="mut">Previsão de entrega<input id="osPrevisao" type="date"></label>
+<input id="osPeca" type="number" min="0" step="0.01" placeholder="Peças R$">
+<input id="osMao" type="number" min="0" step="0.01" placeholder="Mão de obra R$">
+<input id="osSinal" type="number" min="0" step="0.01" placeholder="Sinal pago R$">
+<input id="osGarantia" type="number" min="0" value="90" placeholder="Garantia (dias)">
+<fieldset class="full" style="border:1px solid var(--line);border-radius:10px"><legend class="mut">Checklist de entrada</legend>
+<label><input type="checkbox" class="chk" value="Liga"> Liga</label>
+<label><input type="checkbox" class="chk" value="Tela OK"> Tela OK</label>
+<label><input type="checkbox" class="chk" value="Touch OK"> Touch OK</label>
+<label><input type="checkbox" class="chk" value="Câmeras OK"> Câmeras OK</label>
+<label><input type="checkbox" class="chk" value="Áudio OK"> Áudio OK</label>
+<label><input type="checkbox" class="chk" value="Carrega"> Carrega</label>
+<label><input type="checkbox" class="chk" value="Biometria OK"> Biometria OK</label>
+<label><input type="checkbox" class="chk" value="Sem trincas"> Sem trincas</label>
+</fieldset>
+<button class="btn full">+ Abrir OS</button>
+</form>
+<input id="busca" placeholder="🔎 Buscar por cliente, modelo, IMEI/série ou nº da OS" style="margin-bottom:10px">
+<div id="listaOs"></div>
+</section>
+
+<section id="tab-estoque" class="hide"><div id="listaEstoque"></div></section>
+<section id="tab-pedidos" class="hide"><div id="listaPedidos"></div></section>
+</div>
+<footer>Prévia desenvolvida por <b>Patrick Souza</b> — sistemas web sob medida para o seu negócio.<br>
+Portfólio: <a href="https://psouzadeveloper.github.io/patrick-souza-portfolio/">psouzadeveloper.github.io/patrick-souza-portfolio</a></footer>
+
+<script>
+const seedOs=[
+{n:1042,cliente:"Carlos Mendes",servico:"Troca de tela",modelo:"Galaxy A54",imei:"35•••••••••4101",manutencao:"Troca de tela",obs:"Tela trincada, touch falhando",valor:420,status:"andamento"},
+{n:1043,cliente:"Ana Paula",servico:"Troca de bateria",modelo:"iPhone 11",imei:"35•••••••••7720",manutencao:"Troca de bateria",obs:"Bateria inchada",valor:280,status:"aberta"},
+{n:1044,cliente:"Loja Central",servico:"Reparo de placa",modelo:"Moto G84",imei:"35•••••••••9034",manutencao:"Reparo de placa",obs:"Não ligava após queda",valor:350,status:"pronta"}];
+const estoque=[
+{item:"Tela Galaxy A54",qtd:6,min:3},{item:"Bateria iPhone 11",qtd:2,min:4},
+{item:"Conector de carga USB-C",qtd:18,min:5},{item:"Película 3D (diversas)",qtd:3,min:10},
+{item:"Cabo turbo 1m",qtd:25,min:8}];
+const pedidos=[
+{n:231,cliente:"Padaria do Zé",desc:"10x cabo turbo + 10x película",valor:390,status:"andamento"},
+{n:232,cliente:"Mercado Bom Preço",desc:"5x fonte 20W",valor:275,status:"pronta"}];
+let os=JSON.parse(localStorage.getItem("demoOs2")||"null")||seedOs;
+const label={aberta:"Aberta",andamento:"Em andamento",pronta:"Pronta p/ retirada"};
+const next={aberta:"andamento",andamento:"pronta"};
+const brl=v=>v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+function render(){
+ const abertas=os.filter(o=>o.status!=="pronta");
+ kOs.textContent=abertas.length;
+ kProntas.textContent=os.filter(o=>o.status==="pronta").length;
+ kBaixo.textContent=estoque.filter(e=>e.qtd<e.min).length;
+ kValor.textContent=brl(abertas.reduce((s,o)=>s+o.valor,0));
+ const q=(document.getElementById('busca')?.value||'').toLowerCase();
+ listaOs.innerHTML=os.map((o,i)=>({o,i})).filter(({o})=>!q||JSON.stringify(o).toLowerCase().includes(q)).map(({o,i})=>`<div class="card"><div class="row">
+  <div><b>OS #${o.n} — ${o.cliente}</b><div class="mut">${o.tipo||''} ${o.marca||''} ${o.modelo||''} ${o.cor||''} · IMEI/série: ${o.imei||'—'}</div><div class="mut">${o.manutencao||o.servico} · ${o.servico} · ${brl(o.valor)}${o.sinal?` · sinal ${brl(o.sinal)} · saldo ${brl(o.valor-o.sinal)}`:''}</div>${o.defeito?`<div class="mut">Defeito: ${o.defeito}</div>`:''}${o.obs?`<div class="mut">Obs.: ${o.obs}</div>`:''}${o.acessorios?`<div class="mut">Acessórios: ${o.acessorios}</div>`:''}${o.checklist?.length?`<div class="mut">Checklist entrada: ${o.checklist.join(', ')}</div>`:''}<div class="mut">${o.prioridade||'Normal'}${o.tecnico?` · Técnico: ${o.tecnico}`:''}${o.previsao?` · Previsão: ${o.previsao.split('-').reverse().join('/')}`:''}${o.garantia?` · Garantia: ${o.garantia} dias`:''}</div></div>
+  <span class="pill ${o.status}">${label[o.status]}</span></div>
+  ${next[o.status]?`<div style="margin-top:10px"><button class="ghost" onclick="avancar(${i})">Avançar para: ${label[next[o.status]]} →</button></div>`:""}
+ </div>`).join("")||'<div class="card mut">Nenhuma OS ainda. Cadastre a primeira acima.</div>';
+ listaEstoque.innerHTML=estoque.map(e=>`<div class="card"><div class="row">
+  <div><b>${e.item}</b><div class="mut">${e.qtd} un. em estoque · mínimo ${e.min}</div></div>
+  <span class="pill ${e.qtd<e.min?"baixo":"ok"}">${e.qtd<e.min?"⚠ Repor":"OK"}</span></div></div>`).join("");
+ listaPedidos.innerHTML=pedidos.map(p=>`<div class="card"><div class="row">
+  <div><b>Pedido #${p.n} — ${p.cliente}</b><div class="mut">${p.desc} · ${brl(p.valor)}</div></div>
+  <span class="pill ${p.status}">${label[p.status]}</span></div></div>`).join("");
+ localStorage.setItem("demoOs2",JSON.stringify(os));
+}
+function avancar(i){os[i].status=next[os[i].status];render()}
+fOs.onsubmit=e=>{e.preventDefault();
+ const peca=parseFloat(osPeca.value)||0,mao=parseFloat(osMao.value)||0;
+ os.unshift({n:1045+os.length,cliente:osCliente.value.trim(),telefone:osTelefone.value.trim(),tipo:osTipo.value,marca:osMarca.value.trim(),modelo:osModelo.value.trim(),cor:osCor.value.trim(),imei:osImei.value.trim(),senha:osSenha.value.trim(),manutencao:osManutencao.value,servico:osServico.value.trim(),defeito:osDefeito.value.trim(),obs:osObs.value.trim(),acessorios:osAcessorios.value.trim(),prioridade:osPrioridade.value,tecnico:osTecnico.value.trim(),previsao:osPrevisao.value,peca,mao,sinal:parseFloat(osSinal.value)||0,garantia:parseInt(osGarantia.value)||0,checklist:[...document.querySelectorAll('.chk:checked')].map(c=>c.value),valor:peca+mao,status:"aberta"});
+ e.target.reset();render()};
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{
+ document.querySelectorAll(".tabs button").forEach(x=>x.classList.remove("on"));
+ b.classList.add("on");
+ ["os","estoque","pedidos"].forEach(t=>document.getElementById("tab-"+t).classList.toggle("hide",t!==b.dataset.t));
+});
+document.getElementById("busca").oninput=render;
+render();
+</script></body></html>
