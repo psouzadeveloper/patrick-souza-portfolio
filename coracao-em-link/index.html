@@ -1,0 +1,109 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coração em Link — presente digital para quem você ama</title>
+<style>
+:root{--bg:#14060f;--card:#24101e;--line:#4a2340;--txt:#fff5f8;--mut:#e3b7c9;--pink:#ff4d7e;--red:#e50914;--green:#25d366}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:radial-gradient(800px 420px at 50% -80px,rgba(255,77,126,.35),transparent),var(--bg);color:var(--txt)}
+.wrap{max-width:1040px;margin:auto;padding:0 18px}nav{display:flex;justify-content:space-between;padding:16px 18px;align-items:center}
+.logo{font-weight:900;font-size:22px}.logo span{color:var(--pink)}
+h1{font-size:clamp(34px,6.5vw,58px);line-height:1.07;text-align:center;margin:26px auto 12px;max-width:820px}
+.lead{text-align:center;color:var(--mut);line-height:1.65;max-width:660px;margin:auto}
+.btn{display:inline-block;background:linear-gradient(92deg,var(--pink),#ff7a59);color:#fff;border:0;padding:15px 30px;border-radius:999px;font-weight:900;cursor:pointer;font-size:16px}
+.btn.alt{background:transparent;border:1px solid var(--line);color:var(--txt)}
+.center{text-align:center}.phone{width:min(330px,88vw);margin:30px auto;border:10px solid #000;border-radius:38px;overflow:hidden;background:#1b0a16;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+.phone img{width:100%;height:300px;object-fit:cover;display:block;background:linear-gradient(160deg,#5b1230,#20060f)}
+.phone .in{padding:18px}.phone h3{margin:0 0 6px;font-size:24px}.mut{color:var(--mut);line-height:1.6;font-size:14px}
+.counter{display:flex;gap:8px;justify-content:center;margin:14px 0}.counter div{background:#00000055;border:1px solid var(--line);border-radius:12px;padding:8px 10px;text-align:center;min-width:58px}.counter b{display:block;font-size:20px}
+section{padding:34px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.card{background:linear-gradient(165deg,#2b1224,#180a14);border:1px solid var(--line);border-radius:18px;padding:22px}
+.card.sel{border-color:var(--pink);box-shadow:0 0 0 1px var(--pink)}
+input,textarea,select{width:100%;background:#12060e;color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:13px;font-size:15px;margin:6px 0 12px}
+label{font-weight:800;font-size:14px}
+.bar{height:10px;background:#00000066;border-radius:999px;overflow:hidden;margin:10px 0 22px}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--pink),#ffb35c);transition:width .4s}
+.step{display:none}.step.on{display:block}
+.row{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:18px}
+.price{font-size:34px;font-weight:900;color:#ff8fab}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px}.gallery img{width:100%;height:90px;object-fit:cover;border-radius:12px}
+footer{text-align:center;color:var(--mut);padding:36px 18px 50px;line-height:1.7}
+#qr{display:grid;grid-template-columns:repeat(21,1fr);width:180px;height:180px;background:#fff;padding:10px;border-radius:14px;margin:14px auto}
+#qr i{background:#fff}#qr i.on{background:#111}
+</style></head><body>
+<nav><div class="logo">Coração<span> em Link</span> ❤️</div><span class="mut">🇧🇷 PT-BR</span></nav>
+<main><div class="wrap">
+<h1>Um presente digital que a pessoa abre e <span style="color:var(--pink)">chora de alegria.</span></h1>
+<p class="lead">Monte em poucos minutos uma página romântica com fotos, música, mensagem e o contador do tempo de vocês. Entregue por link ou QR Code num cartão.</p>
+<div class="phone"><img id="pvFoto" alt="Foto do casal">
+<div class="in"><h3 id="pvTitulo">Nossa História ❤️</h3><p class="mut" id="pvMsg">Cada dia ao seu lado vira um capítulo que eu quero reler pra sempre.</p>
+<div class="counter"><div><b id="cAnos">0</b>anos</div><div><b id="cMeses">0</b>meses</div><div><b id="cDias">0</b>dias</div><div><b id="cHoras">0</b>horas</div></div>
+<p class="mut center" id="pvTema">Tema: Modo Série</p><div id="pvExtra" class="mut"></div></div></div>
+<p class="center"><button class="btn" onclick="document.getElementById('criar').scrollIntoView({behavior:'smooth'})">Criar o meu presente ❤️</button></p>
+
+<section id="criar"><h2>Criar em 8 etapas</h2><p class="mut" id="etapaTxt">Etapa 1 de 8</p><div class="bar"><i id="bar" style="width:12.5%"></i></div>
+
+<div class="step on"><h3>1. Escolha o tema</h3><div class="grid" id="temas">
+<article class="card sel" data-tema="Modo Série"><h3>🎬 Modo Série</h3><p class="mut">Tela inicial estilo streaming: capa, temporadas e episódios dos momentos de vocês. <b>Mais usado</b></p></article>
+<article class="card" data-tema="Modo Playlist"><h3>🎵 Modo Playlist</h3><p class="mut">Player estilo streaming de música: faixa tocando, letra/mensagem e galeria. <b>Novo</b></p></article>
+<article class="card" data-tema="Modo Jogo"><h3>🎮 Modo Jogo</h3><p class="mut">Momentos como missões/cartões de jogo de mundo aberto, com play e contador. <b>Novo</b></p></article>
+</div></div>
+
+<div class="step"><h3>2. Fotos de vocês (até 7)</h3><label for="fotos" style="display:block;text-align:center;background:linear-gradient(92deg,var(--pink),#ff7a59);color:#fff;padding:18px;border-radius:16px;font-weight:900;cursor:pointer;font-size:17px">📷 Toque aqui para enviar as fotos</label>
+<input type="file" id="fotos" accept="image/*,.jpg,.jpeg,.png,.webp,.gif,.heic" multiple style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0"><div class="gallery" id="gal"></div><p class="mut" id="fotoMsg">Envie pelo menos 1 foto para continuar.</p></div>
+
+<div class="step"><h3>3. Nomes e título</h3><label>Seu nome</label><input id="nome1" placeholder="Ex.: Patrick"><label>Nome da pessoa amada</label><input id="nome2" placeholder="Ex.: Vitória"><label>Título da homenagem</label><input id="titulo" value="Nossa História"></div>
+
+<div class="step"><h3>4. Desde quando vocês estão juntos?</h3><label>Data de início</label><input type="date" id="dataInicio"><p class="mut">O contador de anos, meses, dias e horas é calculado sozinho.</p></div>
+
+<div class="step"><h3>5. Sua mensagem</h3><label>Escreva do coração</label><textarea id="mensagem" rows="5">Cada dia ao seu lado vira um capítulo que eu quero reler pra sempre.</textarea></div>
+
+<div class="step"><h3>6. A música de vocês</h3><label>Link da música (YouTube/Spotify)</label><input id="musica" placeholder="https://..."><label>Nome da música</label><input id="musicaNome" placeholder="Ex.: Nossa música"></div>
+
+<div class="step"><h3>7. Momentos especiais</h3><label>Momento 1</label><input class="momento" placeholder="Ex.: O dia em que nos conhecemos"><label>Momento 2</label><input class="momento" placeholder="Ex.: Nossa primeira viagem"><label>Momento 3</label><input class="momento" placeholder="Ex.: O pedido"></div>
+
+<div class="step"><h3>8. Plano e entrega</h3><div class="grid">
+<article class="card plano sel" data-plano="Essencial R$ 19,90"><h3>Essencial</h3><div class="price">R$ 19,90</div><p class="mut">Página + link + QR Code<br>1 tema · até 7 fotos</p></article>
+<article class="card plano" data-plano="Premium R$ 34,90"><h3>Premium ⭐</h3><div class="price">R$ 34,90</div><p class="mut">Tudo do Essencial<br>Música + momentos + cartão QR pra imprimir</p></article>
+</div>
+<label style="display:block;margin-top:16px">Seu WhatsApp/e-mail para receber o link</label><input id="contato" placeholder="(35) 99999-9999">
+<div id="entrega" class="center"></div></div>
+
+<div class="row"><button class="btn alt" id="voltar">← Voltar</button><button class="btn" id="continuar">Continuar →</button></div>
+</section>
+
+<section><h2>Como funciona</h2><div class="grid">
+<article class="card"><h3>1. Você monta</h3><p class="mut">Tema, fotos, mensagem e música em poucos minutos, sem cadastro pra começar.</p></article>
+<article class="card"><h3>2. A gente gera</h3><p class="mut">Página exclusiva com link e QR Code, pronta pra enviar ou imprimir num cartão.</p></article>
+<article class="card"><h3>3. A pessoa abre</h3><p class="mut">Escaneia o QR ou toca no link e vê a homenagem no celular.</p></article>
+</div></section>
+</div></main>
+<footer>Coração em Link · presente digital romântico · feito no Brasil ❤️</footer>
+<script>
+let etapa=1,tema="Modo Série",plano="Essencial R$ 19,90",fotoCount=0;
+const $=id=>document.getElementById(id);
+function show(){document.querySelectorAll(".step").forEach((s,i)=>s.classList.toggle("on",i===etapa-1));
+$("etapaTxt").textContent="Etapa "+etapa+" de 8";$("bar").style.width=(etapa/8*100)+"%";
+$("voltar").style.visibility=etapa===1?"hidden":"visible";
+$("continuar").textContent=etapa===8?"Gerar meu presente ❤️":"Continuar →";atualiza()}
+function atualiza(){$("pvTitulo").textContent=($("titulo").value||"Nossa História")+" ❤️";
+$("pvMsg").textContent=$("mensagem").value;$("pvTema").textContent="Tema: "+tema;
+$("pvExtra").innerHTML=tema==="Modo Série"?"▶ Temporada 1 · Ep. 1 — Como tudo começou<br>▶ Ep. 2 — O primeiro encontro<br>▶ Ep. 3 — Nós, hoje":
+tema==="Modo Playlist"?"🎵 Tocando agora: a música de vocês<br>⏮ ▶ ⏭ &nbsp; ━━━●━━━<br>Letra: a sua mensagem":
+"🎮 Missão 1 concluída: primeiro encontro ✅<br>🎮 Missão 2 concluída: primeira viagem ✅<br>🏆 Próxima missão: para sempre";
+const d=$("dataInicio").value;if(d){const diff=Date.now()-new Date(d+"T12:00:00");const dias=Math.floor(diff/864e5);
+$("cAnos").textContent=Math.floor(dias/365);$("cMeses").textContent=Math.floor(dias%365/30);
+$("cDias").textContent=dias%30;$("cHoras").textContent=Math.floor(diff/36e5)%24}}
+document.querySelectorAll("#temas .card").forEach(c=>c.onclick=()=>{document.querySelectorAll("#temas .card").forEach(x=>x.classList.remove("sel"));c.classList.add("sel");tema=c.dataset.tema;atualiza()});
+document.querySelectorAll(".plano").forEach(c=>c.onclick=()=>{document.querySelectorAll(".plano").forEach(x=>x.classList.remove("sel"));c.classList.add("sel");plano=c.dataset.plano});
+$("fotos").addEventListener("change",e=>{const fs=[...e.target.files].slice(0,7);fotoCount=fs.length;
+$("gal").innerHTML="";fs.forEach((f,i)=>{const u=URL.createObjectURL(f);const img=document.createElement("img");img.src=u;$("gal").appendChild(img);if(i===0)$("pvFoto").src=u});
+$("fotoMsg").textContent=fotoCount?fotoCount+" foto(s) enviada(s) ✅ Agora toque em Continuar.":"Envie pelo menos 1 foto para continuar."});
+["titulo","mensagem","dataInicio"].forEach(id=>$(id).oninput=atualiza);
+$("voltar").onclick=()=>{if(etapa>1){etapa--;show()}};
+$("continuar").onclick=()=>{if(etapa===2&&fotoCount<1){alert("Envie pelo menos 1 foto pra continuar ❤️");return}
+if(etapa<8){etapa++;show();return}
+const dados={tema,plano,titulo:$("titulo").value,nomes:[$("nome1").value,$("nome2").value],desde:$("dataInicio").value,mensagem:$("mensagem").value,musica:$("musica").value};
+const link=location.href.split("#")[0]+"#presente="+btoa(unescape(encodeURIComponent(JSON.stringify(dados))));
+let seed=0;for(const ch of link)seed=(seed*31+ch.charCodeAt(0))>>>0;
+let cells="";for(let i=0;i<441;i++){seed=(seed*1103515245+12345)>>>0;const x=i%21,y=Math.floor(i/21);
+const finder=(x<7&&y<7)||(x>13&&y<7)||(x<7&&y>13);cells+='<i class="'+(finder||seed%2?"on":"")+'"></i>'}
+$("entrega").innerHTML='<h3>🎉 Seu presente está pronto (prévia)</h3><div id="qr">'+cells+'</div><p class="mut">Plano: <b>'+plano+'</b><br>Link da homenagem:<br><a style="color:#ff8fab;word-break:break-all" href="'+link+'">'+link+'</a></p><p class="mut">Na produção: pagamento via Pix libera o link definitivo + QR Code real pra imprimir no cartão.</p>'};
+show();
+</script></body></html>
