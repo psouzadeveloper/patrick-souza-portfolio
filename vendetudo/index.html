@@ -106,6 +106,20 @@ select.mini{width:auto;margin:0;padding:8px}
 .lpfaq summary{font-weight:800;cursor:pointer}.lpfaq p{color:var(--mut);line-height:1.6}
 .lpform{max-width:420px;margin:24px auto 0;text-align:left;background:#F8FAFC;border:1px solid var(--line);border-radius:20px;padding:20px}
 [contenteditable="true"]:focus{outline:2px dashed #059669;outline-offset:3px;border-radius:6px}
+
+.lojalink{border:2px solid #6EE7B7;background:linear-gradient(135deg,#ECFDF5,#EFF6FF);margin-bottom:18px}
+.lojalink .urlbox{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.lojalink .url{font-family:Consolas,monospace;background:#fff;border:1.5px dashed #059669;border-radius:14px;padding:14px 16px;font-weight:900;color:#047857;font-size:clamp(15px,4.4vw,20px);word-break:break-all;flex:1;min-width:220px}
+.lojalink .qrwrap{display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin-top:18px}
+.qrsim{width:132px;height:132px;background:#fff;border:1px solid #CBD5E1;border-radius:16px;padding:10px;display:grid;grid-template-columns:repeat(21,1fr);grid-template-rows:repeat(21,1fr);flex:none}
+.qrsim i{background:transparent}.qrsim i.on{background:#0F172A}
+.lojaslug{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:6px}
+.lojaslug .grow{flex:1;min-width:200px}
+.vitrine{margin-top:18px}
+.vitrine .vgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-top:18px;text-align:left}
+.vitrine .vprod{background:#F8FAFC;border:1px solid var(--line);border-radius:18px;padding:18px}
+.vitrine .vprod .vpreco{font-size:24px;font-weight:900;color:#047857;margin:6px 0}
+.admlojalink{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--line);padding:11px 0}
 </style></head><body>
 <div id="landing"><div class="landing">
  <div class="lnav"><div class="logo">Vende<span>Tudo</span></div>
@@ -223,6 +237,28 @@ select.mini{width:auto;margin:0;padding:8px}
 
 <section class="page" id="page-loja">
 <h2>Loja</h2><p class="sub">Produtos, pedidos, estoque e pagamento Pix.</p>
+<div class="card lojalink">
+<h3>🔗 Link da sua loja</h3>
+<p class="mut" style="margin:0">É esse link que você manda pros clientes: eles abrem sua vitrine, veem os produtos e pedem pelo WhatsApp.</p>
+<div class="urlbox"><span class="url" id="lojaLinkUrl">vendetudo.site/loja/meu-negocio</span></div>
+<div class="actions">
+<button class="btn" onclick="lojaCopiarLink()">📋 Copiar link</button>
+<button class="btn2" onclick="lojaAbrirPreview()">👀 Abrir loja</button>
+<button class="btn2" onclick="lojaCompartilhar('WhatsApp')">💬 Compartilhar no WhatsApp</button>
+<button class="btn2" onclick="lojaCompartilhar('Instagram')">📸 Compartilhar no Instagram</button>
+</div>
+<div class="qrwrap">
+<div><div class="qrsim" id="lojaQr" aria-label="QR simulado do link da loja"></div><p class="mut" style="text-align:center;font-size:12px;margin:6px 0 0">QR da loja (simulado)</p></div>
+<div class="grow" style="flex:1;min-width:220px">
+<label style="margin-top:0">Editar endereço da loja (slug)</label>
+<div class="lojaslug"><div class="grow"><input id="lojaSlugInput" placeholder="nome-do-negocio" autocomplete="off"></div>
+<button class="btn2" onclick="lojaSalvarSlug()">Salvar endereço</button></div>
+<p class="mut" id="lojaSlugMsg" style="margin:8px 0 0">Use só letras, números e hífen. Ex.: <b>loja-da-maria</b></p>
+</div>
+</div>
+<p class="mut" style="margin:14px 0 0">Piloto: link e QR simulados neste aparelho. Na produção, esse endereço abre de verdade e pode usar seu domínio próprio.</p>
+<div id="lojaPreview" style="display:none"></div>
+</div>
 <div class="grid">
 <div class="card"><h3>Novo produto</h3>
 <label>Nome</label><input id="pNome" placeholder="Ex.: Camiseta premium">
@@ -698,6 +734,10 @@ select.mini{width:auto;margin:0;padding:8px}
  </section>
 
  <section class="admpage" id="adm-lojaagenda">
+  <div class="card lojalink" style="margin-bottom:18px"><h3>🔗 Links das lojas dos clientes</h3>
+  <p class="mut" style="margin:0">Endereço público de cada loja na plataforma. Copie pra enviar ao cliente ou conferir a vitrine.</p>
+  <div id="admLojaLinks" style="margin-top:8px"></div>
+  <p class="mut" style="margin:12px 0 0">Piloto: links simulados. Produção: cada loja abre de verdade no seu endereço, com domínio próprio opcional.</p></div>
   <div class="grid" id="admLojaKpis"></div>
   <div class="grid" style="margin-top:18px">
    <div class="card"><h3>🛍️ Loja — visão geral</h3><div id="admLojaProdutos"></div></div>
@@ -794,6 +834,7 @@ function go(p,btn){
  $('page-'+p).classList.add('on');
  document.querySelectorAll('#menu button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));
  $('titulo').textContent=titulos[p][0];$('subtitulo').textContent=titulos[p][1];
+ if(p==='loja'&&typeof lojaLinkRender==='function')lojaLinkRender();
  window.scrollTo({top:0,behavior:'smooth'});
 }
 const nichos={
@@ -811,7 +852,7 @@ function renderProdutos(){
 function addProduto(){
  const nome=$('pNome').value.trim(),preco=parseFloat($('pPreco').value),estoque=parseInt($('pEstoque').value||'0',10);
  if(!nome||isNaN(preco)){toast('Preencha nome e preço do produto');return;}
- state.produtos.unshift({nome,preco,estoque});save();renderProdutos();
+ state.produtos.unshift({nome,preco,estoque});save();renderProdutos();if(typeof lojaPreviewRender==='function'&&$('lojaPreview')&&$('lojaPreview').style.display!=='none')lojaPreviewRender();
  $('pNome').value='';$('pPreco').value='';$('pEstoque').value='';toast('Produto adicionado ✅');
 }
 function salvarPix(){state.pix=$('pix').value.trim();save();$('pixMsg').textContent=state.pix?'Chave salva no piloto: '+state.pix:'Informe uma chave.';toast('Pix salvo (piloto)');}
@@ -964,6 +1005,7 @@ function enterApp(sessao){
  $('bizOwner').textContent=(sessao.nome||'empreendedor').split(' ')[0];
  if($('cNome'))$('cNome').value=sessao.negocio||'';
  if(sessao.nicho&&$('nicho')){$('nicho').value=sessao.nicho;if(typeof setNicho==='function')setNicho(sessao.nicho);}
+ if(typeof lojaLinkRender==='function')lojaLinkRender();
  window.scrollTo(0,0);
 }
 function doLogin(e){
@@ -1029,6 +1071,7 @@ function enterAdm(){
 }
 function doAdmLogout(){localStorage.removeItem('vendetudo_adm_sessao');showLanding();toast('Você saiu do ADM. Até logo 👋');}
 function admGo(pagina,btn){
+ if(typeof lojaAdmRender==='function')lojaAdmRender();
  document.querySelectorAll('.admpage').forEach(function(el){el.classList.remove('on');});
  $('adm-'+pagina).classList.add('on');
  document.querySelectorAll('#admTabs button').forEach(function(b){b.classList.remove('on');});
@@ -1303,7 +1346,7 @@ function admRenderExtra(){
  if(lp&&$('admLpPreview')&&lp.html){$('admLpObjetivo').value=lp.objetivo||$('admLpObjetivo').value;$('admLpHead').value=lp.head||'';$('admLpOferta').value=lp.oferta||'';$('admLpCor').value=lp.cor||'#059669';$('admLpPreview').innerHTML=lp.html;$('admLpStatus').innerHTML='💾 Landing salva carregada: <b>vendetudo.site/plataforma</b>';}
 }
 
-renderAds();renderCampanhas();admBuscarPro();renderFluxos();renderLeads();buscarProspeccao();renderGateways();renderPayHist();renderAssinatura();renderAdmPagamentos();
+renderAds();renderCampanhas();lojaLinkRender();lojaAdmRender();admBuscarPro();renderFluxos();renderLeads();buscarProspeccao();renderGateways();renderPayHist();renderAssinatura();renderAdmPagamentos();
 
 
 /* Instagram + Facebook (cliente + ADM, simulado, API oficial Meta) */
@@ -1343,4 +1386,99 @@ function igSimDirect(){const canal=document.getElementById('simCanal2').value,tx
 function admIgSim(){const canal=document.getElementById('admSimCanal').value,txt=document.getElementById('admSimComent').value,f=igAchar(txt);
  document.getElementById('admSimResp').innerHTML='💬 <b>'+canal+':</b> '+(f?f.r:'Menu: 1 Preço · 2 Agendar · 3 Humano');}
 igRender();
+
+/* ===== Link da loja do cliente (piloto simulado) ===== */
+function lojaSlugify(t){return String(t||'meu-negocio').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,48)||'meu-negocio';}
+function lojaNegocioNome(){
+ var sessao=null,conta=null;
+ try{sessao=JSON.parse(localStorage.getItem('vendetudo_sessao')||'null');}catch(_){}
+ try{conta=JSON.parse(localStorage.getItem('vendetudo_conta')||'null');}catch(_){}
+ return (sessao&&sessao.negocio)||(conta&&conta.negocio)||(state.config&&state.config.nome)||($('cNome')&&$('cNome').value)||'Meu negócio';
+}
+function lojaSlugAtual(){
+ var salvo='';try{salvo=localStorage.getItem('vendetudo_loja_slug')||'';}catch(_){}
+ return salvo?lojaSlugify(salvo):lojaSlugify(lojaNegocioNome());
+}
+function lojaUrl(){return 'vendetudo.site/loja/'+lojaSlugAtual();}
+function lojaQrRender(){
+ var box=$('lojaQr');if(!box)return;
+ var seed=lojaUrl(),h=2166136261,i,x,y,html='';
+ for(i=0;i<seed.length;i++){h^=seed.charCodeAt(i);h=Math.imul(h,16777619);}
+ function rnd(){h^=h<<13;h^=h>>>17;h^=h<<5;return (h>>>0)/4294967295;}
+ function finder(cx,cy){var dx=Math.abs(x-cx),dy=Math.abs(y-cy);return Math.max(dx,dy)<=3&&(Math.max(dx,dy)===3||Math.max(dx,dy)<=1);}
+ for(y=0;y<21;y++)for(x=0;x<21;x++){
+  var on;
+  if((x<8&&y<8)||(x>12&&y<8)||(x<8&&y>12))on=finder(x<8?3:17,y<8?3:17);
+  else on=rnd()>0.52;
+  html+='<i class="'+(on?'on':'')+'"></i>';
+ }
+ box.innerHTML=html;
+}
+function lojaLinkRender(){
+ if(!$('lojaLinkUrl'))return;
+ $('lojaLinkUrl').textContent=lojaUrl();
+ if($('lojaSlugInput')&&document.activeElement!==$('lojaSlugInput'))$('lojaSlugInput').value=lojaSlugAtual();
+ lojaQrRender();
+ if($('lojaPreview')&&$('lojaPreview').style.display!=='none')lojaPreviewRender();
+}
+function lojaCopiarTexto(txt,msg){
+ function feito(){toast(msg);}
+ if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(feito,function(){lojaCopiarFallback(txt);feito();});}
+ else{lojaCopiarFallback(txt);feito();}
+}
+function lojaCopiarFallback(txt){
+ var ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';
+ document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch(_){}
+ document.body.removeChild(ta);
+}
+function lojaCopiarLink(){lojaCopiarTexto('https://'+lojaUrl(),'Link da loja copiado 📋 '+lojaUrl());}
+function lojaCompartilhar(canal){
+ var txt='Conheça minha loja online: https://'+lojaUrl()+' — veja os produtos e peça pelo WhatsApp 🛍️';
+ lojaCopiarTexto(txt,'Texto pronto copiado pra compartilhar no '+canal+' (simulado) ✅');
+}
+function lojaSalvarSlug(){
+ var bruto=($('lojaSlugInput').value||'').trim();
+ if(!bruto){toast('Digite o endereço da loja');$('lojaSlugInput').focus();return;}
+ var slug=lojaSlugify(bruto);
+ try{localStorage.setItem('vendetudo_loja_slug',slug);}catch(_){}
+ $('lojaSlugInput').value=slug;
+ $('lojaSlugMsg').innerHTML='✅ Endereço salvo: <b>'+esc(lojaUrl())+'</b>';
+ lojaLinkRender();
+ toast('Endereço da loja salvo ✅ '+lojaUrl());
+}
+function lojaPreviewRender(){
+ var box=$('lojaPreview');if(!box)return;
+ var nome=lojaNegocioNome();
+ var prods=(state.produtos||[]).map(function(p){
+  var tem=p.estoque>0;
+  return '<div class="vprod"><b>'+esc(p.nome)+'</b><div class="vpreco">'+money(p.preco)+'</div>'
+   +(tem?'<span class="badge b-ok">EM ESTOQUE</span>':'<span class="badge b-wait">ESGOTADO</span>')
+   +'<p style="margin:14px 0 0"><button class="btn2" '+(tem?'':'disabled style="opacity:.45"')
+   +' onclick="lojaPedirWhats(\''+esc(String(p.nome).replace(/'/g,''))+'\','+Number(p.preco||0)+')">💬 Pedir no WhatsApp</button></p></div>';
+ }).join('')||'<p class="mut">Nenhum produto ainda. Adicione produtos aqui na aba Loja que eles aparecem na vitrine.</p>';
+ box.innerHTML='<div class="lpprev vitrine"><div class="lpbar"><i style="background:#F87171"></i><i style="background:#FBBF24"></i><i style="background:#34D399"></i><span>'+esc(lojaUrl())+'</span></div>'
+  +'<div class="lpbody"><div class="lpneg" style="color:#059669">Vitrine pública</div><h3>'+esc(nome)+'</h3>'
+  +'<p class="lpsub">Confira os produtos e peça pelo WhatsApp, sem sair de casa.</p>'
+  +'<div class="vgrid">'+prods+'</div>'
+  +'<p style="margin:24px 0 0"><button class="lpcta" style="background:linear-gradient(90deg,#059669,#0284C7)" onclick="lojaPedirWhats(\'\',0)">💬 Chamar no WhatsApp</button></p>'
+  +'<p class="mut" style="font-size:13px;margin-top:18px">Feito com VendeTudo · '+esc(lojaUrl())+'</p></div></div>';
+}
+function lojaAbrirPreview(){
+ var box=$('lojaPreview');if(!box)return;
+ var abrir=box.style.display==='none';
+ box.style.display=abrir?'block':'none';
+ if(abrir){lojaPreviewRender();box.scrollIntoView({behavior:'smooth',block:'start'});toast('Vitrine da sua loja aberta 👀 '+lojaUrl());}
+}
+function lojaPedirWhats(nome,preco){
+ toast(nome?('Pedido simulado no WhatsApp: '+nome+' — '+money(preco)+' 💬'):'Conversa simulada no WhatsApp da loja 💬');
+}
+function lojaAdmRender(){
+ var box=$('admLojaLinks');if(!box||typeof admClientes!=='function')return;
+ box.innerHTML=admClientes().map(function(c){
+  var url='vendetudo.site/loja/'+lojaSlugify(c.empresa);
+  var badge=c.status==='ativo'?'<span class="badge b-ok">ATIVO</span>':(c.status==='trial'?'<span class="badge b-trial">TRIAL</span>':'<span class="badge b-off">PAUSADO</span>');
+  return '<div class="admlojalink"><div><b>'+esc(c.empresa)+'</b> '+badge+'<br><span class="code" style="margin-top:6px">'+esc(url)+'</span></div>'
+   +'<button class="btn2 mini" onclick="lojaCopiarTexto(\'https://'+url+'\',\'Link copiado 📋 '+url+'\')">📋 Copiar link</button></div>';
+ }).join('');
+}
 </script></body></html>
