@@ -871,7 +871,7 @@ img,video{max-width:100%}
 <div class="switchrow"><div><b>Agente de Cobrança</b><br><span class="mut">Lembra títulos vencidos com opt-in</span></div><label><input type="checkbox" id="cliAgCobranca" checked style="width:auto" onchange="iaAgente('cli','Cobrança',this.checked)"> Ativo</label></div>
 <div class="switchrow"><div><b>Agente de Estoque</b><br><span class="mut">Sugere reposição abaixo do mínimo</span></div><label><input type="checkbox" id="cliAgEstoque" checked style="width:auto" onchange="iaAgente('cli','Estoque',this.checked)"> Ativo</label></div>
 <div class="switchrow"><div><b>Agente Fiscal</b><br><span class="mut">Confere nota antes da emissão</span></div><label><input type="checkbox" id="cliAgFiscal" style="width:auto" onchange="iaAgente('cli','Fiscal',this.checked)"> Ativo</label></div>
-<div class="warn" style="margin-top:14px">Produção: IA via API, com limites, registro de ações e aprovação humana para cobrança e fiscal. Nada é enviado ou emitido sem aprovação e integração ativa.</div></div>
+<div class="warn" style="margin-top:14px">IA grátis via Cloudflare Workers AI, com cota por plano, registro de ações e aprovação humana para cobrança e fiscal. Nada é enviado ou emitido sem aprovação e integração ativa.</div></div>
 </div>
 <div class="card" style="margin-top:18px"><h3>Fila de ações dos agentes</h3><div id="cliIaFila"></div></div>
 </section>
@@ -1216,7 +1216,7 @@ img,video{max-width:100%}
 <div class="switchrow"><div><b>Agente de Cobrança</b><br><span class="mut">Lembra títulos vencidos com opt-in</span></div><label><input type="checkbox" id="admAgCobranca" checked style="width:auto" onchange="iaAgente('adm','Cobrança',this.checked)"> Ativo</label></div>
 <div class="switchrow"><div><b>Agente de Estoque</b><br><span class="mut">Sugere reposição abaixo do mínimo</span></div><label><input type="checkbox" id="admAgEstoque" checked style="width:auto" onchange="iaAgente('adm','Estoque',this.checked)"> Ativo</label></div>
 <div class="switchrow"><div><b>Agente Fiscal</b><br><span class="mut">Confere nota antes da emissão</span></div><label><input type="checkbox" id="admAgFiscal" style="width:auto" onchange="iaAgente('adm','Fiscal',this.checked)"> Ativo</label></div>
-<div class="warn" style="margin-top:14px">Produção: IA via API, com limites, registro de ações e aprovação humana para cobrança e fiscal. Nada é enviado ou emitido sem aprovação e integração ativa.</div></div>
+<div class="warn" style="margin-top:14px">IA grátis via Cloudflare Workers AI, com cota por plano, registro de ações e aprovação humana para cobrança e fiscal. Nada é enviado ou emitido sem aprovação e integração ativa.</div></div>
 </div>
 <div class="card" style="margin-top:18px"><h3>Fila de ações dos agentes</h3><div id="admIaFila"></div></div>
 </section>
@@ -1857,6 +1857,17 @@ async function vtApiPull(){
  try{if(typeof admRender==='function'&&typeof secSessaoAdmValida==='function'&&secSessaoAdmValida())admRender();}catch(e){}
 }
 
+
+/* IA grátis Workers AI via /api/ia (ADM+cliente), fallback local */
+async function vtIa(tipo,prompt,contexto){
+ if(!vtApiToken())return null;
+ var r=await vtApi('/api/ia',{method:'POST',body:{tipo:tipo,prompt:prompt,contexto:contexto||''}});
+ if(r&&r.data&&r.data.ok&&r.data.texto)return r.data.texto;
+ if(r&&r.data&&r.data.erro)toast(r.data.erro);
+ return null;
+}
+function vtIaContexto(){return 'Vendas hoje: R$ 18.420 em 64 pedidos (exemplo). Estoque crítico: 18 itens. A receber 7 dias: R$ 9.730, 4 títulos vencidos. Notas: 37 no dia, 3 pendentes.';}
+
 async function doLogin(e){
  e.preventDefault();secLimparErro('loginErro');
  if(!secRateLiberado('cliente','loginErro'))return false;
@@ -2203,7 +2214,7 @@ function lpGerar(silencioso){
  +'<p class="mut" style="font-size:13px">Feito com VendeTudo · '+esc(d.negocio)+(d.cidade?' · '+esc(d.cidade):'')+'</p>';
  $('lpUrl').textContent='vendetudo.site/'+lpSlug(d.negocio);
  lpEstado.gerada=true;
- if(!silencioso)toast('Landing gerada Toque nos textos pra editar');
+ if(!silencioso){toast('Landing gerada Toque nos textos pra editar');vtIa('landing','Negócio: '+d.negocio+'. Nicho: '+(d.nicho||'')+'. Cidade: '+(d.cidade||'')+'. Oferta: '+(d.oferta||'')+'. Modelo: '+d.modelo+'. Escreva só headline e subtítulo fortes, separados por |','').then(function(txt){if(!txt)return;var partes=txt.split('|');var h=document.querySelector('#lpPreview h3'),sub=document.querySelector('#lpPreview .lpsub');if(h&&partes[0])h.textContent=partes[0].trim().slice(0,140);if(sub&&partes[1])sub.textContent=partes[1].trim().slice(0,320);toast('Textos melhorados pela IA');});}
 }
 function lpCta(){var d=lpDados();toast(d.whats?'Abre o WhatsApp '+d.whats+' com mensagem pronta':'Preencha seu WhatsApp no formulário ');}
 function lpLead(){toast('Lead capturado — veja na aba Leads');}
@@ -2402,7 +2413,7 @@ function erpAbrir(prefix,modulo){var t=$(prefix+'ErpTitulo');if(t)t.textContent=
 function erpAcao(prefix,acao){var tb=$(prefix+'ErpTabela');if(tb){var tr=document.createElement('tr');tr.innerHTML='<td>agora</td><td>'+acao+'</td><td>Registro criado</td><td>—</td><td><span class="badge b-ok">OK</span></td>';tb.insertBefore(tr,tb.firstChild);}toast(acao+' registrado ');}
 var iaRespostas={vendas:'Vendas hoje: R$ 18.420 em 64 pedidos, ticket médio de R$ 288 — 12% acima de ontem (exemplo).',estoque:'Estoque crítico: 18 itens abaixo do mínimo. O agente de estoque pode preparar a sugestão de reposição para sua aprovação.',financeiro:'Financeiro: R$ 9.730 a receber em 7 dias e 4 títulos vencidos. O agente de cobrança lembra só quem deu opt-in.',notas:'Notas: 37 no dia e 3 pendentes de conferência antes da coleta. Emissão requer credenciamento fiscal e certificado.'};
 function iaResponder(prefix,texto){var box=$(prefix+'IaChat');if(!box)return;var d=document.createElement('div');d.className='msg bot';d.textContent=texto;box.appendChild(d);box.scrollTop=box.scrollHeight;}
-function iaPerguntar(prefix){var inp=$(prefix+'IaPergunta'),box=$(prefix+'IaChat');if(!inp||!box)return;var q=inp.value.trim();if(!q){toast('Escreva uma pergunta para o assistente');return;}var m=document.createElement('div');m.className='msg me';m.textContent=q;box.appendChild(m);inp.value='';var low=q.toLowerCase();var chave=low.indexOf('estoq')>-1?'estoque':(low.indexOf('venc')>-1||low.indexOf('financ')>-1||low.indexOf('receb')>-1?'financeiro':(low.indexOf('nota')>-1||low.indexOf('fiscal')>-1?'notas':'vendas'));iaResponder(prefix,iaRespostas[chave]);}
+async function iaPerguntar(prefix){var inp=$(prefix+'IaPergunta'),box=$(prefix+'IaChat');if(!inp||!box)return;var q=inp.value.trim();if(!q){toast('Escreva uma pergunta para o assistente');return;}var m=document.createElement('div');m.className='msg me';m.textContent=q;box.appendChild(m);inp.value='';iaResponder(prefix,'Pensando…');var txt=await vtIa('assistente',q,vtIaContexto());var low=q.toLowerCase();var chave=low.indexOf('estoq')>-1?'estoque':(low.indexOf('venc')>-1||low.indexOf('financ')>-1||low.indexOf('receb')>-1?'financeiro':(low.indexOf('nota')>-1||low.indexOf('fiscal')>-1?'notas':'vendas'));var bots=box.querySelectorAll('.msg.bot');if(bots.length)bots[bots.length-1].textContent=txt||iaRespostas[chave];box.scrollTop=box.scrollHeight;}
 function iaRapida(prefix,chave){iaResponder(prefix,iaRespostas[chave]);}
 function iaFilaRender(prefix){var box=$(prefix+'IaFila');if(!box)return;var itens=[];try{itens=JSON.parse(localStorage.getItem('vendetudo_ia_fila_'+prefix)||'[]');}catch(e){}if(!itens.length)itens=[{agente:'Cobrança',acao:'Lembrar 4 títulos vencidos (opt-in)',status:'Aguardando aprovação'},{agente:'Estoque',acao:'Repor 18 itens abaixo do mínimo',status:'Aguardando aprovação'},{agente:'Fiscal',acao:'Conferir 3 notas pendentes',status:'Aguardando aprovação'}];box.innerHTML=itens.map(function(it,i){return '<div class="switchrow"><div><b>'+it.agente+'</b><br><span class="mut">'+it.acao+'</span></div><span><span class="badge '+(it.status==='Aprovado'?'b-ok':'b-wait')+'">'+it.status.toUpperCase()+'</span> <button class="btn2 mini" onclick="iaAprovar(\''+prefix+'\','+i+')">Aprovar</button></span></div>';}).join('');localStorage.setItem('vendetudo_ia_fila_'+prefix,JSON.stringify(itens));}
 function iaAprovar(prefix,i){var itens=[];try{itens=JSON.parse(localStorage.getItem('vendetudo_ia_fila_'+prefix)||'[]');}catch(e){}if(itens[i])itens[i].status='Aprovado';localStorage.setItem('vendetudo_ia_fila_'+prefix,JSON.stringify(itens));iaFilaRender(prefix);toast('Ação aprovada');}
@@ -2601,7 +2612,7 @@ document.addEventListener('DOMContentLoaded',function(){crmRenderAll();simRender
 
 
 /* ===== Diagnóstico e Entrega (agência) ===== */
-function agGet(){try{return JSON.parse(localStorage.getItem('vendetudo_agencia_v1')||'null')||{empresa:'Empresa Exemplo',cidade:'Poços de Caldas/MG',notas:{site:62,instagram:48,google:71,concorrentes:55,anuncios:40},ev:{site:'Site abre no celular, sem botão WhatsApp visível',instagram:'Perfil ativo, pouca constância de posts',google:'Avaliações boas, respostas irregulares',concorrentes:'Concorrentes anunciando na região',anuncios:'Sem campanha ativa conferida'},verif:{site:true,instagram:true,google:true,concorrentes:false,anuncios:false},revisado:false,linkAtivo:false,briefing:'Objetivo: mais pedidos no WhatsApp. Público: bairro e cidade.',calendario:['Seg: bastidores','Qua: oferta','Sex: depoimento'],tarefas:[['Briefing',true],['Calendário editorial',true],['Artes da semana',false],['Vídeo Reels',false]],resultados:'',mostrar:{alcance:true,leads:true,vendas:true,custo:false},cotas:{clientes:10,diagnosticos:20,empresas:30,textos:100,artes:60,narracoes:20,videos:12},trial48:false};}catch(_){return{};}}
+function agGet(){try{return JSON.parse(localStorage.getItem('vendetudo_agencia_v1')||'null')||{empresa:'Empresa Exemplo',cidade:'Poços de Caldas/MG',notas:{site:62,instagram:48,google:71,concorrentes:55,anuncios:40},ev:{site:'Site abre no celular, sem botão WhatsApp visível',instagram:'Perfil ativo, pouca constância de posts',google:'Avaliações boas, respostas irregulares',concorrentes:'Concorrentes anunciando na região',anuncios:'Sem campanha ativa conferida'},verif:{site:true,instagram:true,google:true,concorrentes:false,anuncios:false},revisado:false,linkAtivo:false,briefing:'Objetivo: mais pedidos no WhatsApp. Público: bairro e cidade.',calendario:['Seg: bastidores','Qua: oferta','Sex: depoimento'],tarefas:[['Briefing',true],['Calendário editorial',true],['Artes da semana',false],['Vídeo Reels',false]],resultados:'',mostrar:{alcance:true,leads:true,vendas:true,custo:false},cotas:{clientes:10,diagnosticos:20,empresas:30,textos:100,artes:60,narracoes:20,videos:12,ia_dia:200},trial48:false};}catch(_){return{};}}
 function agSet(d){localStorage.setItem('vendetudo_agencia_v1',JSON.stringify(d));}
 var agFrentes=[['site','Site'],['instagram','Instagram'],['google','Google / avaliações'],['concorrentes','Concorrentes'],['anuncios','Anúncios']];
 function agRender(root,adm){
@@ -2645,7 +2656,7 @@ function agRender(root,adm){
  h+='<p class="mut">Diagnóstico, apresentação, conteúdo, anúncios, CRM, WhatsApp e resultados em uma só assinatura — sem pagar ferramenta separada para cada frente.</p>';
  h+='<p><b>Cotas do plano:</b> clientes '+d.cotas.clientes+' · diagnósticos '+d.cotas.diagnosticos+' · empresas '+d.cotas.empresas+' · textos '+d.cotas.textos+' · artes '+d.cotas.artes+' · narrações '+d.cotas.narracoes+' · vídeos '+d.cotas.videos+'</p>';
  if(adm){
-   ['clientes','diagnosticos','empresas','textos','artes','narracoes','videos'].forEach(function(k){h+='<label>Cota '+k+'</label><input type="number" min="0" id="admAgCota_'+k+'" value="'+d.cotas[k]+'">';});
+   ['clientes','diagnosticos','empresas','textos','artes','narracoes','videos','ia_dia'].forEach(function(k){h+='<label>Cota '+k+(k==='ia_dia'?' (IA grátis/dia por plano)':'')+'</label><input type="number" min="0" id="admAgCota_'+k+'" value="'+d.cotas[k]+'">';});
    h+='<p><button class="btn" onclick="agSalvarCotas()">Salvar cotas</button></p>';
  }
  h+='<p><button class="btn" onclick="agTrial('+(adm)+')">'+(d.trial48?'Avaliação de 48h ativa ✓':'Começar grátis por 48h ')+'</button></p></div>';
@@ -2659,7 +2670,7 @@ function agTarefa(i,v,adm){var d=agGet();d.tarefas[i][1]=v;agSet(d);}
 function agSalvarJornada(pre,adm){var d=agGet();d.briefing=$(pre+'Briefing').value.trim();agSet(d);toast('Jornada salva');}
 function agImportar(pre,adm){var d=agGet();d.resultados=$(pre+'Imp').value.trim();agSet(d);agRenderAmbos();toast('Resultados importados para o painel ');}
 function agMostrar(k,v,adm){var d=agGet();d.mostrar[k]=v;agSet(d);toast('Visibilidade atualizada: '+k);}
-function agSalvarCotas(){var d=agGet();['clientes','diagnosticos','empresas','textos','artes','narracoes','videos'].forEach(function(k){d.cotas[k]=Math.max(0,Number($('admAgCota_'+k).value||0));});agSet(d);agRenderAmbos();toast('Cotas salvas');}
+function agSalvarCotas(){var d=agGet();['clientes','diagnosticos','empresas','textos','artes','narracoes','videos','ia_dia'].forEach(function(k){d.cotas[k]=Math.max(0,Number($('admAgCota_'+k).value||0));});agSet(d);agRenderAmbos();toast('Cotas salvas');}
 function agTrial(adm){var d=agGet();d.trial48=true;agSet(d);agRenderAmbos();toast('Avaliação gratuita de 48h iniciada, sem cobrança');}
 function agRenderAmbos(){agRender('cliAgenciaRoot',false);agRender('admAgenciaRoot',true);}
 agRenderAmbos();
