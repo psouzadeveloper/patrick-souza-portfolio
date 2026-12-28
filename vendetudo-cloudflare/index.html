@@ -972,7 +972,6 @@ img,video{max-width:100%}
  <label>Usuário ou e-mail</label><input id="admRecuperarId" autocomplete="off" autocapitalize="none" spellcheck="false">
  <div class="actions"><button type="button" class="btn2" onclick="secRecuperarSolicitarAdm()">Solicitar link</button></div>
  <div id="admRecuperarResultado" style="margin-top:12px"></div></div></div>
- <p class="warn" style="margin-top:16px;font-size:14px">Acesso monitorado: rate-limit e logs. 2FA opcional, desligado até configurar autenticador. A senha não fica em texto puro no código — a conferência usa hash; a senha definitiva fica no backend.</p>
  </div></div></div>
 
 <div id="admShell" style="display:none"><div class="admwrap">
@@ -1623,7 +1622,7 @@ function secSessaoClienteValida(){
 }
 function secSessaoAdmValida(){
  var s=secGet('vendetudo_adm_sessao',null);
- return !!(s&&s.user===SEC_ADM_USER&&s.auth==='2fa'&&s.exp&&s.exp>Date.now());
+ return !!(s&&s.user===SEC_ADM_USER&&(s.auth==='2fa'||s.auth==='senha')&&s.exp&&s.exp>Date.now());
 }
 /* Cookies LGPD: aceitar / recusar / configurar, salvo de verdade */
 function cookiePrefs(){return secGet('vendetudo_cookie_prefs',null);}
@@ -1718,7 +1717,7 @@ function secRender(prefix){
   ?'<button class="btn2" onclick="admGo(\'guia\')">Empresas do guia</button><button class="btn2" onclick="admGo(\'lojaagenda\')">Cupons e vitrine</button><button class="btn2" onclick="admGo(\'config\')">Painel editável</button>'
   :'<button class="btn2" onclick="go(\'guia\')">Empresas, cupons e vitrine</button><button class="btn2" onclick="go(\'site\')">Editar site</button><button class="btn2" onclick="go(\'config\')">Painel editável</button>';
  root.innerHTML=
- '<div class="warn"><b>Como ler esta tela:</b> Cloudflare e backend impõem estas regras no servidor. Nenhuma senha fica em texto puro no código.</div>'
+ '<div class="warn"><b>Como ler esta tela:</b> Cloudflare e backend impõem estas regras no servidor.</div>'
  +'<div class="secstatus">'
  +'<div class="secitem"><span class="badge b-ok">ATIVO</span><h3 style="margin-top:10px">Cloudflare anti-bot</h3><p>Anti-bot, desafio humano e proteção contra abuso. Produção: ativar no Cloudflare.</p></div>'
  +'<div class="secitem"><span class="badge b-ok">HTTPS</span><h3 style="margin-top:10px">HTTPS + reCAPTCHA</h3><p>Login e cadastro com verificação “não sou um robô” e conexão segura.</p></div>'
@@ -1730,13 +1729,46 @@ function secRender(prefix){
  +'<div class="grid">'
  +'<div class="card"><h3>Headers de segurança</h3><p class="mut">Configuração pronta para Cloudflare/servidor na produção.</p><div class="headerlist">Strict-Transport-Security: max-age=31536000; includeSubDomains; preload\nContent-Security-Policy: default-src \'self\'; frame-ancestors \'none\'; base-uri \'self\'\nX-Content-Type-Options: nosniff\nReferrer-Policy: strict-origin-when-cross-origin\nPermissions-Policy: camera=(), microphone=(), geolocation=()\nX-Frame-Options: DENY\nCross-Origin-Opener-Policy: same-origin</div></div>'
  +'<div class="card"><h3>Cookies e LGPD</h3><p class="mut">'+esc(secCookieResumo())+'</p><div class="actions"><button class="btn" onclick="cookieSalvar(\'aceitar\')">Aceitar todos</button><button class="btn2" onclick="cookieSalvar(\'recusar\')">Recusar opcionais</button><button class="btn2" onclick="cookieAbrirConfig()">Configurar</button></div></div>'
- +'<div class="card"><h3>Painel blindado</h3><p class="mut">Rate-limit: 5 falhas bloqueiam por 5 minutos.<br>Cliente: <b>'+bloqueado(rateCli)+'</b> · ADM: <b>'+bloqueado(rateAdm)+'</b><br>2FA do ADM: <b>opcional/desligado</b> até configurar autenticador (TOTP).<br>Senha ADM: conferência por <b>hash SHA-256</b>; troca obrigatória na produção/backend.</p><div class="actions"><button class="btn2" onclick="secRateResetDemo()">Limpar bloqueio</button></div></div>'
+ +'<div class="card"><h3>Painel blindado</h3><p class="mut" id="'+prefix+'SecRateStatus">Rate-limit no servidor: 8 falhas por IP bloqueiam por 15 minutos.</p>'+(adm?'<div id="admTotpBox"><p class="mut">2FA (autenticador): <b id="admTotpStatus">carregando…</b></p><div class="actions"><button class="btn2" onclick="secTotpGerar()">Gerar segredo</button></div><div id="admTotpGerado" style="margin-top:12px"></div><label>Código do autenticador</label><input id="admTotpCodigo" class="codeinput" inputmode="numeric" maxlength="6" autocomplete="one-time-code"><div class="actions"><button class="btn" onclick="secTotpAtivar()">Ativar 2FA</button><button class="btn2" onclick="secTotpDesativar()">Desativar 2FA</button></div></div>':'')+'</div>'
  +'<div class="card"><h3>Backup verificado</h3><p class="mut">'+(backup?('Última verificação: '+esc(new Date(backup.quando).toLocaleString('pt-BR'))+' · '+backup.chaves+' grupo(s) de dados · integridade conferida.'):'Ainda não testado neste aparelho.')+'</p><div class="actions"><button class="btn" onclick="secBackupTestar(\''+prefix+'\')">Testar backup agora</button></div><div id="'+prefix+'SecBackupResultado" style="margin-top:12px"></div></div>'
  +'<div class="card"><h3>Velocidade no celular</h3><p class="mut">Layout leve, imagens limitadas, botões de toque grandes e sem rolagem lateral. '+(vel?('Última medição local: '+vel.ms+' ms para montar a tela.'):'')+'</p><div class="actions"><button class="btn2" onclick="secVelocidadeTestar(\''+prefix+'\')">Medir agora</button></div><div id="'+prefix+'SecVelocidadeResultado" style="margin-top:12px"></div></div>'
  +'<div class="card"><h3>SEO local — Poços e região</h3><label>Cidade/região</label><input id="'+prefix+'SecSeoCidade" value="'+esc(seo.cidade)+'"><label>Termos principais</label><input id="'+prefix+'SecSeoTermos" value="'+esc(seo.termos)+'"><p class="mut">Título, descrição, dados estruturados, empresas, cupons e vitrine preparados para busca local.</p><div class="actions"><button class="btn" onclick="secSeoSalvar(\''+prefix+'\')">Salvar SEO local</button></div></div>'
  +'</div>'
  +'<div class="card" style="margin-top:16px"><h3>Empresas, cupons e vitrine</h3><p class="mut">WhatsApp direto para o cliente chamar a empresa e painel editável para o dono atualizar tudo.</p><div class="actions">'+atalhos+'</div></div>'
- +'<div class="card" style="margin-top:16px"><h3>Logs de acesso e ações</h3><p class="mut">Trilha de auditoria no backend, sem senhas nem códigos.</p>'+secLogsHtml()+'<div class="actions"><button class="btn2" onclick="secLogsLimpar()">Limpar logs</button></div></div>';
+ +'<div class="card" style="margin-top:16px"><h3>Logs de acesso e ações</h3>'+(adm?'<div id="admLogsReais"><p class="mut">Carregando logs do servidor…</p></div><div class="actions"><button class="btn2" onclick="secAdmSegurancaCarregar()">Atualizar logs</button></div>':secLogsHtml())+'</div>';
+ if(adm)setTimeout(secAdmSegurancaCarregar,50);
+}
+
+async function secAdmSegurancaCarregar(){
+ var st=$('admTotpStatus'),logsEl=$('admLogsReais'),rateEl=$('admSecRateStatus');
+ var r=await vtApi('/api/auth',{method:'POST',body:{acao:'adm_seguranca'}});
+ if(!r||!r.data||!r.data.ok){if(st)st.textContent='indisponível (entre pelo backend)';if(logsEl)logsEl.innerHTML='<p class="mut">Logs do servidor indisponíveis nesta sessão.</p>';return;}
+ if(st)st.textContent=r.data.totpAtivo?'ativado':'desativado';
+ if(rateEl&&r.data.rate)rateEl.innerHTML='Rate-limit no servidor: <b>'+r.data.rate.falhas+'/'+r.data.rate.limite+' falhas</b> do seu IP · '+(r.data.rate.bloqueado?'<b>bloqueado</b>':'liberado')+' · janela de '+r.data.rate.janelaMin+' minutos.';
+ if(logsEl){
+  var logs=r.data.logs||[];
+  logsEl.innerHTML=logs.length?'<div class="loglist">'+logs.map(function(l){return '<div class="logitem"><b>'+esc(l.acao)+'</b>'+(l.usuario_id?' · '+esc(l.usuario_id):'')+(l.ip?' · '+esc(l.ip):'')+'<br><small>'+esc(l.criado_em||'')+'</small></div>';}).join('')+'</div>':'<p class="mut">Nenhum log no servidor ainda.</p>';
+ }
+}
+async function secTotpGerar(){
+ var r=await vtApi('/api/auth',{method:'POST',body:{acao:'adm_totp_gerar'}});
+ var el=$('admTotpGerado');
+ if(!r||!r.data||!r.data.ok){toast('Não foi possível gerar o segredo');return;}
+ var agrupado=String(r.data.segredo).replace(/(.{4})/g,'$1 ').trim();
+ if(el)el.innerHTML='<div class="okbox" style="display:block"><b>Adicione no autenticador</b> (Google Authenticator, Authy etc.) e depois confirme com o código abaixo.<br><br>Chave manual:<br><b style="word-break:break-all">'+esc(agrupado)+'</b><br><br><a class="btn2" href="'+esc(r.data.otpauth)+'">Abrir no autenticador</a><br><small class="mut">Guarde esta chave em local seguro; ela não será mostrada de novo.</small></div>';
+ secLog('2FA ADM','Segredo TOTP gerado');
+}
+async function secTotpAtivar(){
+ var codigo=$('admTotpCodigo')?$('admTotpCodigo').value.trim():'';
+ var r=await vtApi('/api/auth',{method:'POST',body:{acao:'adm_totp_ativar',codigo:codigo}});
+ if(r&&r.data&&r.data.ok){toast('2FA ativado');if($('admTotpGerado'))$('admTotpGerado').innerHTML='';secAdmSegurancaCarregar();}
+ else toast('Código inválido — gere o segredo e tente de novo');
+}
+async function secTotpDesativar(){
+ var codigo=$('admTotpCodigo')?$('admTotpCodigo').value.trim():'';
+ var r=await vtApi('/api/auth',{method:'POST',body:{acao:'adm_totp_desativar',codigo:codigo}});
+ if(r&&r.data&&r.data.ok){toast('2FA desativado');secAdmSegurancaCarregar();}
+ else toast('Código inválido para desativar');
 }
 function secRenderAmbos(){secRender('cli');secRender('adm');}
 function secRateResetDemo(){secRateSucesso('cliente');secRateSucesso('adm');secLog('Rate-limit','Bloqueio limpo manualmente');secRenderAmbos();toast('Bloqueio limpo');}
@@ -1956,28 +1988,38 @@ async function doAdmLogin(e){
  var user=$('admUser').value.trim().toLowerCase(),senha=$('admSenha').value;
  var ok=false;
  var apiAdm=await vtApi('/api/auth',{method:'POST',body:{acao:'adm',usuario:user,senha:senha,turnstileToken:secTurnstileToken('admCaptcha')}});
+ if(apiAdm&&apiAdm.data&&apiAdm.data.precisa2fa&&apiAdm.data.desafio){
+  secAdmPendente={desafio:apiAdm.data.desafio,exp:Date.now()+5*60*1000,tentativas:0};
+  $('admSenha').value='';secCaptchaReset('admCaptcha');
+  if($('admLoginForm'))$('admLoginForm').style.display='none';
+  if($('adm2faForm'))$('adm2faForm').style.display='block';
+  if($('adm2faCodigo'))$('adm2faCodigo').focus();
+  return false;
+ }
  if(apiAdm&&apiAdm.data&&apiAdm.data.ok&&apiAdm.data.token){try{localStorage.setItem(VT_API_TOKEN_KEY,apiAdm.data.token);}catch(e){}ok=true;}
+ else if(apiAdm){ok=false;}
  else{try{localStorage.removeItem(VT_API_TOKEN_KEY);}catch(e){}ok=user===SEC_ADM_USER&&secIgual(secHashAdm(senha),SEC_ADM_HASH);}
  $('admSenha').value='';secCaptchaReset('admCaptcha');
  if(!ok){secRateFalha('adm');secLog('Login ADM','Tentativa recusada');secErroGenerico('admErro');return false;}
  secAdmPendente=null;secRateSucesso('adm');
  localStorage.setItem('vendetudo_adm_sessao',JSON.stringify({user:SEC_ADM_USER,auth:'senha',desde:Date.now(),exp:Date.now()+12*60*60*1000}));
- secLog('Login ADM','Acesso autorizado (2FA opcional desligado até TOTP)');
+ secLog('Login ADM','Acesso autorizado');
  enterAdm();vtApiPull();toast('Bem-vindo ao ADM, Patrick');return false;
 }
-function doAdm2fa(e){
+async function doAdm2fa(e){
  e.preventDefault();secLimparErro('adm2faErro');
- if(!secAdmPendente||secAdmPendente.exp<=Date.now()){
-  secLog('2FA ADM','Código expirado ou ausente');showAdmLogin();secErroGenerico('admErro');return false;
+ if(!secAdmPendente||!secAdmPendente.desafio||secAdmPendente.exp<=Date.now()){
+  secLog('2FA ADM','Desafio expirado ou ausente');showAdmLogin();secErroGenerico('admErro');return false;
  }
  var codigo=$('adm2faCodigo').value.trim();
- if(!secIgual(secSha256('vendetudo-2fa:'+codigo),secAdmPendente.hash)){
-  secAdmPendente.tentativas++;
-  secLog('2FA ADM','Código recusado');
+ var api=await vtApi('/api/auth',{method:'POST',body:{acao:'adm_2fa',desafio:secAdmPendente.desafio,codigo:codigo}});
+ if(!api||!api.data||!api.data.ok||!api.data.token){
+  secAdmPendente.tentativas++;secLog('2FA ADM','Código recusado');
   if(secAdmPendente.tentativas>=3){secRateFalha('adm');showAdmLogin();secErroGenerico('admErro');}
   else secErroGenerico('adm2faErro');
   return false;
  }
+ try{localStorage.setItem(VT_API_TOKEN_KEY,api.data.token);}catch(e){}
  secAdmPendente=null;secRateSucesso('adm');
  localStorage.setItem('vendetudo_adm_sessao',JSON.stringify({user:SEC_ADM_USER,auth:'2fa',desde:Date.now(),exp:Date.now()+12*60*60*1000}));
  secLog('Login ADM','Acesso autorizado com 2FA');
