@@ -347,6 +347,7 @@ ul{line-height:1.85;color:var(--ink2);padding-left:20px;margin:10px 0}
 <button data-p="agentes" onclick="go('agentes',this)"> Agentes de IA</button>
 <button data-p="whitelabel" onclick="go('whitelabel',this)"> White Label / Revenda</button>
 <button data-p="infra" onclick="go('infra',this)"> Infraestrutura e Suporte</button>
+<button data-p="agencia" onclick="go('agencia',this)"> Diagnóstico e Entrega</button>
 <button data-p="config" onclick="go('config',this)"> Configurações</button>
 </nav>
 <p class="tag" style="margin-top:20px">Piloto navegável — dados de exemplo, nada é cobrado.</p>
@@ -820,6 +821,7 @@ ul{line-height:1.85;color:var(--ink2);padding-left:20px;margin:10px 0}
 </div>
 </section>
 
+<section class="page" id="page-agencia"><h2>Diagnóstico e Entrega</h2><p class="sub">Diagnóstico com evidência, apresentação revisada, jornada do cliente e comprovação de resultados.</p><div id="cliAgenciaRoot"></div></section>
 <section class="page" id="page-config">
 <h2>Configurações</h2>
 <div class="card"><label>Nome do negócio</label><input id="cNome" value="Minha Loja">
@@ -871,7 +873,8 @@ ul{line-height:1.85;color:var(--ink2);padding-left:20px;margin:10px 0}
  <button onclick="admGo('agentes',this)"> Agentes de IA</button>
  <button onclick="admGo('whitelabel',this)"> White Label</button>
  <button onclick="admGo('infra',this)"> Infraestrutura</button>
- <button onclick="admGo('config',this)"> Plataforma</button>
+ <button onclick="admGo('agencia',this)"> Diagnóstico e Entrega</button>
+<button onclick="admGo('config',this)"> Plataforma</button>
  </div>
 
  <section class="admpage on" id="adm-geral">
@@ -1139,6 +1142,7 @@ ul{line-height:1.85;color:var(--ink2);padding-left:20px;margin:10px 0}
 </div>
 </section>
 
+<section class="admpage" id="adm-agencia"><h2>Diagnóstico e Entrega — plataforma</h2><p class="sub">Cotas, diagnósticos, apresentações, entregas e resultados sob seu comando.</p><div id="admAgenciaRoot"></div></section>
  <section class="admpage" id="adm-config">
  <div class="card"><h3>Configurações da plataforma</h3>
  <label>Nome da plataforma</label><input id="admCfgNome" value="VendeTudo">
@@ -2018,5 +2022,70 @@ function simRenderAll(recriar){
  });
 }
 document.addEventListener('DOMContentLoaded',function(){crmRenderAll();simRenderAll(true);});
+
+
+/* ===== Diagnóstico e Entrega (agência) ===== */
+function agGet(){try{return JSON.parse(localStorage.getItem('vendetudo_agencia_v1')||'null')||{empresa:'Empresa Exemplo',cidade:'Poços de Caldas/MG',notas:{site:62,instagram:48,google:71,concorrentes:55,anuncios:40},ev:{site:'Site abre no celular, sem botão WhatsApp visível',instagram:'Perfil ativo, pouca constância de posts',google:'Avaliações boas, respostas irregulares',concorrentes:'Concorrentes anunciando na região',anuncios:'Sem campanha ativa conferida'},verif:{site:true,instagram:true,google:true,concorrentes:false,anuncios:false},revisado:false,linkAtivo:false,briefing:'Objetivo: mais pedidos no WhatsApp. Público: bairro e cidade.',calendario:['Seg: bastidores','Qua: oferta','Sex: depoimento'],tarefas:[['Briefing',true],['Calendário editorial',true],['Artes da semana',false],['Vídeo Reels',false]],resultados:'',mostrar:{alcance:true,leads:true,vendas:true,custo:false},cotas:{clientes:10,diagnosticos:20,empresas:30,textos:100,artes:60,narracoes:20,videos:12},trial48:false};}catch(_){return{};}}
+function agSet(d){localStorage.setItem('vendetudo_agencia_v1',JSON.stringify(d));}
+var agFrentes=[['site','Site'],['instagram','Instagram'],['google','Google / avaliações'],['concorrentes','Concorrentes'],['anuncios','Anúncios']];
+function agRender(root,adm){
+ var el=$(root);if(!el)return;var d=agGet();var pre=adm?'admAg':'cliAg';
+ var media=Math.round(agFrentes.reduce(function(a,f){return a+Number(d.notas[f[0]]||0);},0)/5);
+ var h='';
+ h+='<div class="card"><h3>1) Diagnóstico da empresa — nota '+media+'/100</h3>';
+ h+='<label>Empresa</label><input id="'+pre+'Empresa" value="'+esc(d.empresa)+'"><label>Cidade</label><input id="'+pre+'Cidade" value="'+esc(d.cidade)+'">';
+ agFrentes.forEach(function(f){
+   h+='<div style="border-top:1px solid #e2e8f0;padding:12px 0"><b>'+f[1]+' — '+d.notas[f[0]]+'/100</b> '+(d.verif[f[0]]?'<span class="badge b-ok">verificado</span>':'<span class="badge b-trial">não verificado</span>');
+   h+='<div style="height:10px;background:#e2e8f0;border-radius:99px;margin:8px 0"><div style="height:10px;width:'+d.notas[f[0]]+'%;background:linear-gradient(90deg,#059669,#0284c7);border-radius:99px"></div></div>';
+   h+='<label>Nota (0-100)</label><input type="number" min="0" max="100" id="'+pre+'Nota_'+f[0]+'" value="'+d.notas[f[0]]+'">';
+   h+='<label>Evidência</label><input id="'+pre+'Ev_'+f[0]+'" value="'+esc(d.ev[f[0]])+'">';
+   h+='<label><input type="checkbox" id="'+pre+'Ver_'+f[0]+'" '+(d.verif[f[0]]?'checked':'')+' style="width:auto"> Conferi esta frente</label></div>';
+ });
+ h+='<p><button class="btn" onclick="agSalvar(\''+pre+'\','+adm+')">Salvar diagnóstico</button> ';
+ h+='<button class="btn2" onclick="agRevisar(\''+pre+'\','+adm+')">'+(d.revisado?'Revisado ✓ — revisar de novo':'Revisar e aprovar antes de enviar')+'</button></p>';
+ h+='<p class="mut">Frente sem conferência aparece como <b>não verificado</b> para o cliente. Nada é enviado sem revisão.</p></div>';
+ h+='<div class="card"><h3>2) Apresentação e planejamento</h3>';
+ h+='<p class="mut">Prévia gerada do diagnóstico revisado: nota '+media+'/100, pontos fortes, correções e plano de 30 dias.</p>';
+ h+='<p>Link público simulado (sem login): <b>vendetudo.site/apresentacao/'+esc(d.empresa.toLowerCase().replace(/[^a-z0-9]+/g,'-'))+'</b> — '+(d.linkAtivo?'<span class="badge b-ok">ativo</span>':'<span class="badge b-off">desativado</span>')+'</p>';
+ h+='<p><button class="btn" onclick="agLink('+(adm)+')">'+(d.linkAtivo?'Desativar link':'Ativar link')+'</button> ';
+ h+='<button class="btn2" onclick="toast(\'PDF simulado — produção gera o arquivo da versão revisada\')">Baixar PDF (simulado)</button></p>';
+ h+='<p class="mut">O cliente vê <b>só a versão revisada</b>'+(d.revisado?'':' — revise o diagnóstico para liberar')+'.</p></div>';
+ h+='<div class="card"><h3>3) Jornada do cliente fechado</h3>';
+ h+='<label>Briefing</label><textarea id="'+pre+'Briefing" rows="3">'+esc(d.briefing)+'</textarea>';
+ h+='<p><b>Calendário editorial:</b> '+d.calendario.map(esc).join(' · ')+'</p>';
+ h+='<p><button class="btn2" onclick="agGerar(\''+pre+'\')">Gerar legendas e roteiros (simulado)</button></p><div id="'+pre+'Gerado" class="mut"></div>';
+ h+='<p class="mut">Cotas do plano: textos '+d.cotas.textos+' · artes '+d.cotas.artes+' · narrações '+d.cotas.narracoes+' · vídeos Reels '+d.cotas.videos+' (simulados no piloto).</p>';
+ d.tarefas.forEach(function(t,i){h+='<label><input type="checkbox" '+(t[1]?'checked':'')+' onchange="agTarefa('+i+',this.checked,'+adm+')" style="width:auto"> '+esc(t[0])+'</label><br>';});
+ h+='<p><button class="btn" onclick="agSalvarJornada(\''+pre+'\','+adm+')">Salvar jornada</button></p></div>';
+ h+='<div class="card"><h3>4) Comprovar resultados</h3>';
+ h+='<label>Importar exportação de anúncios (cole o texto)</label><textarea id="'+pre+'Imp" rows="3" placeholder="Ex.: Alcance 12.400 · Cliques 830 · Leads 96 · Vendas 31">'+esc(d.resultados)+'</textarea>';
+ h+='<p><button class="btn2" onclick="toast(\'Print simulado — produção lê a imagem e confere os números\')">Enviar print (simulado)</button> ';
+ h+='<button class="btn" onclick="agImportar(\''+pre+'\','+adm+')">Importar e montar painel</button></p>';
+ h+='<p><b>Painel de resultados por link:</b> vendetudo.site/resultados/'+esc(d.empresa.toLowerCase().replace(/[^a-z0-9]+/g,'-'))+'</p>';
+ ['alcance','leads','vendas','custo'].forEach(function(k){h+='<label><input type="checkbox" '+(d.mostrar[k]?'checked':'')+' onchange="agMostrar(\''+k+'\',this.checked,'+adm+')" style="width:auto"> Cliente vê: '+k+'</label><br>';});
+ if(d.resultados)h+='<p class="mut">Importado: '+esc(d.resultados)+'</p>';
+ h+='</div>';
+ h+='<div class="card"><h3>5) Uma assinatura no lugar de várias ferramentas</h3>';
+ h+='<p class="mut">Diagnóstico, apresentação, conteúdo, anúncios, CRM, WhatsApp e resultados em uma só assinatura — sem pagar ferramenta separada para cada frente.</p>';
+ h+='<p><b>Cotas do plano:</b> clientes '+d.cotas.clientes+' · diagnósticos '+d.cotas.diagnosticos+' · empresas '+d.cotas.empresas+' · textos '+d.cotas.textos+' · artes '+d.cotas.artes+' · narrações '+d.cotas.narracoes+' · vídeos '+d.cotas.videos+'</p>';
+ if(adm){
+   ['clientes','diagnosticos','empresas','textos','artes','narracoes','videos'].forEach(function(k){h+='<label>Cota '+k+'</label><input type="number" min="0" id="admAgCota_'+k+'" value="'+d.cotas[k]+'">';});
+   h+='<p><button class="btn" onclick="agSalvarCotas()">Salvar cotas</button></p>';
+ }
+ h+='<p><button class="btn" onclick="agTrial('+(adm)+')">'+(d.trial48?'Teste de 48h ativo (simulado) ✓':'Começar teste grátis de 48h (simulado)')+'</button></p></div>';
+ el.innerHTML=h;
+}
+function agSalvar(pre,adm){var d=agGet();d.empresa=$(pre+'Empresa').value.trim()||d.empresa;d.cidade=$(pre+'Cidade').value.trim();agFrentes.forEach(function(f){d.notas[f[0]]=Math.max(0,Math.min(100,Number($(pre+'Nota_'+f[0]).value||0)));d.ev[f[0]]=$(pre+'Ev_'+f[0]).value.trim();d.verif[f[0]]=$(pre+'Ver_'+f[0]).checked;});d.revisado=false;agSet(d);agRenderAmbos();toast('Diagnóstico salvo — revise antes de enviar');}
+function agRevisar(pre,adm){agSalvar(pre,adm);var d=agGet();d.revisado=true;agSet(d);agRenderAmbos();toast('Versão revisada aprovada para o cliente ver');}
+function agLink(adm){var d=agGet();if(!d.revisado&&!d.linkAtivo){toast('Revise o diagnóstico antes de ativar o link');return;}d.linkAtivo=!d.linkAtivo;agSet(d);agRenderAmbos();toast(d.linkAtivo?'Link da apresentação ativo (simulado)':'Link desativado');}
+function agGerar(pre){$(pre+'Gerado').innerHTML='<b>Legenda:</b> Seu negócio merece ser visto. Chama no WhatsApp e pede o seu.<br><b>Roteiro Reels (15s):</b> problema → bastidores → oferta → chama no WhatsApp.';}
+function agTarefa(i,v,adm){var d=agGet();d.tarefas[i][1]=v;agSet(d);}
+function agSalvarJornada(pre,adm){var d=agGet();d.briefing=$(pre+'Briefing').value.trim();agSet(d);toast('Jornada salva');}
+function agImportar(pre,adm){var d=agGet();d.resultados=$(pre+'Imp').value.trim();agSet(d);agRenderAmbos();toast('Resultados importados para o painel (simulado)');}
+function agMostrar(k,v,adm){var d=agGet();d.mostrar[k]=v;agSet(d);toast('Visibilidade atualizada: '+k);}
+function agSalvarCotas(){var d=agGet();['clientes','diagnosticos','empresas','textos','artes','narracoes','videos'].forEach(function(k){d.cotas[k]=Math.max(0,Number($('admAgCota_'+k).value||0));});agSet(d);agRenderAmbos();toast('Cotas salvas');}
+function agTrial(adm){var d=agGet();d.trial48=true;agSet(d);agRenderAmbos();toast('Teste grátis de 48h iniciado (simulado, sem cobrança)');}
+function agRenderAmbos(){agRender('cliAgenciaRoot',false);agRender('admAgenciaRoot',true);}
+agRenderAmbos();
 
 </script></body></html>
