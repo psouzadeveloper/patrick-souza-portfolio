@@ -79,6 +79,33 @@ ul{line-height:1.9;color:#334155;padding-left:20px}.warn{background:#FFFBEB;bord
 .mini{padding:8px 13px;font-size:13px}
 select.mini{width:auto;margin:0;padding:8px}
 .b-off{background:#F1F5F9;color:#64748B}.b-trial{background:#FEF3C7;color:#B45309}
+
+.lpmodelos{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:16px}
+.lpmodelo{background:#fff;border:2px solid var(--line);border-radius:18px;padding:16px;cursor:pointer;text-align:left;font-weight:800;color:#334155}
+.lpmodelo.on{border-color:var(--acc);background:#ECFDF5;color:#065F46}
+.lpmodelo .icon{display:block;margin-bottom:6px}.lpmodelo small{display:block;color:var(--mut);font-weight:600;margin-top:4px;line-height:1.45}
+.lpcores{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.lpcor{width:44px;height:44px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #CBD5E1;cursor:pointer;padding:0}
+.lpcor.on{box-shadow:0 0 0 3px #0F172A}
+.lpwrap{display:grid;grid-template-columns:minmax(300px,430px) 1fr;gap:18px;margin-top:20px;align-items:start}
+@media(max-width:980px){.lpwrap{grid-template-columns:1fr}}
+.lpprev{border:1px solid var(--line);border-radius:26px;overflow:hidden;background:#fff;box-shadow:0 18px 45px rgba(15,23,42,.10)}
+.lpbar{background:#F1F5F9;padding:10px 16px;font-size:13px;color:#475569;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.lpbar i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.lpbody{padding:30px 24px 36px;text-align:center}
+.lpbody .lpneg{font-weight:900;letter-spacing:.4px;text-transform:uppercase;font-size:13px}
+.lpbody h3{font-size:clamp(26px,4vw,38px);line-height:1.12;letter-spacing:-.5px;margin:12px 0}
+.lpbody .lpsub{color:var(--mut);font-size:17px;line-height:1.65;max-width:560px;margin:auto}
+.lpcta{display:inline-block;color:#fff;font-weight:900;padding:16px 30px;border-radius:999px;margin-top:22px;border:0;cursor:pointer;font-size:16px}
+.lpbene{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:28px;text-align:left}
+.lpbene div{background:#F8FAFC;border:1px solid var(--line);border-radius:18px;padding:16px;line-height:1.55}
+.lpoferta{margin-top:24px;border-radius:20px;padding:22px;color:#fff}
+.lpoferta .lpprice{font-size:34px;font-weight:900}
+.lpprova{margin-top:24px;background:#FFFBEB;border:1px solid #FDE68A;border-radius:18px;padding:18px;line-height:1.65}
+.lpfaq{margin-top:24px;text-align:left}.lpfaq details{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-top:10px;background:#fff}
+.lpfaq summary{font-weight:800;cursor:pointer}.lpfaq p{color:var(--mut);line-height:1.6}
+.lpform{max-width:420px;margin:24px auto 0;text-align:left;background:#F8FAFC;border:1px solid var(--line);border-radius:20px;padding:20px}
+[contenteditable="true"]:focus{outline:2px dashed #059669;outline-offset:3px;border-radius:6px}
 </style></head><body>
 <div id="landing"><div class="landing">
  <div class="lnav"><div class="logo">Vende<span>Tudo</span></div>
@@ -168,6 +195,7 @@ select.mini{width:auto;margin:0;padding:8px}
 <button data-p="leads" onclick="go('leads',this)">🎯 Captação de Leads</button>
 <button data-p="prospeccao" onclick="go('prospeccao',this)">🕵️ Prospecção por Nicho</button>
 <button data-p="pagamentos" onclick="go('pagamentos',this)">💳 Pagamentos</button>
+<button data-p="landing" onclick="go('landing',this)">✨ Landing Page com IA</button>
 <button data-p="site" onclick="go('site',this)">🌐 Site editável</button>
 <button data-p="planos" onclick="go('planos',this)">💎 Planos</button>
 <button data-p="config" onclick="go('config',this)">⚙️ Configurações</button>
@@ -414,6 +442,55 @@ select.mini{width:auto;margin:0;padding:8px}
 <table><thead><tr><th>Data</th><th>Cliente</th><th>Método</th><th>Valor</th><th>Status</th></tr></thead><tbody id="payHist"></tbody></table></div>
 </section>
 
+
+<section class="page" id="page-landing">
+<h2>Criador de Landing Page com IA</h2><p class="sub">Escolha o modelo, conte do seu negócio e a página nasce pronta pra vender.</p>
+<div class="warn"><b>Como funciona no piloto:</b> os textos são gerados por <b>regras e modelos</b> aqui no aparelho. Na produção, a geração usa <b>IA de verdade via API</b> — e publicar usa seu domínio/subdomínio real. Nada é cobrado nem publicado de verdade aqui.</div>
+
+<div class="lpmodelos" id="lpModelos">
+<button class="lpmodelo on" data-m="loja" onclick="lpModelo('loja',this)"><span class="icon">🛍️</span>Loja / Oferta<small>Produto em destaque com preço e botão de compra</small></button>
+<button class="lpmodelo" data-m="servicos" onclick="lpModelo('servicos',this)"><span class="icon">📅</span>Serviços / Agendamento<small>Serviço local com hora marcada pelo WhatsApp</small></button>
+<button class="lpmodelo" data-m="captura" onclick="lpModelo('captura',this)"><span class="icon">🎯</span>Captura de Leads<small>Isca gratuita + formulário pra coletar contato</small></button>
+<button class="lpmodelo" data-m="lancamento" onclick="lpModelo('lancamento',this)"><span class="icon">🚀</span>Lançamento<small>Novidade com urgência e lista de espera</small></button>
+<button class="lpmodelo" data-m="guia" onclick="lpModelo('guia',this)"><span class="icon">🏙️</span>Guia Local<small>Sua empresa em destaque na cidade</small></button>
+</div>
+
+<div class="lpwrap">
+<div class="card"><h3>✨ Conte pra IA</h3>
+<label>Nome do negócio</label><input id="lpNegocio" placeholder="Ex.: JG Garage Estética Automotiva">
+<label>Nicho / o que você vende</label><input id="lpNicho" placeholder="Ex.: lavagem premium e coating cerâmico">
+<label>Cidade</label><input id="lpCidade" placeholder="Ex.: Poços de Caldas/MG">
+<label>Oferta / preço</label><input id="lpOferta" placeholder="Ex.: Lavagem premium por R$ 89,90 esta semana">
+<label>WhatsApp (com DDD)</label><input id="lpWhats" placeholder="(35) 99999-9999">
+<label>Cor da página</label>
+<div class="lpcores" id="lpCores">
+<button class="lpcor on" style="background:#059669" data-c="#059669" onclick="lpCor('#059669',this)" aria-label="Verde"></button>
+<button class="lpcor" style="background:#0284C7" data-c="#0284C7" onclick="lpCor('#0284C7',this)" aria-label="Azul"></button>
+<button class="lpcor" style="background:#7C3AED" data-c="#7C3AED" onclick="lpCor('#7C3AED',this)" aria-label="Roxo"></button>
+<button class="lpcor" style="background:#DC2626" data-c="#DC2626" onclick="lpCor('#DC2626',this)" aria-label="Vermelho"></button>
+<button class="lpcor" style="background:#D97706" data-c="#D97706" onclick="lpCor('#D97706',this)" aria-label="Laranja"></button>
+<button class="lpcor" style="background:#DB2777" data-c="#DB2777" onclick="lpCor('#DB2777',this)" aria-label="Rosa"></button>
+<button class="lpcor" style="background:#0F172A" data-c="#0F172A" onclick="lpCor('#0F172A',this)" aria-label="Preto"></button>
+</div>
+<p><button class="btn" style="width:100%;font-size:16px" onclick="lpGerar()">✨ Gerar com IA</button></p>
+<p class="mut">Dica: depois de gerar, <b>toque em qualquer texto da prévia pra editar</b>. Trocar modelo ou cor regenera na hora.</p>
+<div class="actions">
+<button class="btn2" onclick="lpSalvar()">💾 Salvar landing</button>
+<button class="btn" onclick="lpPublicar()">🚀 Publicar (simulado)</button>
+</div>
+<p class="mut" id="lpStatus" style="margin-top:14px"></p>
+</div>
+
+<div>
+<div class="lpprev">
+<div class="lpbar"><i style="background:#F87171"></i><i style="background:#FBBF24"></i><i style="background:#34D399"></i><span id="lpUrl">vendetudo.site/seu-negocio</span></div>
+<div class="lpbody" id="lpPreview"></div>
+</div>
+<p class="mut" style="margin-top:12px">Prévia ao vivo — é assim que o cliente vê no celular. Botões e formulário são simulados no piloto.</p>
+</div>
+</div>
+</section>
+
 <section class="page" id="page-site">
 <h2>Site editável</h2><p class="sub">O cliente edita aviso, horário e fotos — igual ao painel da JG Garage.</p>
 <div class="grid">
@@ -571,7 +648,7 @@ let state=JSON.parse(localStorage.getItem('tudoemum')||'null')||{
 if(!Array.isArray(state.guiaEmpresas))state.guiaEmpresas=[];
 function save(){localStorage.setItem('tudoemum',JSON.stringify(state));}
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',3200);}
-const titulos={dashboard:['Dashboard','Visão geral do seu negócio hoje.'],loja:['Loja','Produtos, pedidos, estoque e Pix.'],servicos:['Serviços / Agenda','Hora marcada sem bagunça.'],clientes:['Clientes','Quem compra, agenda e volta.'],guia:['Guia Comercial Local','Empresas, cupons, vitrine e delivery da cidade.'],marketing:['Tráfego Pago','Meta Ads + Google Ads no mesmo painel.'],automacao:['Automação Direct/WhatsApp','Resposta automática com opt-in, sem spam.'],whatsapp:['Conectar WhatsApp','Número comercial oficial, fluxos e templates.'],leads:['Captação de Leads','Formulário, origem e funil em um lugar só.'],prospeccao:['Prospecção por Nicho','Oportunidades locais com abordagem 1 a 1.'],pagamentos:['Pagamentos','Pix, links, gateways e assinatura do plano.'],site:['Site editável','Edite e publique em segundos.'],planos:['Planos','Assinatura mensal, sem fidelidade.'],config:['Configurações','Dados do negócio e conexões.']};
+const titulos={dashboard:['Dashboard','Visão geral do seu negócio hoje.'],loja:['Loja','Produtos, pedidos, estoque e Pix.'],servicos:['Serviços / Agenda','Hora marcada sem bagunça.'],clientes:['Clientes','Quem compra, agenda e volta.'],guia:['Guia Comercial Local','Empresas, cupons, vitrine e delivery da cidade.'],marketing:['Tráfego Pago','Meta Ads + Google Ads no mesmo painel.'],automacao:['Automação Direct/WhatsApp','Resposta automática com opt-in, sem spam.'],whatsapp:['Conectar WhatsApp','Número comercial oficial, fluxos e templates.'],leads:['Captação de Leads','Formulário, origem e funil em um lugar só.'],prospeccao:['Prospecção por Nicho','Oportunidades locais com abordagem 1 a 1.'],pagamentos:['Pagamentos','Pix, links, gateways e assinatura do plano.'],landing:['Landing Page com IA','Modelo + IA geram sua página de vendas.'],site:['Site editável','Edite e publique em segundos.'],planos:['Planos','Assinatura mensal, sem fidelidade.'],config:['Configurações','Dados do negócio e conexões.']};
 function go(p,btn){
  document.querySelectorAll('.page').forEach(x=>x.classList.remove('on'));
  $('page-'+p).classList.add('on');
@@ -989,6 +1066,66 @@ function admWaTeste(){var w=vtGet('vendetudo_adm_whats',null);var a=vtGet('vende
  var linhas=[];if(a.cliente)linhas.push('🏪 Novo cliente: Pizzaria Forno da Praça (Pro)');if(a.paga)linhas.push('💰 Mensalidade paga: JG Garage — R$ 99');if(a.vencida)linhas.push('⚠️ Mensalidade vencida: Barbearia Navalha de Ouro');if(a.lead)linhas.push('🔥 Lead quente: pediu preço agora no WhatsApp');if(a.saldo)linhas.push('📣 Campanha sem saldo: Meta Ads de um cliente');
  $('admWaTesteBox').innerHTML='<b>VendeTudo 👑</b>'+(w&&w.conectado?' → '+esc(w.numero):' (conecte seu número pra receber de verdade)')+'<br>'+(linhas.length?linhas.join('<br>'):'Todos os avisos desligados — ligue pelo menos um.');
  toast('Mensagem de teste simulada enviada 🧪');}
+
+
+/* Criador de Landing Page com IA (piloto: geração por regras) */
+var lpEstado={modelo:'loja',cor:'#059669',gerada:false,publicada:false};
+function lpSlug(t){return String(t||'seu-negocio').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'seu-negocio';}
+function lpDados(){return{modelo:lpEstado.modelo,cor:lpEstado.cor,negocio:$('lpNegocio').value.trim(),nicho:$('lpNicho').value.trim(),cidade:$('lpCidade').value.trim(),oferta:$('lpOferta').value.trim(),whats:$('lpWhats').value.trim()};}
+function lpModelo(m,btn){lpEstado.modelo=m;document.querySelectorAll('.lpmodelo').forEach(function(b){b.classList.toggle('on',b.dataset.m===m);});if(lpEstado.gerada)lpGerar(true);}
+function lpCor(c,btn){lpEstado.cor=c;document.querySelectorAll('.lpcor').forEach(function(b){b.classList.toggle('on',b.dataset.c===c);});if(lpEstado.gerada)lpGerar(true);}
+function lpTextos(d){
+ var neg=d.negocio||'Seu Negócio',nic=d.nicho||'o que você procura',cid=d.cidade||'sua cidade',ofe=d.oferta||'Condição especial esta semana';
+ var T={
+  loja:{h:nic.charAt(0).toUpperCase()+nic.slice(1)+' com qualidade de verdade em '+cid,sub:'Na '+neg+' você encontra '+nic+' com atendimento rápido, preço justo e pagamento facilitado. Peça agora pelo WhatsApp e receba sem sair de casa.',cta:'🛍️ Quero aproveitar a oferta',bene:[['✅ Qualidade garantida','Produto conferido antes de sair da loja.'],['🚚 Entrega rápida','Receba em '+cid+' e região.'],['💳 Pague como quiser','Pix, cartão ou link de pagamento.']],faq:[['Como faço o pedido?','Toque no botão, chame no WhatsApp e finalize em minutos.'],['Vocês entregam?','Sim, em '+cid+' e região. Consulte taxa e prazo no WhatsApp.'],['Quais formas de pagamento?','Pix, cartão e link de pagamento.']]},
+  servicos:{h:nic.charAt(0).toUpperCase()+nic.slice(1)+' em '+cid+', com hora marcada',sub:'A '+neg+' cuida do seu horário sem fila e sem espera: agende pelo WhatsApp, chegue na hora e saia satisfeito. Atendimento caprichado, do jeito que você merece.',cta:'📅 Agendar meu horário',bene:[['⏰ Sem fila','Hora marcada de verdade, sem espera.'],['⭐ Capricho nos detalhes','Serviço feito com atenção em cada etapa.'],['📲 Lembrete automático','A gente te lembra antes do horário.']],faq:[['Como agendo?','Toque no botão e escolha o melhor horário no WhatsApp.'],['Posso remarcar?','Pode, sem custo, avisando com antecedência.'],['Onde vocês ficam?','Atendemos em '+cid+'. Endereço e mapa no WhatsApp.']]},
+  captura:{h:'Receba grátis: guia rápido de '+nic,sub:'A '+neg+' preparou um material gratuito pra você em '+cid+'. Deixe seu contato e receba agora no WhatsApp — sem spam, só conteúdo útil.',cta:'🎯 Quero receber grátis',bene:[['🎁 100% gratuito','Sem custo e sem compromisso.'],['📲 Direto no WhatsApp','Receba em menos de 1 minuto.'],['🔒 Seus dados protegidos','Sem spam. Cancele quando quiser.']],faq:[['É grátis mesmo?','Sim, o material é gratuito.'],['Vou receber spam?','Não. Só o material e, se quiser, novidades úteis.'],['Como recebo?','Preencha o formulário e chega no seu WhatsApp.']]},
+  lancamento:{h:'Chegou: '+nic+' na '+neg+' 🚀',sub:'Novidade em '+cid+' com condição de lançamento por tempo limitado. Entre pra lista, garanta sua vaga e seja um dos primeiros a aproveitar.',cta:'🚀 Quero garantir minha vaga',bene:[['🔥 Condição de lançamento','Preço especial só na estreia.'],['🎟️ Vagas limitadas','Turma/estoque reduzido neste primeiro lote.'],['⭐ Seja o primeiro','Quem entra na lista sai na frente.']],faq:[['Até quando vale?','Enquanto durar o lote de lançamento.'],['Como garanto minha vaga?','Toque no botão e fale com a gente no WhatsApp.'],['Posso desistir?','Pode, sem multa e sem burocracia.']]},
+  guia:{h:neg+' — destaque em '+cid,sub:'Procurando '+nic+' em '+cid+'? A '+neg+' é uma das empresas mais bem avaliadas da cidade. Veja a oferta, chame no WhatsApp e resolva hoje mesmo.',cta:'💬 Chamar no WhatsApp',bene:[['⭐ Bem avaliada','Clientes da cidade recomendam.'],['📍 Perto de você','Atendimento em '+cid+' e região.'],['🎟️ Oferta do guia','Condição especial pra quem veio pelo guia.']],faq:[['Vocês atendem minha região?','Atendemos '+cid+' e região. Confirme no WhatsApp.'],['Como uso a oferta?','Mencione que veio pelo guia ao chamar.'],['Qual o horário?','Chame no WhatsApp e confirmamos na hora.']]}
+ };
+ return T[d.modelo]||T.loja;
+}
+function lpGerar(silencioso){
+ var d=lpDados();if(!d.negocio){toast('Conte o nome do negócio pra IA gerar 🙂');$('lpNegocio').focus();return;}
+ var t=lpTextos(d),cor=d.cor;
+ var bene=t.bene.map(function(b){return '<div><b>'+esc(b[0])+'</b><br><span class="mut">'+esc(b[1])+'</span></div>';}).join('');
+ var faq=t.faq.map(function(f){return '<details><summary>'+esc(f[0])+'</summary><p>'+esc(f[1])+'</p></details>';}).join('');
+ var form=d.modelo==='captura'?'<div class="lpform"><b>Receber agora 🎯</b><label>Seu nome</label><input id="lpLeadNome" placeholder="Nome"><label>Seu WhatsApp</label><input id="lpLeadWhats" placeholder="(35) 99999-9999"><p><button class="lpcta" style="background:'+cor+';width:100%" onclick="lpLead()">'+esc(t.cta)+'</button></p><p class="mut" style="font-size:13px">Piloto: lead simulado, cai na aba Captação de Leads na produção.</p></div>':'';
+ $('lpPreview').innerHTML=
+  '<div class="lpneg" style="color:'+cor+'" contenteditable="true">'+esc(d.negocio)+'</div>'
+  +'<h3 contenteditable="true">'+esc(t.h)+'</h3>'
+  +'<p class="lpsub" contenteditable="true">'+esc(t.sub)+'</p>'
+  +(d.modelo==='captura'?form:'<p><button class="lpcta" style="background:'+cor+'" onclick="lpCta()">'+esc(t.cta)+'</button></p>')
+  +'<div class="lpbene">'+bene+'</div>'
+  +'<div class="lpoferta" style="background:linear-gradient(135deg,'+cor+',#0F172A)"><div>Oferta em destaque</div><div class="lpprice" contenteditable="true">'+esc(d.oferta||'Condição especial esta semana')+'</div><div>Chame agora e garanta a sua 👇</div></div>'
+  +'<div class="lpprova">⭐⭐⭐⭐⭐<br><span contenteditable="true">“Atendimento nota dez, recomendo de olhos fechados!” — cliente de '+esc(d.cidade||'nossa cidade')+' (depoimento de exemplo, troque pelo seu)</span></div>'
+  +'<div class="lpfaq"><h3 style="text-align:center">Perguntas frequentes</h3>'+faq+'</div>'
+  +'<p><button class="lpcta" style="background:'+cor+'" onclick="lpCta()">'+esc(t.cta)+'</button></p>'
+  +'<p class="mut" style="font-size:13px">Feito com VendeTudo · '+esc(d.negocio)+(d.cidade?' · '+esc(d.cidade):'')+'</p>';
+ $('lpUrl').textContent='vendetudo.site/'+lpSlug(d.negocio);
+ lpEstado.gerada=true;
+ if(!silencioso)toast('Landing gerada ✨ Toque nos textos pra editar');
+}
+function lpCta(){var d=lpDados();toast(d.whats?'Abriria o WhatsApp '+d.whats+' com mensagem pronta (simulado)':'Preencha seu WhatsApp no formulário 🙂');}
+function lpLead(){toast('Lead capturado 🎯 (simulado — na produção cai na aba Leads)');}
+function lpSalvar(){var d=lpDados();if(!lpEstado.gerada){toast('Gere a landing primeiro ✨');return;}
+ d.html=$('lpPreview').innerHTML;d.salvaEm=new Date().toISOString();
+ vtSet('vendetudo_landing',d);
+ $('lpStatus').innerHTML='💾 Salva neste aparelho. Link: <b>vendetudo.site/'+lpSlug(d.negocio)+'</b>';
+ toast('Landing salva ✅');}
+function lpPublicar(){var d=lpDados();if(!lpEstado.gerada){toast('Gere a landing primeiro ✨');return;}
+ lpSalvar();lpEstado.publicada=true;
+ $('lpStatus').innerHTML='🚀 <b>Publicada (simulado):</b> vendetudo.site/'+lpSlug(d.negocio)+'<br>Na produção, esse link abre de verdade e pode usar seu domínio próprio.';
+ toast('Landing publicada 🚀 (simulado)');}
+function lpRestaurar(){var d=vtGet('vendetudo_landing',null);if(!d)return;
+ lpEstado.modelo=d.modelo||'loja';lpEstado.cor=d.cor||'#059669';
+ $('lpNegocio').value=d.negocio||'';$('lpNicho').value=d.nicho||'';$('lpCidade').value=d.cidade||'';$('lpOferta').value=d.oferta||'';$('lpWhats').value=d.whats||'';
+ document.querySelectorAll('.lpmodelo').forEach(function(b){b.classList.toggle('on',b.dataset.m===lpEstado.modelo);});
+ document.querySelectorAll('.lpcor').forEach(function(b){b.classList.toggle('on',b.dataset.c===lpEstado.cor);});
+ if(d.html){$('lpPreview').innerHTML=d.html;$('lpUrl').textContent='vendetudo.site/'+lpSlug(d.negocio);lpEstado.gerada=true;
+  $('lpStatus').innerHTML='💾 Landing salva carregada: <b>vendetudo.site/'+lpSlug(d.negocio)+'</b>';}}
+lpRestaurar();
+if(!lpEstado.gerada)$('lpPreview').innerHTML='<div style="padding:34px 10px"><div style="font-size:52px">✨</div><h3>Sua página nasce aqui</h3><p class="lpsub">Escolha o modelo, conte do seu negócio ao lado e toque em <b>Gerar com IA</b>.</p></div>';
 
 renderWhatsCliente();renderAdmWhats();
 renderAds();renderCampanhas();renderFluxos();renderLeads();buscarProspeccao();renderGateways();renderPayHist();renderAssinatura();renderAdmPagamentos();
