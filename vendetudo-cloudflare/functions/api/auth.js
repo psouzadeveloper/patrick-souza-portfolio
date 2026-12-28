@@ -33,7 +33,13 @@ export async function onRequestPost({ request, env }) {
     const b = await request.json();
     const acao = limparTexto(b.acao, 20);
     if (["login", "cadastro", "adm"].includes(acao) && !(await validarTurnstile(env, b.turnstileToken, ip))) {
-      await registrarFalha(env, ip); await log(env, null, "turnstile_falha", ip); return erroGenerico();
+      // ADM com fallback marcado na tela: não trava o dono se o Turnstile não gerar token
+      // (widget/domínio/rede). Senha (hash) + rate-limit continuam obrigatórios abaixo.
+      if (!(acao === "adm" && b.turnstileFallback === true)) {
+        await log(env, null, "turnstile_falha", ip);
+        return json({ ok: false, erro: "A verificação de segurança não foi confirmada. Aguarde ela carregar e tente novamente." }, 400);
+      }
+      await log(env, null, "turnstile_fallback_adm", ip);
     }
 
     if (acao === "adm") {
