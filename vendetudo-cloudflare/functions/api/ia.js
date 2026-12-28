@@ -25,7 +25,7 @@ export async function onRequestPost({ request, env }) {
   try {
     const b = await request.json();
     const tipo = limparTexto(b.tipo, 20) || "assistente";
-    const prompt = limparTexto(b.prompt, 2000);
+    const prompt = limparTexto(b.prompt, 4000);
     const contexto = limparTexto(b.contexto, 2000);
     if (!prompt) return erroGenerico();
 
@@ -46,6 +46,8 @@ export async function onRequestPost({ request, env }) {
       assistente: "Você é o assistente do VendeTudo para lojas e serviços no Brasil. Responda em português, curto e prático, usando só os números do contexto quando houver. Nunca invente vendas, preços ou resultados.",
       landing: "Você escreve textos de landing page que vende, em português do Brasil, para pequenos negócios. Entregue headline, subtítulo, 3 benefícios, oferta e FAQ curta, sem promessas falsas.",
       agente: "Você é um agente do VendeTudo (cobrança, estoque ou fiscal). Sugira a próxima ação em português, curta, sempre com aprovação humana e opt-in quando for mensagem ao cliente.",
+      prospeccao: "Pesquise e organize oportunidades comerciais no Brasil. Responda SOMENTE JSON válido: {\"empresas\":[{\"nome\":\"\",\"nicho\":\"\",\"cidade\":\"\",\"estado\":\"\",\"instagram\":\"\",\"facebook\":\"\",\"site\":\"\",\"oportunidade\":\"\",\"score\":0,\"abordagem\":\"\"}]}. Não invente telefone/e-mail; campo desconhecido vazio e marque oportunidade como a confirmar.",
+      produto: "Identifique o produto e responda SOMENTE JSON válido: {\"nome\":\"\",\"categoria\":\"\",\"descricao\":\"\",\"especificacoes\":\"\",\"preco_sugerido\":0,\"custo_sugerido\":0}. Preço em reais, estimativa editável.",
       texto: "Escreva em português do Brasil, claro e profissional.",
     }[tipo] || "Responda em português do Brasil, curto e prático.";
 
@@ -53,7 +55,12 @@ export async function onRequestPost({ request, env }) {
     if (contexto) mensagens.push({ role: "user", content: "Contexto da operação:\n" + contexto });
     mensagens.push({ role: "user", content: prompt });
 
-    const r = await env.AI.run(MODELO, { messages: mensagens, max_tokens: 600 });
+    let r;
+    if (b.imagem_base64 && tipo === "produto") {
+      try { const bytes = Uint8Array.from(atob(String(b.imagem_base64).slice(0, 4000000)), c => c.charCodeAt(0));
+        r = await env.AI.run("@cf/meta/llama-3.2-11b-vision-instruct", { messages: mensagens, image: [...bytes], max_tokens: 600 });
+      } catch { r = await env.AI.run(MODELO, { messages: mensagens, max_tokens: 600 }); }
+    } else r = await env.AI.run(MODELO, { messages: mensagens, max_tokens: 900 });
     const texto = String((r && (r.response || r.result || r.text)) || "").trim();
     if (!texto) return json({ ok: false, erro: "A IA não respondeu agora. Tente novamente.", codigo: "ia_vazia" }, 502);
 
