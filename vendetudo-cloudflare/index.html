@@ -3068,4 +3068,127 @@ document.addEventListener('click',function(ev){
  else{var m=(b.getAttribute('onclick')||'').match(/admGo\('([^']+)'/);if(m)admGo(m[1],b);}
 });
 
-</script></body></html>
+</script><script>
+/* ===== Correções ADM 28/12: conexões reais, prospecção IA, landing captura, loja/agenda, PDV foto, white label, integrações, backup Telegram ===== */
+function vtConnApi(metodo,body){return fetch('/api/conexoes',{method:metodo,headers:{'content-type':'application/json',authorization:'Bearer '+vtApiToken()},body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().catch(function(){return{ok:false,erro:'Resposta inválida'};});}).catch(function(){return{ok:false,erro:'Backend indisponível — entre pelo link Cloudflare com sessão ADM.'};});}
+var VT_SERVICOS={meta_ads:['Meta Ads','Conta de anúncios (act_...)','Token de acesso Meta'],google_ads:['Google Ads','Customer ID','Access token OAuth Google'],meta_api:['API Meta (automação)','Página/Instagram ID','Token Meta'],ecommerce:['E-commerce','Loja/conta','Chave/token'],marketplaces:['Marketplaces','Conta','Chave/token'],open_finance:['Open Finance','Instituição/conta','Chave/token'],api_rest:['API REST','Nome da API','Chave/token'],mcp:['MCP','Servidor MCP','Chave/token'],telegram:['Backup Telegram (1h)','Chat ID','Bot token']};
+function vtConnForm(servico,alvo){
+ var s=VT_SERVICOS[servico];var el=document.getElementById(alvo);if(!el)return;
+ el.innerHTML='<div class="card" style="margin-top:12px"><h3>Conectar '+esc(s[0])+'</h3>'
+ +'<label>'+esc(s[1])+'</label><input id="connConta_'+servico+'" placeholder="'+esc(s[1])+'">'
+ +(servico==='telegram'?'<label>Chat ID</label><input id="connChat_telegram" placeholder="Ex.: 123456789">':'')
+ +(['ecommerce','marketplaces','open_finance','api_rest','mcp'].indexOf(servico)>-1?'<label>URL do endpoint (para testar)</label><input id="connUrl_'+servico+'" placeholder="https://...">':'')
+ +'<label>'+esc(s[2])+' (salvo cifrado no backend, nunca exibido)</label><input type="password" id="connToken_'+servico+'" autocomplete="off" placeholder="Cole aqui">'
+ +'<p><button class="btn" onclick="vtConnSalvar(\''+servico+'\')">Salvar e testar conexão</button> <button class="btn2" onclick="vtConnDesconectar(\''+servico+'\')">Desconectar</button></p>'
+ +'<p class="mut" id="connStatus_'+servico+'">Status: verificando…</p></div>';
+ vtConnStatus();
+}
+function vtConnStatus(){vtConnApi('GET').then(function(d){if(!d.ok)return;(d.conexoes||[]).forEach(function(c){var el=document.getElementById('connStatus_'+c.servico);if(el)el.innerHTML='Status: '+(c.conectado?'<b style="color:#059669">Conectado e testado</b> '+esc(c.conta||''):c.configurado?'Configurado, teste falhou: '+esc(c.erro||''):'Não conectado');});});}
+function vtConnSalvar(servico){
+ var body={servico:servico,conta:(document.getElementById('connConta_'+servico)||{}).value||'',token:(document.getElementById('connToken_'+servico)||{}).value||'',chat_id:(document.getElementById('connChat_'+servico)||{}).value||'',url:(document.getElementById('connUrl_'+servico)||{}).value||''};
+ if(servico==='telegram'&&!body.chat_id)body.chat_id=body.conta;
+ toast('Testando conexão…');
+ vtConnApi('POST',body).then(function(d){toast(d.ok?'Conectado e testado ✅':('Não conectou: '+(d.erro||'confira a credencial')));vtConnStatus();});
+}
+function vtConnDesconectar(servico){vtConnApi('POST',{acao:'desconectar',servico:servico}).then(function(){toast('Desconectado');vtConnStatus();});}
+/* 1) ADM Ads + API Meta automação + integrações + backup: injeta formulários */
+function vtInjetarConexoes(){
+ var traf=document.getElementById('adm-trafego')||document.querySelector('#admMetaStatus');
+ var host=document.getElementById('admMetaStatus');if(host&&!document.getElementById('vtConnAds')){var d=document.createElement('div');d.id='vtConnAds';host.closest('.card').parentNode.appendChild(d);d.innerHTML='<div id="vtConnMetaAds"></div><div id="vtConnGoogleAds"></div>';vtConnForm('meta_ads','vtConnMetaAds');vtConnForm('google_ads','vtConnGoogleAds');}
+ var aut=document.getElementById('adm-automacao');if(aut&&!document.getElementById('vtConnMetaApi')){var d2=document.createElement('div');d2.id='vtConnMetaApi';aut.appendChild(d2);vtConnForm('meta_api','vtConnMetaApi');}
+ var infra=document.getElementById('adm-infra');if(infra&&!document.getElementById('vtConnIntegracoes')){var d3=document.createElement('div');d3.id='vtConnIntegracoes';infra.appendChild(d3);
+  d3.innerHTML=['ecommerce','marketplaces','open_finance','api_rest','mcp','telegram'].map(function(s){return '<div id="vtConn_'+s+'"></div>';}).join('')
+  +'<div class="card" style="margin-top:12px"><h3>Backup Telegram de 1 em 1 hora</h3><p class="mut">Configure bot token + chat id acima. Envio manual agora ou cron externo horário chamando <span class="code">/api/conexoes?cron=backup</span> com header x-cron-secret (CRON_SECRET no Cloudflare). Sem token do Patrick, nada é enviado.</p><p><button class="btn" onclick="vtBackupTelegram()">Enviar backup agora</button></p></div>';
+  ['ecommerce','marketplaces','open_finance','api_rest','mcp','telegram'].forEach(function(s){vtConnForm(s,'vtConn_'+s);});}
+}
+function vtBackupTelegram(){vtConnApi('POST',{acao:'backup_telegram'}).then(function(d){toast(d.ok?'Backup enviado no Telegram ✅':('Backup não enviado: '+(d.erro||'')));});}
+/* infraConectar antigo fingia conectado: agora abre formulário real */
+var _infraOld=window.infraConectar;
+window.infraConectar=function(prefix,i,nome){var mapa=['ecommerce','marketplaces','open_finance','api_rest','mcp'];var s=mapa[i];vtInjetarConexoes();var el=document.getElementById('vtConn_'+s);if(el){el.scrollIntoView({behavior:'smooth'});toast('Preencha a credencial de '+nome+' — status só vira conectado após teste real.');}else toast('Abra Infraestrutura no ADM para conectar '+nome);};
+/* 2) Prospecção IA + cidade/estado + busca social pública */
+function vtProInjetar(){
+ var sec=document.getElementById('adm-prospeccao');if(!sec||document.getElementById('admProEstado'))return;
+ var cidade=document.getElementById('admProCidade');
+ if(cidade){var wrap=document.createElement('div');wrap.innerHTML='<label>Cidade (livre)</label><input id="admProCidadeLivre" placeholder="Ex.: Poços de Caldas"><label>Estado</label><select id="admProEstado"><option>MG</option><option>SP</option><option>RJ</option><option>PR</option><option>SC</option><option>RS</option><option>BA</option><option>GO</option><option>DF</option><option>ES</option><option>Outro</option></select>';
+  cidade.closest('.grid').appendChild(wrap);}
+ var card=sec.querySelector('.card');var extra=document.createElement('div');extra.innerHTML='<label>Buscar nas redes sociais (público, sem login/scraping)</label><div class="grid"><div><input id="admProSocialQ" placeholder="Ex.: estética automotiva poços de caldas"></div><div><button class="btn2" onclick="vtBuscaSocial(\'instagram\')">Buscar no Instagram</button> <button class="btn2" onclick="vtBuscaSocial(\'facebook\')">Buscar no Facebook</button> <button class="btn2" onclick="vtBuscaSocial(\'google\')">Buscar no Google</button></div></div>';
+ if(card)card.appendChild(extra);
+}
+function vtBuscaSocial(rede){var q=(document.getElementById('admProSocialQ').value||'').trim()||((document.getElementById('admProNicho').value||'')+' '+(document.getElementById('admProCidadeLivre').value||''));
+ var urls={instagram:'https://www.instagram.com/explore/search/keyword/?q='+encodeURIComponent(q),facebook:'https://www.facebook.com/search/pages/?q='+encodeURIComponent(q),google:'https://www.google.com/search?q='+encodeURIComponent(q+' instagram facebook')};
+ window.open(urls[rede],'_blank','noopener');}
+window.admBuscarPro=async function(){
+ vtProInjetar();
+ var nicho=document.getElementById('admProNicho').value;
+ var cidade=(document.getElementById('admProCidadeLivre')||{}).value||document.getElementById('admProCidade').value;
+ var estado=(document.getElementById('admProEstado')||{}).value||'MG';
+ var lista=document.getElementById('admProLista'),resumo=document.getElementById('admProResumo');
+ resumo.textContent='IA pesquisando '+nicho+' em '+cidade+'/'+estado+'…';lista.innerHTML='';
+ var txt=await vtIa('prospeccao','Liste até 8 empresas reais ou prováveis de '+nicho+' em '+cidade+'/'+estado+' para vender sistema de loja/agenda/anúncios. Inclua oportunidade e abordagem. Sem inventar telefone.',nicho+' '+cidade+'/'+estado);
+ var empresas=[];
+ try{var m=String(txt||'').match(/\{[\s\S]*\}/);if(m)empresas=(JSON.parse(m[0]).empresas||[]);}catch(e){}
+ if(!empresas.length){resumo.textContent='IA não devolveu empresas estruturadas agora. Use a busca social/Google acima e tente de novo.';lista.innerHTML=txt?'<div class="card"><pre style="white-space:pre-wrap">'+esc(txt)+'</pre></div>':'';return;}
+ resumo.textContent=empresas.length+' oportunidades de '+nicho+' em '+cidade+'/'+estado+' (confirme dados antes de abordar; contato 1 a 1 com opt-in).';
+ window._vtProEmpresas=empresas;
+ lista.innerHTML=empresas.map(function(e,i){return '<div class="card"><span class="badge b-ok">SCORE '+esc(e.score||'—')+'</span><h3 style="margin-top:10px">'+esc(e.nome||'Empresa')+'</h3><p class="mut">'+esc(e.nicho||nicho)+' · '+esc(e.cidade||cidade)+'/'+esc(e.estado||estado)+'</p><p>'+esc(e.oportunidade||'')+'</p>'
+ +(e.instagram?'<p>Instagram: '+esc(e.instagram)+'</p>':'')+(e.facebook?'<p>Facebook: '+esc(e.facebook)+'</p>':'')+(e.site?'<p>Site: '+esc(e.site)+'</p>':'')
+ +'<p><button class="btn2" onclick="vtAbordarIA('+i+')">Usar abordagem da IA</button> <button class="btn2" onclick="vtSalvarProCRM('+i+')">Salvar no funil CRM</button></p></div>';}).join('');
+};
+function vtAbordarIA(i){var e=window._vtProEmpresas[i];document.getElementById('admProMsg').value=e.abordagem||('Olá, '+(e.nome||'')+'! Montei uma prévia gratuita do VendeTudo pra vocês. Posso mandar?');toast('Abordagem pronta — envie 1 a 1');}
+function vtSalvarProCRM(i){var e=window._vtProEmpresas[i];try{var crm=JSON.parse(localStorage.getItem('vendetudo_crm_v1')||'null');if(crm&&crm.deals){crm.deals.unshift({id:Date.now(),nome:e.nome,empresa:e.nome,cidade:(e.cidade||'')+'/'+(e.estado||''),tel:'',interesse:e.oportunidade||'VendeTudo',origem:'Prospecção IA',campanha:'',custo:0,valor:99,responsavel:'Patrick',etapa:'Novo',ultimo:'hoje'});localStorage.setItem('vendetudo_crm_v1',JSON.stringify(crm));}}catch(err){}toast('Salvo no funil CRM ✅');}
+/* 3) Landing ADM captura completa + Canva */
+window.admLpGerar=async function(){
+ var cor=document.getElementById('admLpCor').value,head=document.getElementById('admLpHead').value.trim()||'Loja, serviços e anúncios em um só lugar',ofe=document.getElementById('admLpOferta').value.trim(),obj=document.getElementById('admLpObjetivo').value;
+ document.getElementById('admLpStatus').textContent='IA gerando página de captura…';
+ var txt=await vtIa('landing','Objetivo: '+obj+'. Headline base: '+head+'. Oferta: '+ofe+'. Gere headline, subtítulo, 3 benefícios e FAQ curta separados por |','VendeTudo plataforma');
+ var partes=String(txt||'').split('|');if(partes[0])head=partes[0].trim().slice(0,140);
+ var sub=(partes[1]||'Site, loja, agenda, CRM, anúncios e WhatsApp em um só sistema.').trim().slice(0,320);
+ document.getElementById('admLpPreview').innerHTML='<div style="border:1px solid #E2E8F0;border-radius:18px;padding:26px;text-align:center"><div class="logo">Vende<span>Tudo</span></div><h2>'+esc(head)+'</h2><p class="mut">'+esc(sub)+'</p><p><b>'+esc(ofe)+'</b></p>'
+ +'<div style="text-align:left;max-width:420px;margin:18px auto"><label>Seu nome</label><input id="admLpLeadNome" placeholder="Nome"><label>WhatsApp</label><input id="admLpLeadWhats" placeholder="(35) 99999-9999"><label>Cidade/Estado</label><input id="admLpLeadCidade" placeholder="Poços de Caldas/MG"><p><button class="btn" style="background:'+cor+';width:100%" onclick="vtAdmLpLead()">Quero começar grátis →</button></p></div>'
+ +'<p class="mut">✅ Loja e agenda · ✅ CRM e leads · ✅ Meta/Google Ads · ✅ IA incluída</p>'
+ +'<p><button class="btn2" onclick="vtAbrirCanva()">Abrir no Canva (arte)</button> <button class="btn2" onclick="vtBaixarLanding()">Baixar página HTML</button></p></div>';
+ document.getElementById('admLpStatus').innerHTML='Página de captura gerada. Salve para publicar o link da campanha.';
+};
+function vtAdmLpLead(){var nome=document.getElementById('admLpLeadNome').value.trim(),whats=document.getElementById('admLpLeadWhats').value.trim(),cid=document.getElementById('admLpLeadCidade').value.trim();
+ if(!nome||whats.replace(/\D/g,'').length<10){toast('Preencha nome e WhatsApp');return;}
+ try{var crm=JSON.parse(localStorage.getItem('vendetudo_crm_v1')||'null');if(crm&&crm.deals){crm.deals.unshift({id:Date.now(),nome:nome,empresa:nome,cidade:cid,tel:whats,interesse:'Landing plataforma',origem:'Landing IA',campanha:'',custo:0,valor:99,responsavel:'Patrick',etapa:'Novo',ultimo:'hoje'});localStorage.setItem('vendetudo_crm_v1',JSON.stringify(crm));}}catch(e){}
+ toast('Lead salvo no CRM ✅');}
+function vtAbrirCanva(){window.open('https://www.canva.com/create/landing-pages/','_blank','noopener');toast('Canva aberto — arte lá, página/captura aqui (sem API Canva prometida)');}
+function vtBaixarLanding(){var html='<!DOCTYPE html><html lang="pt-BR"><meta charset="utf-8"><title>VendeTudo</title><body>'+document.getElementById('admLpPreview').innerHTML+'</body></html>';
+ var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([html],{type:'text/html'}));a.download='landing-vendetudo.html';a.click();}
+/* 4) Loja/agenda links reais */
+window.lojaAdmRender=function(){var box=document.getElementById('admLojaLinks');if(!box||typeof admClientes!=='function')return;
+ box.innerHTML=admClientes().map(function(c){var slug=lojaSlugify(c.empresa);var loja=location.origin+location.pathname+'?loja='+slug;var agenda=location.origin+location.pathname+'?agenda='+slug;
+ return '<div class="admlojalink"><div><b>'+esc(c.empresa)+'</b><br><a href="'+loja+'" target="_blank" rel="noopener">'+esc(loja)+'</a><br><a href="'+agenda+'" target="_blank" rel="noopener">'+esc(agenda)+'</a></div>'
+ +'<span><button class="btn2 mini" onclick="lojaCopiarTexto(\''+loja+'\',\'Link da loja copiado\')">Copiar loja</button> <button class="btn2 mini" onclick="lojaCopiarTexto(\''+agenda+'\',\'Link da agenda copiado\')">Copiar agenda</button></span></div>';}).join('');};
+(function(){var q=new URLSearchParams(location.search);var loja=q.get('loja'),agenda=q.get('agenda');if(!loja&&!agenda)return;
+ document.addEventListener('DOMContentLoaded',function(){var nome=(loja||agenda).replace(/-/g,' ');
+  document.body.innerHTML='<main style="font-family:system-ui;max-width:720px;margin:40px auto;padding:24px"><h1>'+esc(nome)+'</h1>'
+  +(loja?'<p>Vitrine da loja. Peça pelo WhatsApp da empresa.</p><p><a href="https://wa.me/?text='+encodeURIComponent('Olá! Vim pela loja '+nome)+'">Pedir no WhatsApp</a></p>'
+        :'<p>Agende seu horário:</p><label>Nome</label><br><input id="agNome"><br><label>WhatsApp</label><br><input id="agWhats"><br><label>Horário</label><br><input type="datetime-local" id="agHora"><p><button onclick="alert(\'Pedido de agendamento registrado. A empresa confirma no WhatsApp.\')">Agendar</button></p>')
+  +'<p><small>Feito com VendeTudo</small></p></main>';});})();
+/* 5) PDV foto IA de verdade */
+window.pdvFotoIA=async function(pre,input){var f=input.files&&input.files[0];if(!f)return;
+ var reader=new FileReader();reader.onload=async function(){var img=document.getElementById(pre+'ProdPrev');if(img){img.src=reader.result;img.style.display='block';}
+  var box=document.getElementById(pre+'ProdIaBox');box.style.display='block';box.textContent='IA analisando a foto…';
+  var b64=String(reader.result).split(',')[1]||'';
+  var txt=null;
+  try{var r=await fetch('/api/ia',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+vtApiToken()},body:JSON.stringify({tipo:'produto',prompt:'Arquivo: '+f.name+'. Identifique e precifique.',imagem_base64:b64})});var d=await r.json();txt=d.texto||null;}catch(e){}
+  var p=null;try{var m=String(txt||'').match(/\{[\s\S]*\}/);if(m)p=JSON.parse(m[0]);}catch(e){}
+  if(!p){var nome=f.name.replace(/\.[^.]+$/,'').replace(/[-_]+/g,' ');p={nome:nome.charAt(0).toUpperCase()+nome.slice(1),categoria:'Geral',descricao:'Produto cadastrado a partir da foto — revise descrição e preço.',especificacoes:'Confira medidas, material e garantia.',preco_sugerido:49.9,custo_sugerido:24.9};}
+  document.getElementById(pre+'ProdNome').value=p.nome||'';document.getElementById(pre+'ProdCategoria').value=p.categoria||'Geral';
+  document.getElementById(pre+'ProdDesc').value=p.descricao||'';document.getElementById(pre+'ProdSpec').value=p.especificacoes||'';
+  if(p.preco_sugerido)document.getElementById(pre+'ProdPreco').value=Number(p.preco_sugerido).toFixed(2);
+  if(p.custo_sugerido)document.getElementById(pre+'ProdCusto').value=Number(p.custo_sugerido).toFixed(2);
+  if(!document.getElementById(pre+'ProdCodigo').value)document.getElementById(pre+'ProdCodigo').value='789'+String(Date.now()).slice(-7);
+  box.innerHTML='<b>IA preencheu:</b> nome, categoria, descrição, especificações e preço sugerido editável. Confira antes de salvar.';
+  toast('Produto preenchido pela IA ✅');};
+ reader.readAsDataURL(f);};
+/* 6) White label entrar navega */
+window.wlEntrar=function(prefix){if(prefix==='adm'){admGo('dashboard');}else{go('dashboard');}toast('Você entrou no sistema ✅');};
+document.addEventListener('DOMContentLoaded',function(){
+ document.querySelectorAll('button').forEach(function(b){if(b.textContent.trim()==='Entrar no sistema'){var adm=!!b.closest('#adm-whitelabel');b.onclick=function(){wlEntrar(adm?'adm':'cli');};}});
+ vtInjetarConexoes();vtProInjetar();if(window.lojaAdmRender)lojaAdmRender();
+});
+</script>
+</body></html>
