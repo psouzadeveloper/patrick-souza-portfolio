@@ -162,7 +162,12 @@ select.mini{width:auto;margin:0;padding:8px}
 <button data-p="servicos" onclick="go('servicos',this)">📅 Serviços / Agenda</button>
 <button data-p="clientes" onclick="go('clientes',this)">👥 Clientes</button>
 <button data-p="guia" onclick="go('guia',this)">🏙️ Guia Comercial Local</button>
-<button data-p="marketing" onclick="go('marketing',this)">📣 Marketing ADS</button>
+<button data-p="marketing" onclick="go('marketing',this)">📣 Tráfego Pago</button>
+<button data-p="automacao" onclick="go('automacao',this)">🤖 Automação Direct/Whats</button>
+<button data-p="whatsapp" onclick="go('whatsapp',this)">💬 Conectar WhatsApp</button>
+<button data-p="leads" onclick="go('leads',this)">🎯 Captação de Leads</button>
+<button data-p="prospeccao" onclick="go('prospeccao',this)">🕵️ Prospecção por Nicho</button>
+<button data-p="pagamentos" onclick="go('pagamentos',this)">💳 Pagamentos</button>
 <button data-p="site" onclick="go('site',this)">🌐 Site editável</button>
 <button data-p="planos" onclick="go('planos',this)">💎 Planos</button>
 <button data-p="config" onclick="go('config',this)">⚙️ Configurações</button>
@@ -215,8 +220,14 @@ select.mini{width:auto;margin:0;padding:8px}
 </section>
 
 <section class="page" id="page-marketing">
-<h2>Marketing integrado</h2><p class="sub">Crie campanha no Meta Ads e Google Ads sem sair do painel.</p>
+<h2>Tráfego Pago — Meta + Google</h2><p class="sub">Crie campanha no Meta Ads e Google Ads sem sair do painel.</p>
 <div class="warn"><b>Piloto:</b> aqui você simula e estima. Nenhum anúncio é publicado e nada é gasto. Na versão real, conectar exige a conta de anúncios e o token do próprio cliente (Meta/Google), com aprovação das plataformas. Resultado de anúncio nunca é garantido.</div>
+<div class="grid">
+<div class="card"><span class="badge b-meta">META ADS</span><h3 style="margin-top:10px">Conta Meta Ads</h3><p class="mut" id="metaStatus">Não conectado (piloto)</p><button class="btn2" onclick="conectarAds('Meta')">Conectar conta Meta</button></div>
+<div class="card"><span class="badge b-google">GOOGLE ADS</span><h3 style="margin-top:10px">Conta Google Ads</h3><p class="mut" id="googleStatus">Não conectado (piloto)</p><button class="btn2" onclick="conectarAds('Google')">Conectar conta Google</button></div>
+<div class="card"><h3>Resultados (exemplo)</h3><p class="mut">Cliques <b>1.284</b> · Leads <b>109</b><br>Custo por lead <b>R$ 8,81</b> · Investido <b>R$ 960</b></p></div>
+</div>
+<div class="warn" style="margin-top:16px"><b>Produção:</b> exige conta de anúncios + token/aprovação do próprio cliente; a verba é do cliente, paga na conta dele. Nada é gasto no piloto.</div>
 <div class="grid">
 <div class="card"><span class="badge b-meta">META ADS</span><h3 style="margin-top:10px">Nova campanha Meta</h3>
 <label>Objetivo</label><select id="mObj"><option>Mensagens no WhatsApp</option><option>Vendas na loja</option><option>Leads (formulário)</option><option>Visitas ao perfil</option></select>
@@ -232,7 +243,7 @@ select.mini{width:auto;margin:0;padding:8px}
 <p><button class="btn" onclick="simular('Google')">Simular campanha Google</button></p></div>
 </div>
 <div class="card" style="margin-top:16px"><h3>Estimativa da simulação</h3><div id="estimativa" class="mut">Preencha uma campanha e toque em simular.</div></div>
-<div class="card" style="margin-top:16px"><h3>Campanhas (exemplo)</h3><table><thead><tr><th>Campanha</th><th>Plataforma</th><th>Investido</th><th>Leads</th><th>Custo/lead</th><th>Status</th></tr></thead><tbody id="campanhas"></tbody></table></div>
+<div class="card" style="margin-top:16px"><h3>Campanhas (exemplo)</h3><table><thead><tr><th>Campanha</th><th>Plataforma</th><th>Investido</th><th>Leads</th><th>Custo/lead</th><th>Status</th><th>Ação</th></tr></thead><tbody id="campanhas"></tbody></table></div>
 </section>
 
 
@@ -289,6 +300,118 @@ select.mini{width:auto;margin:0;padding:8px}
 <label>Descrição curta</label><textarea id="geDescricao" rows="3" placeholder="O que sua empresa faz, horário e diferencial..."></textarea>
 <p><button class="btn" onclick="cadastrarEmpresaGuia()">Cadastrar no guia</button></p>
 </div>
+</section>
+
+
+<section class="page" id="page-automacao">
+<h2>Automação Direct / WhatsApp</h2><p class="sub">Fluxos originais por palavra-chave, boas-vindas e menu — estilo atendimento automático, sem spam.</p>
+<div class="warn"><b>Produção:</b> só API oficial da Meta (Instagram/WhatsApp), com opt-in do cliente. Sem QR não-oficial, sem disparo em massa/blast. Palavra <b>SAIR</b> cancela na hora; <b>HUMANO</b> transfere pra você.</div>
+<div class="grid">
+<div class="card"><h3>⚡ Fluxos por palavra-chave</h3><div id="fluxos"></div>
+<label>Nova palavra-chave</label><input id="flPalavra" placeholder="Ex.: PREÇO">
+<label>Resposta automática</label><textarea id="flResposta" rows="2" placeholder="Ex.: Nossos planos começam em R$ 49/mês 😊"></textarea>
+<p><button class="btn" onclick="addFluxo()">Adicionar fluxo</button></p></div>
+<div class="card"><h3>👋 Boas-vindas + menu</h3>
+<label>Mensagem de boas-vindas</label><textarea id="autoBoas" rows="3">Olá! 👋 Que bom te ver por aqui. Como posso ajudar?</textarea>
+<label>Menu de opções</label><textarea id="autoMenu" rows="4">1️⃣ Ver serviços e preços
+2️⃣ Agendar horário
+3️⃣ Falar com humano</textarea>
+<label><input type="checkbox" id="autoFora" checked style="width:auto"> Responder fora do horário (“voltamos às 8h”)</label>
+<label><input type="checkbox" id="autoOptin" checked style="width:auto"> Pedir opt-in antes de ofertas</label>
+<p><button class="btn2" onclick="toast('Automação salva no piloto ✅')">Salvar automação</button></p></div>
+<div class="card"><h3>💬 Simular conversa</h3>
+<label>Canal</label><select id="simCanal"><option>Instagram Direct</option><option>WhatsApp</option></select>
+<label>Mensagem do cliente</label><input id="simMsg" placeholder="Ex.: PREÇO, oi, HUMANO, SAIR">
+<p><button class="btn" onclick="simularConversa()">Simular resposta</button></p>
+<div class="okbox" id="simResp">A resposta automática aparece aqui.</div></div>
+</div>
+</section>
+
+<section class="page" id="page-whatsapp">
+<h2>Conectar WhatsApp</h2><p class="sub">Seu número comercial atendendo sozinho, pela API oficial da Meta — sem risco de banir o número.</p>
+<div class="warn"><b>Produção:</b> exige app Meta aprovado, número comercial verificado, templates aprovados e backend recebendo webhook. <b>Sem QR não-oficial e sem disparo em massa/blast</b> — isso bane número. No piloto, a conexão é simulada e nada é enviado.</div>
+<div class="grid">
+<div class="card"><h3>📱 Passo a passo da conexão</h3>
+<p class="mut"><b>1.</b> Informe o número comercial e o nome que o cliente vê.<br><b>2.</b> Receba o código de verificação.<br><b>3.</b> Confirme o código.<br><b>4.</b> Pronto: fluxos e templates ativos.</p>
+<label>Número comercial (WhatsApp)</label><input id="waNumero" placeholder="(35) 99999-9999" inputmode="tel">
+<label>Nome de exibição</label><input id="waNome" placeholder="Ex.: JG Garage Estética Automotiva">
+<label>Categoria do negócio</label><select id="waCategoria"><option>Comércio / Loja</option><option>Serviços locais</option><option>Estética automotiva</option><option>Beleza / Barbearia</option><option>Alimentação / Delivery</option><option>Saúde / Clínicas</option></select>
+<p><button class="btn" onclick="waEnviarCodigo()">Enviar código de verificação</button></p>
+<div id="waCodigoBox" style="display:none"><div class="okbox" id="waCodigoMsg"></div>
+<label>Código recebido</label><input id="waCodigo" placeholder="6 dígitos" inputmode="numeric" maxlength="6">
+<p><button class="btn" onclick="waVerificar()">Confirmar e conectar</button></p></div>
+<div id="waStatus" style="margin-top:14px"></div></div>
+
+<div class="card"><h3>⚡ Fluxos ativos</h3><p class="mut">Ligue ou desligue. Valem pra quem chamar seu número.</p>
+<label><input type="checkbox" id="waFluxoBoas" checked style="width:auto" onchange="waSalvarFluxos()"> 👋 Boas-vindas + menu de opções</label>
+<label><input type="checkbox" id="waFluxoPreco" checked style="width:auto" onchange="waSalvarFluxos()"> 💲 Palavra PREÇO → serviços e valores</label>
+<label><input type="checkbox" id="waFluxoAgendar" checked style="width:auto" onchange="waSalvarFluxos()"> 📅 Palavra AGENDAR → horários livres</label>
+<label><input type="checkbox" id="waFluxoFora" checked style="width:auto" onchange="waSalvarFluxos()"> 🌙 Fora do horário → “voltamos às 8h”</label>
+<label><input type="checkbox" id="waFluxoHumano" checked style="width:auto" onchange="waSalvarFluxos()"> 🙋 HUMANO → transfere pra você</label>
+<div class="okbox" style="margin-top:14px"><b>Opt-in sempre:</b> só recebe oferta quem autorizou. <b>SAIR</b> cancela na hora. <b>HUMANO</b> chama uma pessoa. Sem lista comprada, sem blast.</div></div>
+
+<div class="card"><h3>🕐 Janela de 24 horas</h3>
+<p class="mut">Quando o cliente te chama, abre uma <b>janela de 24h</b> pra conversar livremente, sem custo de template.</p>
+<p class="mut">Passou de 24h sem ele responder? Só dá pra retomar com <b>template aprovado pela Meta</b> (lembrete, cobrança, confirmação) — e ele pode responder e reabrir a janela.</p>
+<p class="mut">É a regra oficial que protege seu número e evita spam.</p></div>
+</div>
+
+<h3 style="margin-top:26px">📋 Templates de exemplo</h3>
+<p class="mut">Na produção, cada template passa por aprovação da Meta antes do uso.</p>
+<div class="grid">
+<div class="card"><span class="badge b-ok">APROVADO · EXEMPLO</span><h3 style="margin-top:10px">👋 Boas-vindas</h3><div class="okbox">Olá, {{1}}! 👋 Bem-vindo(a) à {{2}}. Como posso ajudar?<br>1️⃣ Serviços e preços<br>2️⃣ Agendar<br>3️⃣ Falar com humano</div></div>
+<div class="card"><span class="badge b-ok">APROVADO · EXEMPLO</span><h3 style="margin-top:10px">⏰ Lembrete</h3><div class="okbox">Oi, {{1}}! ⏰ Lembrando do seu horário amanhã às {{2}} na {{3}}. Confirma pra gente? Responda SIM ou REMARCAR.</div></div>
+<div class="card"><span class="badge b-wait">EM ANÁLISE · EXEMPLO</span><h3 style="margin-top:10px">🧾 Cobrança</h3><div class="okbox">Olá, {{1}}! 🧾 Sua mensalidade de {{2}} vence em {{3}}. Quer o link Pix pra pagar agora? Responda PIX.</div></div>
+</div>
+</section>
+
+<section class="page" id="page-leads">
+<h2>Captação de Leads</h2><p class="sub">Página de captura + formulário, com origem e funil simples.</p>
+<div class="grid">
+<div class="card"><h3>🔗 Sua página de captura</h3><p class="code">vendetudo.app/captura/meu-negocio</p>
+<label>Título da oferta</label><input id="capTitulo" value="Ganhe 15% OFF na primeira visita 🎁">
+<label>Campos</label><select><option>Nome + WhatsApp</option><option>Nome + WhatsApp + e-mail</option></select>
+<p><button class="btn2" onclick="toast('Página de captura salva no piloto ✅')">Salvar captura</button>
+<button class="btn" onclick="novoLeadSimulado()">Simular novo lead</button></p>
+<p class="mut">Divulgue no Meta, Google, Instagram, WhatsApp e no guia — a origem entra automática.</p></div>
+<div class="card"><h3>📊 Funil</h3><div id="funil"></div>
+<p><button class="btn2" onclick="exportarLeads()">Exportar leads (simulado)</button></p><p class="mut" id="exportMsg"></p></div>
+</div>
+<div class="card" style="margin-top:16px"><h3>Leads recebidos</h3>
+<table><thead><tr><th>Lead</th><th>Origem</th><th>Interesse</th><th>Status</th><th>Ação</th></tr></thead><tbody id="leadsBody"></tbody></table></div>
+</section>
+
+<section class="page" id="page-prospeccao">
+<h2>Prospecção por Nicho</h2><p class="sub">Encontre empresas da região que precisam de site, anúncios e automação.</p>
+<div class="warn"><b>Regra da casa:</b> abordagem <b>1 a 1, com opt-in</b>, sem spam em massa e sem extração de dados pessoais. Produção usa fontes públicas e APIs oficiais. Empresas abaixo são fictícias.</div>
+<div class="card" style="margin-top:16px"><div class="filters">
+<div><label>Nicho</label><select id="proNicho"><option>Estética automotiva</option><option>Barbearia</option><option>Pizzaria</option><option>Clínica</option><option>Loja de roupas</option></select></div>
+<div><label>Cidade</label><select id="proCidade"><option>Poços de Caldas/MG</option><option>Caldas/MG</option><option>Andradas/MG</option></select></div>
+<div><label>&nbsp;</label><button class="btn" onclick="buscarProspeccao()">Buscar oportunidades</button></div>
+</div><p class="mut" id="proResumo"></p></div>
+<div class="grid" id="proLista"></div>
+<div class="card" style="margin-top:16px"><h3>✉️ Mensagem pronta (1 a 1)</h3>
+<textarea id="proMsg" rows="4">Olá! Vi seu negócio aqui na região e montei uma prévia gratuita de site com agendamento pelo WhatsApp. Posso te mandar pra você olhar, sem compromisso?</textarea>
+<p class="mut">Envie só pra quem autorizar contato. Sem lista comprada, sem disparo em massa.</p></div>
+</section>
+
+<section class="page" id="page-pagamentos">
+<h2>Pagamentos</h2><p class="sub">Receba por Pix, link e gateways — e pague sua assinatura VendeTudo.</p>
+<div class="warn"><b>Produção:</b> credenciais dos gateways ficam só no backend, nunca no navegador. No piloto tudo é simulado: nenhuma cobrança real, nenhuma credencial pedida aqui.</div>
+<div class="grid" id="gateways"></div>
+<div class="grid">
+<div class="card"><h3>🔳 Pix — chave + QR</h3><label>Sua chave Pix</label><input id="payPix" placeholder="e-mail, telefone ou aleatória">
+<label>Valor da cobrança (R$)</label><input id="payValor" type="number" value="49">
+<p><button class="btn" onclick="gerarPix()">Gerar QR Pix (simulado)</button></p>
+<div id="qrBox" style="text-align:center"></div></div>
+<div class="card"><h3>💎 Sua assinatura VendeTudo</h3><div id="assinatura"></div>
+<label>Plano</label><select id="assPlano"><option>Start — R$ 49/mês</option><option selected>Pro — R$ 99/mês</option><option>Premium — R$ 199/mês</option></select>
+<label>Forma</label><select id="assForma"><option>Pix recorrente</option><option>Cartão de crédito</option><option>Boleto</option></select>
+<p><button class="btn" onclick="assinar()">Assinar / trocar plano (simulado)</button></p>
+<p class="mut">Cobrança automática da mensalidade com aviso antes do vencimento. Cancele quando quiser.</p></div>
+</div>
+<div class="card" style="margin-top:16px"><h3>🧾 Histórico de recebimentos</h3>
+<table><thead><tr><th>Data</th><th>Cliente</th><th>Método</th><th>Valor</th><th>Status</th></tr></thead><tbody id="payHist"></tbody></table></div>
 </section>
 
 <section class="page" id="page-site">
@@ -349,6 +472,8 @@ select.mini{width:auto;margin:0;padding:8px}
   <button onclick="admGo('planos',this)">💎 Planos e preços</button>
   <button onclick="admGo('campanhas',this)">📣 Campanhas</button>
   <button onclick="admGo('guia',this)">🏙️ Moderação do guia</button>
+  <button onclick="admGo('pagamentos',this)">💳 Pagamentos</button>
+  <button onclick="admGo('whatsapp',this)">💬 WhatsApp do dono</button>
   <button onclick="admGo('config',this)">⚙️ Plataforma</button>
  </div>
 
@@ -380,7 +505,7 @@ select.mini{width:auto;margin:0;padding:8px}
  <section class="admpage" id="adm-campanhas">
   <div class="grid" id="admCampKpis"></div>
   <div class="card" style="margin-top:18px"><h3>Campanhas de todos os clientes</h3>
-  <div style="overflow-x:auto"><table><thead><tr><th>Cliente</th><th>Canal</th><th>Objetivo</th><th>Investido</th><th>Leads</th><th>Custo/lead</th><th>Status</th></tr></thead>
+  <div style="overflow-x:auto"><table><thead><tr><th>Cliente</th><th>Canal</th><th>Objetivo</th><th>Investido</th><th>Leads</th><th>Custo/lead</th><th>Status</th><th>Ação</th></tr></thead>
   <tbody id="admCampanhas"></tbody></table></div>
   <p class="mut">Visão simulada. Produção: cada cliente conecta a própria conta Meta/Google; a verba é dele.</p></div>
  </section>
@@ -391,6 +516,37 @@ select.mini{width:auto;margin:0;padding:8px}
   <div class="card" style="margin-top:18px"><h3>Empresas publicadas</h3><div id="admGuiaPub"></div></div>
  </section>
 
+ 
+ <section class="admpage" id="adm-pagamentos">
+  <div class="grid" id="admPayKpis"></div>
+  <div class="card" style="margin-top:18px"><h3>Assinaturas e mensalidades</h3>
+  <table><thead><tr><th>Cliente</th><th>Plano</th><th>Método</th><th>Valor</th><th>Vencimento</th><th>Status</th><th>Ação</th></tr></thead>
+  <tbody id="admAssinaturas"></tbody></table>
+  <p class="mut">Cobrança automática simulada: Pix recorrente/cartão com aviso antes do vencimento e pausa após carência. Produção: gateway no backend (Mercado Pago, Asaas, Efí, InfinitePay, PayPal), credenciais fora do navegador, webhooks de confirmação.</p>
+  <p><button class="btn" onclick="admCobrar()">Rodar cobrança automática (simulado)</button></p></div>
+ </section>
+ <section class="admpage" id="adm-whatsapp">
+  <div class="warn"><b>Produção:</b> WhatsApp do dono também pela API oficial da Meta — app aprovado, número verificado, templates aprovados e backend webhook. <b>Sem QR não-oficial/blast.</b> No piloto é simulado: nenhuma mensagem real é enviada.</div>
+  <div class="grid">
+   <div class="card"><h3>👑 Conectar meu WhatsApp</h3>
+   <p class="mut">Receba os avisos da plataforma direto no seu número.</p>
+   <label>Seu número (dono)</label><input id="admWaNumero" placeholder="(35) 99999-9999" inputmode="tel">
+   <label>Nome de exibição</label><input id="admWaNome" placeholder="Ex.: Patrick Souza — VendeTudo">
+   <p><button class="btn" onclick="admWaConectar()">Conectar WhatsApp (simulado)</button></p>
+   <div id="admWaStatus" style="margin-top:12px"></div></div>
+   <div class="card"><h3>🔔 Avisos que quero receber</h3>
+   <label><input type="checkbox" id="admAvisoCliente" checked style="width:auto" onchange="admWaSalvarAvisos()"> 🏪 Novo cliente cadastrado</label>
+   <label><input type="checkbox" id="admAvisoPaga" checked style="width:auto" onchange="admWaSalvarAvisos()"> 💰 Mensalidade paga</label>
+   <label><input type="checkbox" id="admAvisoVencida" checked style="width:auto" onchange="admWaSalvarAvisos()"> ⚠️ Mensalidade vencida</label>
+   <label><input type="checkbox" id="admAvisoLead" checked style="width:auto" onchange="admWaSalvarAvisos()"> 🔥 Lead quente</label>
+   <label><input type="checkbox" id="admAvisoSaldo" checked style="width:auto" onchange="admWaSalvarAvisos()"> 📣 Campanha sem saldo</label>
+   <p class="mut">Desligou, não recebe. Salvo neste aparelho no piloto.</p></div>
+   <div class="card"><h3>🧪 Mensagem de teste</h3>
+   <p class="mut">Veja como o aviso chega no seu WhatsApp.</p>
+   <p><button class="btn2" onclick="admWaTeste()">Enviar teste (simulado)</button></p>
+   <div class="okbox" id="admWaTesteBox">O teste aparece aqui.</div></div>
+  </div>
+ </section>
  <section class="admpage" id="adm-config">
   <div class="card"><h3>Configurações da plataforma</h3>
    <label>Nome da plataforma</label><input id="admCfgNome" value="VendeTudo">
@@ -415,7 +571,7 @@ let state=JSON.parse(localStorage.getItem('tudoemum')||'null')||{
 if(!Array.isArray(state.guiaEmpresas))state.guiaEmpresas=[];
 function save(){localStorage.setItem('tudoemum',JSON.stringify(state));}
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',3200);}
-const titulos={dashboard:['Dashboard','Visão geral do seu negócio hoje.'],loja:['Loja','Produtos, pedidos, estoque e Pix.'],servicos:['Serviços / Agenda','Hora marcada sem bagunça.'],clientes:['Clientes','Quem compra, agenda e volta.'],guia:['Guia Comercial Local','Empresas, cupons, vitrine e delivery da cidade.'],marketing:['Marketing ADS','Meta Ads + Google Ads no mesmo painel.'],site:['Site editável','Edite e publique em segundos.'],planos:['Planos','Assinatura mensal, sem fidelidade.'],config:['Configurações','Dados do negócio e conexões.']};
+const titulos={dashboard:['Dashboard','Visão geral do seu negócio hoje.'],loja:['Loja','Produtos, pedidos, estoque e Pix.'],servicos:['Serviços / Agenda','Hora marcada sem bagunça.'],clientes:['Clientes','Quem compra, agenda e volta.'],guia:['Guia Comercial Local','Empresas, cupons, vitrine e delivery da cidade.'],marketing:['Tráfego Pago','Meta Ads + Google Ads no mesmo painel.'],automacao:['Automação Direct/WhatsApp','Resposta automática com opt-in, sem spam.'],whatsapp:['Conectar WhatsApp','Número comercial oficial, fluxos e templates.'],leads:['Captação de Leads','Formulário, origem e funil em um lugar só.'],prospeccao:['Prospecção por Nicho','Oportunidades locais com abordagem 1 a 1.'],pagamentos:['Pagamentos','Pix, links, gateways e assinatura do plano.'],site:['Site editável','Edite e publique em segundos.'],planos:['Planos','Assinatura mensal, sem fidelidade.'],config:['Configurações','Dados do negócio e conexões.']};
 function go(p,btn){
  document.querySelectorAll('.page').forEach(x=>x.classList.remove('on'));
  $('page-'+p).classList.add('on');
@@ -742,5 +898,99 @@ function admSalvarConfig(){
  localStorage.setItem('vendetudo_adm_config',JSON.stringify(cfg));
  toast('Configurações da plataforma salvas ⚙️');
 }
+
+
+/* ===== Módulos novos: tráfego, automação, leads, prospecção, pagamentos ===== */
+function vtGet(k,d){try{var v=JSON.parse(localStorage.getItem(k)||'null');return v==null?d:v;}catch(_){return d;}}
+function vtSet(k,v){localStorage.setItem(k,JSON.stringify(v));}
+
+/* Tráfego: conectar + pausar/ativar */
+function conectarAds(p){var c=vtGet('vendetudo_ads',{});c[p]=true;vtSet('vendetudo_ads',c);renderAds();toast(p+' Ads conectado no piloto ✅ (produção: conta + token do cliente)');}
+function renderAds(){var c=vtGet('vendetudo_ads',{});if($('metaStatus'))$('metaStatus').innerHTML=c.Meta?'🟢 <b>Conectado</b> — conta de exemplo':'Não conectado (piloto)';if($('googleStatus'))$('googleStatus').innerHTML=c.Google?'🟢 <b>Conectado</b> — conta de exemplo':'Não conectado (piloto)';}
+var campanhasVT=vtGet('vendetudo_campanhas',null)||[['WhatsApp — estética','Meta',420,68,'ATIVA'],['Pesquisa — perto de mim','Google',350,41,'ATIVA'],['Loja — tênis','Meta',180,19,'PAUSADA']];
+function renderCampanhas(){$('campanhas').innerHTML=campanhasVT.map(function(c,i){return '<tr><td><b>'+c[0]+'</b></td><td><span class="badge '+(c[1]==='Meta'?'b-meta':'b-google')+'">'+c[1].toUpperCase()+'</span></td><td>'+money(c[2])+'</td><td>'+c[3]+'</td><td>'+money(c[2]/c[3])+'</td><td>'+c[4]+'</td><td><button class="btn2" onclick="toggleCampanha('+i+')">'+(c[4]==='ATIVA'?'Pausar':'Ativar')+'</button></td></tr>';}).join('');}
+function toggleCampanha(i){campanhasVT[i][4]=campanhasVT[i][4]==='ATIVA'?'PAUSADA':'ATIVA';vtSet('vendetudo_campanhas',campanhasVT);renderCampanhas();toast('Campanha '+campanhasVT[i][4].toLowerCase()+' no piloto');}
+
+/* Automação */
+var fluxosVT=vtGet('vendetudo_fluxos',null)||[['PREÇO','Nossos planos começam em R$ 49/mês 😊 Quer que eu te mostre?'],['AGENDAR','Perfeito! Qual dia e horário você prefere? 📅'],['HUMANO','Já te transfiro pra uma pessoa da equipe 🙋'],['SAIR','Pronto, você não receberá mais mensagens. Obrigado!']];
+function renderFluxos(){$('fluxos').innerHTML=fluxosVT.map(function(f){return '<p><span class="code">'+esc(f[0])+'</span><br><span class="mut">'+esc(f[1])+'</span></p>';}).join('');}
+function addFluxo(){var p=$('flPalavra').value.trim().toUpperCase(),r=$('flResposta').value.trim();if(!p||!r){toast('Preencha palavra-chave e resposta');return;}fluxosVT.unshift([p,r]);vtSet('vendetudo_fluxos',fluxosVT);renderFluxos();$('flPalavra').value='';$('flResposta').value='';toast('Fluxo '+p+' criado ✅');}
+function simularConversa(){var m=$('simMsg').value.trim().toUpperCase(),canal=$('simCanal').value;var f=fluxosVT.find(function(x){return m.indexOf(x[0])>-1;});var resp=f?f[1]:(m?$('autoBoas').value+'\n'+$('autoMenu').value:'Digite uma mensagem pra simular.');$('simResp').innerHTML='<b>'+esc(canal)+' · resposta automática:</b><br>'+esc(resp).replace(/\n/g,'<br>')+($('autoFora').checked?'<br><span class="mut">Fora do horário: “Estamos fechados agora, voltamos às 8h 🌙”</span>':'');}
+
+/* Leads */
+var leadsVT=vtGet('vendetudo_leads',null)||[['Mariana S.','Meta Ads','Cupom 15% OFF','novo'],['Roberto A.','Google Ads','Orçamento','contatado'],['Juliana P.','Instagram','Agendamento','convertido'],['Felipe M.','WhatsApp','Preço do serviço','novo'],['Camila R.','Guia Comercial','Delivery','contatado']];
+function renderLeads(){$('leadsBody').innerHTML=leadsVT.map(function(l,i){var b=l[3]==='convertido'?'b-ok':(l[3]==='novo'?'b-wait':'b-meta');return '<tr><td><b>'+esc(l[0])+'</b></td><td>'+esc(l[1])+'</td><td>'+esc(l[2])+'</td><td><span class="badge '+b+'">'+l[3].toUpperCase()+'</span></td><td><button class="btn2" onclick="avancarLead('+i+')">Avançar status</button></td></tr>';}).join('');
+var n=leadsVT.filter(function(l){return l[3]==='novo';}).length,c=leadsVT.filter(function(l){return l[3]==='contatado';}).length,v=leadsVT.filter(function(l){return l[3]==='convertido';}).length,t=Math.max(1,leadsVT.length);
+$('funil').innerHTML=[['Novos',n],['Contatados',c],['Convertidos',v]].map(function(f){return '<p class="mut" style="margin:10px 0 2px">'+f[0]+': <b>'+f[1]+'</b></p><div class="bar"><i style="width:'+Math.round(f[1]/t*100)+'%"></i></div>';}).join('');}
+function avancarLead(i){leadsVT[i][3]=leadsVT[i][3]==='novo'?'contatado':'convertido';vtSet('vendetudo_leads',leadsVT);renderLeads();toast('Lead atualizado: '+leadsVT[i][3]);}
+function novoLeadSimulado(){var nomes=['Ana Beatriz','Lucas H.','Patrícia G.','Thiago R.'];var origens=['Meta Ads','Google Ads','Instagram','WhatsApp','Guia Comercial'];leadsVT.unshift([nomes[Math.floor(Math.random()*nomes.length)],origens[Math.floor(Math.random()*origens.length)],'Cupom da captura','novo']);vtSet('vendetudo_leads',leadsVT);renderLeads();toast('Novo lead captado 🎯');}
+function exportarLeads(){$('exportMsg').textContent='Exportação simulada: '+leadsVT.length+' leads prontos pra baixar (CSV) na versão real.';toast('Leads exportados (simulado)');}
+
+/* Prospecção */
+var proBase=[['Brilho & Cia Estética',92,['Sem site','Instagram parado há 40 dias','Sem WhatsApp no perfil']],['Auto Spa do Vale',85,['Sem site','Sem agendamento online']],['Garage Prime Detail',78,['Site antigo, sem WhatsApp','Instagram sem destaques']],['Estética Rota 267',71,['Sem Google Maps atualizado','Sem cupom no guia']],['Lava Rápido Central',64,['Instagram ativo, sem site']]];
+function buscarProspeccao(){var nicho=$('proNicho').value,cidade=$('proCidade').value;
+$('proResumo').textContent=proBase.length+' oportunidades fictícias de '+nicho+' em '+cidade+' — ordenadas por score.';
+$('proLista').innerHTML=proBase.map(function(e,i){return '<div class="card"><span class="badge '+(e[1]>=85?'b-ok':'b-wait')+'">SCORE '+e[1]+'</span><h3 style="margin-top:10px">'+e[0]+'</h3><p class="mut">'+nicho+' · '+cidade+'</p><ul>'+e[2].map(function(x){return '<li>'+x+'</li>';}).join('')+'</ul><button class="btn2" onclick="abordarPro('+i+')">Usar mensagem pronta</button></div>';}).join('');}
+function abordarPro(i){$('proMsg').value='Olá, '+proBase[i][0]+'! Vi seu negócio aqui na região e montei uma prévia gratuita de site com agendamento pelo WhatsApp. Posso te mandar pra você olhar, sem compromisso?';toast('Mensagem pronta — envie 1 a 1, com opt-in ✉️');window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'});}
+
+/* Pagamentos cliente */
+var gatewaysVT=[['Pix','Chave + QR Code, cai na hora'],['Mercado Pago','Link de pagamento e checkout'],['Asaas','Pix, boleto e cartão com cobrança automática'],['Efí','Pix e boleto pra empresas'],['InfinitePay','Link e maquininha integrada'],['PayPal','Clientes internacionais']];
+function renderGateways(){var g=vtGet('vendetudo_gateways',{});$('gateways').innerHTML=gatewaysVT.map(function(x){var on=g[x[0]];return '<div class="card"><h3>'+x[0]+'</h3><p class="mut">'+x[1]+'</p><p>'+(on?'<span class="badge b-ok">CONECTADO (piloto)</span>':'<span class="badge b-wait">NÃO CONECTADO</span>')+'</p><button class="btn2" onclick="conectarGateway(\''+x[0]+'\')">'+(on?'Reconectar':'Conectar')+'</button></div>';}).join('');}
+function conectarGateway(n){var g=vtGet('vendetudo_gateways',{});g[n]=true;vtSet('vendetudo_gateways',g);renderGateways();toast(n+' conectado no piloto ✅ credenciais só no backend na produção');}
+function gerarPix(){var v=parseFloat($('payValor').value)||0;if(v<=0){toast('Informe o valor');return;}var cells='';for(var i=0;i<121;i++){cells+='<span style="display:inline-block;width:9px;height:9px;background:'+(Math.random()>.5?'#0F172A':'#fff')+'"></span>';}
+$('qrBox').innerHTML='<div style="width:99px;margin:14px auto;line-height:0;border:8px solid #fff;box-shadow:0 0 0 1px #E2E8F0">'+cells+'</div><p class="mut">QR simulado de <b>'+money(v)+'</b><br>Chave: '+esc($('payPix').value||'(sua chave Pix)')+'</p>';toast('QR Pix simulado gerado');}
+var payHistVT=[['Hoje','Maria Silva','Pix',159.80,'PAGO'],['Hoje','João Pedro','Mercado Pago',79.90,'PENDENTE'],['Ontem','Ana Costa','Asaas',249.90,'PAGO'],['Há 3 dias','Carlos M.','InfinitePay',120,'PAGO'],['Há 5 dias','Loja Parceira','Efí',99,'VENCIDO']];
+function renderPayHist(){$('payHist').innerHTML=payHistVT.map(function(h){var b=h[4]==='PAGO'?'b-ok':(h[4]==='PENDENTE'?'b-wait':'b-google');return '<tr><td>'+h[0]+'</td><td><b>'+h[1]+'</b></td><td>'+h[2]+'</td><td>'+money(h[3])+'</td><td><span class="badge '+b+'">'+h[4]+'</span></td></tr>';}).join('');}
+function renderAssinatura(){var a=vtGet('vendetudo_assinatura',{plano:'Pro — R$ 99/mês',forma:'Pix recorrente',status:'ATIVA'});$('assinatura').innerHTML='<p class="mut">Plano atual: <b>'+esc(a.plano)+'</b><br>Forma: '+esc(a.forma)+' · Status: <span class="badge b-ok">'+esc(a.status)+'</span><br>Próxima cobrança automática em 12 dias (aviso antes).</p>';}
+function assinar(){vtSet('vendetudo_assinatura',{plano:$('assPlano').value,forma:$('assForma').value,status:'ATIVA'});renderAssinatura();toast('Assinatura simulada ativa ✅ nada foi cobrado');}
+
+/* Pagamentos ADM */
+var admAssVT=vtGet('vendetudo_adm_assinaturas',null)||[['JG Garage','Pro','Pix recorrente',99,'12 dias','PAGO'],['Pizzaria Forno da Praça','Premium','Cartão',199,'3 dias','PENDENTE'],['Barbearia Navalha de Ouro','Start','Pix recorrente',49,'ontem','VENCIDO'],['Pousada Serra Azul','Pro','Asaas',99,'20 dias','PAGO']];
+function renderAdmPagamentos(){if(!$('admAssinaturas'))return;var pago=admAssVT.filter(function(a){return a[5]==='PAGO';}).reduce(function(s,a){return s+a[3];},0);var pend=admAssVT.filter(function(a){return a[5]!=='PAGO';}).length;
+$('admPayKpis').innerHTML='<div class="card"><p class="mut">Recebido no mês (exemplo)</p><div class="kpi">'+money(pago)+'</div></div><div class="card"><p class="mut">Mensalidades pendentes/vencidas</p><div class="kpi">'+pend+'</div></div><div class="card"><p class="mut">Métodos aceitos</p><p class="mut"><b>Pix · Mercado Pago · Asaas · Efí · InfinitePay · PayPal</b></p></div>';
+$('admAssinaturas').innerHTML=admAssVT.map(function(a,i){var b=a[5]==='PAGO'?'b-ok':(a[5]==='PENDENTE'?'b-wait':'b-google');return '<tr><td><b>'+a[0]+'</b></td><td>'+a[1]+'</td><td>'+a[2]+'</td><td>'+money(a[3])+'</td><td>'+a[4]+'</td><td><span class="badge '+b+'">'+a[5]+'</span></td><td>'+(a[5]==='PAGO'?'—':'<button class="btn2" onclick="admMarcarPago('+i+')">Marcar pago</button>')+'</td></tr>';}).join('');}
+function admMarcarPago(i){admAssVT[i][5]='PAGO';vtSet('vendetudo_adm_assinaturas',admAssVT);renderAdmPagamentos();toast('Mensalidade marcada como paga (simulado)');}
+function admCobrar(){toast('Cobrança automática simulada: avisos enviados aos pendentes 📩');}
+
+
+/* Conectar WhatsApp (cliente + ADM, simulado) */
+var waCodigoSim='';
+function waSalvarFluxos(){vtSet('vendetudo_whats_fluxos',{boas:$('waFluxoBoas').checked,preco:$('waFluxoPreco').checked,agendar:$('waFluxoAgendar').checked,fora:$('waFluxoFora').checked,humano:$('waFluxoHumano').checked});toast('Fluxos do WhatsApp salvos ✅');}
+function renderWhatsCliente(){var w=vtGet('vendetudo_whats_cliente',null);var f=vtGet('vendetudo_whats_fluxos',null);
+ if(f){$('waFluxoBoas').checked=!!f.boas;$('waFluxoPreco').checked=!!f.preco;$('waFluxoAgendar').checked=!!f.agendar;$('waFluxoFora').checked=!!f.fora;$('waFluxoHumano').checked=!!f.humano;}
+ if(w&&w.conectado){$('waNumero').value=w.numero;$('waNome').value=w.nome;
+  $('waStatus').innerHTML='<div class="okbox">🟢 <b>Conectado (piloto)</b><br>'+esc(w.nome)+' · '+esc(w.numero)+'<br><span class="badge b-ok">API OFICIAL META</span> <span class="badge b-meta">'+esc(w.categoria)+'</span><p><button class="btn2 mini" onclick="waDesconectar()">Desconectar</button></p></div>';}
+ else{$('waStatus').innerHTML='<p class="mut">⚪ Ainda não conectado. Complete o passo a passo acima.</p>';}}
+function waEnviarCodigo(){var n=$('waNumero').value.trim(),nome=$('waNome').value.trim();
+ if(n.replace(/\D/g,'').length<10){toast('Informe o número comercial com DDD');return;}
+ if(!nome){toast('Informe o nome de exibição');return;}
+ waCodigoSim=String(Math.floor(100000+Math.random()*900000));
+ $('waCodigoBox').style.display='block';
+ $('waCodigoMsg').innerHTML='📩 Código enviado para <b>'+esc(n)+'</b> (simulado).<br>No piloto, seu código é: <b>'+waCodigoSim+'</b>';
+ toast('Código de verificação enviado (simulado) 📩');}
+function waVerificar(){if(!waCodigoSim){toast('Primeiro peça o código');return;}
+ if($('waCodigo').value.trim()!==waCodigoSim){toast('Código incorreto — confira e tente de novo');return;}
+ vtSet('vendetudo_whats_cliente',{numero:$('waNumero').value.trim(),nome:$('waNome').value.trim(),categoria:$('waCategoria').value,conectado:true});
+ $('waCodigoBox').style.display='none';waCodigoSim='';renderWhatsCliente();
+ toast('WhatsApp conectado ✅ fluxos e templates ativos');}
+function waDesconectar(){localStorage.removeItem('vendetudo_whats_cliente');renderWhatsCliente();toast('WhatsApp desconectado no piloto');}
+function admWaSalvarAvisos(){vtSet('vendetudo_adm_avisos',{cliente:$('admAvisoCliente').checked,paga:$('admAvisoPaga').checked,vencida:$('admAvisoVencida').checked,lead:$('admAvisoLead').checked,saldo:$('admAvisoSaldo').checked});toast('Avisos do ADM salvos ✅');}
+function renderAdmWhats(){var w=vtGet('vendetudo_adm_whats',null);var a=vtGet('vendetudo_adm_avisos',null);
+ if(a){$('admAvisoCliente').checked=!!a.cliente;$('admAvisoPaga').checked=!!a.paga;$('admAvisoVencida').checked=!!a.vencida;$('admAvisoLead').checked=!!a.lead;$('admAvisoSaldo').checked=!!a.saldo;}
+ if(w&&w.conectado){$('admWaNumero').value=w.numero;$('admWaNome').value=w.nome;
+  $('admWaStatus').innerHTML='<div class="okbox">🟢 <b>Conectado (piloto)</b><br>'+esc(w.nome)+' · '+esc(w.numero)+'<p><button class="btn2 mini" onclick="admWaDesconectar()">Desconectar</button></p></div>';}
+ else{$('admWaStatus').innerHTML='<p class="mut">⚪ Ainda não conectado.</p>';}}
+function admWaConectar(){var n=$('admWaNumero').value.trim(),nome=$('admWaNome').value.trim()||'Patrick Souza — VendeTudo';
+ if(n.replace(/\D/g,'').length<10){toast('Informe seu número com DDD');return;}
+ vtSet('vendetudo_adm_whats',{numero:n,nome:nome,conectado:true});renderAdmWhats();
+ toast('WhatsApp do dono conectado ✅ (simulado)');}
+function admWaDesconectar(){localStorage.removeItem('vendetudo_adm_whats');renderAdmWhats();toast('WhatsApp do ADM desconectado');}
+function admWaTeste(){var w=vtGet('vendetudo_adm_whats',null);var a=vtGet('vendetudo_adm_avisos',{cliente:true,paga:true,vencida:true,lead:true,saldo:true});
+ var linhas=[];if(a.cliente)linhas.push('🏪 Novo cliente: Pizzaria Forno da Praça (Pro)');if(a.paga)linhas.push('💰 Mensalidade paga: JG Garage — R$ 99');if(a.vencida)linhas.push('⚠️ Mensalidade vencida: Barbearia Navalha de Ouro');if(a.lead)linhas.push('🔥 Lead quente: pediu preço agora no WhatsApp');if(a.saldo)linhas.push('📣 Campanha sem saldo: Meta Ads de um cliente');
+ $('admWaTesteBox').innerHTML='<b>VendeTudo 👑</b>'+(w&&w.conectado?' → '+esc(w.numero):' (conecte seu número pra receber de verdade)')+'<br>'+(linhas.length?linhas.join('<br>'):'Todos os avisos desligados — ligue pelo menos um.');
+ toast('Mensagem de teste simulada enviada 🧪');}
+
+renderWhatsCliente();renderAdmWhats();
+renderAds();renderCampanhas();renderFluxos();renderLeads();buscarProspeccao();renderGateways();renderPayHist();renderAssinatura();renderAdmPagamentos();
 
 </script></body></html>
