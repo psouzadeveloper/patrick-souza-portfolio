@@ -192,6 +192,7 @@ select.mini{width:auto;margin:0;padding:8px}
 <button data-p="marketing" onclick="go('marketing',this)">📣 Tráfego Pago</button>
 <button data-p="automacao" onclick="go('automacao',this)">🤖 Automação Direct/Whats</button>
 <button data-p="whatsapp" onclick="go('whatsapp',this)">💬 Conectar WhatsApp</button>
+<button data-p="instagram" onclick="go('instagram',this)">📸 Instagram + Facebook</button>
 <button data-p="leads" onclick="go('leads',this)">🎯 Captação de Leads</button>
 <button data-p="prospeccao" onclick="go('prospeccao',this)">🕵️ Prospecção por Nicho</button>
 <button data-p="pagamentos" onclick="go('pagamentos',this)">💳 Pagamentos</button>
@@ -393,6 +394,46 @@ select.mini{width:auto;margin:0;padding:8px}
 </div>
 </section>
 
+
+<section class="page" id="page-instagram">
+<h2>📸 Instagram + Facebook</h2><p class="sub">Bot respondendo comentários, Direct e Messenger sozinho — só pela API oficial da Meta, sem pedir sua senha.</p>
+<div class="warn"><b>Regras:</b> conta profissional (Instagram) e Página (Facebook) conectadas pela Meta, opt-in do cliente, <b>sem spam/blast e sem senha</b> — a conexão é autorizada na tela oficial da Meta. No piloto é simulado: nada é enviado de verdade.</div>
+<div class="grid">
+ <div class="card"><h3>📸 Instagram profissional</h3>
+  <label>Usuário @</label><input id="igUser" placeholder="@seunegocio">
+  <p id="igStatus" class="mut">Status: não conectado</p>
+  <p><button class="btn" onclick="igConectar()">Conectar Instagram (simulado)</button> <button class="btn2" onclick="igDesconectar()">Desconectar</button></p></div>
+ <div class="card"><h3>👍 Página do Facebook</h3>
+  <label>Nome da Página</label><input id="fbPage" placeholder="Seu Negócio">
+  <p id="fbStatus" class="mut">Status: não conectada</p>
+  <p><button class="btn" onclick="fbConectar()">Conectar Página (simulado)</button> <button class="btn2" onclick="fbDesconectar()">Desconectar</button></p></div>
+</div>
+<div class="card"><h3>🤖 Automações ativas</h3>
+ <label><input type="checkbox" id="igAutoComent" checked onchange="igSalvar()"> Responder comentários por palavra-chave (SITE, PREÇO, EU QUERO) + chamar no Direct/Messenger</label><br>
+ <label><input type="checkbox" id="igAutoDirect" checked onchange="igSalvar()"> Responder Direct/Messenger por palavra-chave</label><br>
+ <label><input type="checkbox" id="igAutoBoas" checked onchange="igSalvar()"> Boas-vindas a novo seguidor / primeira mensagem</label><br>
+ <label><input type="checkbox" id="igAutoMenu" checked onchange="igSalvar()"> Menu de opções (1 Preço · 2 Agendar · 3 Humano)</label><br>
+ <label><input type="checkbox" id="igAutoHumano" checked onchange="igSalvar()"> HUMANO transfere pra você na hora</label>
+ <h3 style="margin-top:18px">Palavras-chave e respostas</h3>
+ <div id="igFluxos"></div>
+ <div class="filters"><input id="igNovaPalavra" placeholder="Nova palavra (ex.: PROMO)"><input id="igNovaResp" placeholder="Resposta do bot"><button class="btn" onclick="igAddFluxo()">Adicionar</button></div>
+</div>
+<div class="grid">
+ <div class="card"><h3>💬 Simular comentário</h3>
+  <label>Canal</label><select id="simCanal"><option>Instagram</option><option>Facebook</option></select>
+  <label>Comentário do cliente</label><input id="simComent" value="SITE">
+  <p><button class="btn" onclick="igSimComent()">Simular comentário</button></p>
+  <div class="okbox" id="simComentResp">A resposta pública + chamada no Direct/Messenger aparece aqui.</div></div>
+ <div class="card"><h3>✉️ Simular Direct / Messenger</h3>
+  <label>Canal</label><select id="simCanal2"><option>Direct (Instagram)</option><option>Messenger (Facebook)</option></select>
+  <label>Mensagem do cliente</label><input id="simDirect" value="PREÇO">
+  <p><button class="btn" onclick="igSimDirect()">Simular conversa</button></p>
+  <div class="okbox" id="simDirectResp">A resposta do bot aparece aqui.</div></div>
+</div>
+<div class="card"><h3>🗨️ Comentários recentes (exemplo)</h3>
+ <table><thead><tr><th>Canal</th><th>Cliente</th><th>Comentário</th><th>Status</th></tr></thead><tbody id="igComentarios"></tbody></table></div>
+</section>
+
 <section class="page" id="page-leads">
 <h2>Captação de Leads</h2><p class="sub">Página de captura + formulário, com origem e funil simples.</p>
 <div class="grid">
@@ -556,6 +597,7 @@ select.mini{width:auto;margin:0;padding:8px}
   <button onclick="admGo('lojaagenda',this)">🛍️ Loja/Agenda</button>
   <button onclick="admGo('pagamentos',this)">💳 Pagamentos</button>
   <button onclick="admGo('whatsapp',this)">💬 WhatsApp do dono</button>
+  <button onclick="admGo('instagram',this)">📸 Instagram + Facebook</button>
   <button onclick="admGo('config',this)">⚙️ Plataforma</button>
  </div>
 
@@ -694,6 +736,34 @@ select.mini{width:auto;margin:0;padding:8px}
    <div class="okbox" id="admWaTesteBox">O teste aparece aqui.</div></div>
   </div>
  </section>
+ 
+ <section class="admpage" id="adm-instagram">
+  <div class="warn"><b>Produção:</b> só API oficial Meta/Instagram/Facebook, conta profissional + Página, opt-in, sem spam/blast, <b>sem senha</b> de ninguém. No piloto é simulado.</div>
+  <div class="grid">
+   <div class="card"><h3>📸 Suas contas</h3>
+    <p><b>@p_souzaofc</b> — pessoal/portfólio<br><span class="mut">Comentário SITE → resposta + Direct com portfólio</span></p>
+    <p><b>@d3tudopouco.oficial</b> — vendas<br><span class="mut">EU QUERO → resposta + Direct com link</span></p>
+    <p id="admIgStatus" class="mut">Status: exemplo conectado (simulado)</p>
+    <p><button class="btn" onclick="toast('Contas conectadas na simulação')">Conectar minhas contas (simulado)</button></p></div>
+   <div class="card"><h3>🤖 Automações globais</h3>
+    <label><input type="checkbox" checked onchange="toast('Automação global salva')"> SITE → portfólio no Direct</label><br>
+    <label><input type="checkbox" checked onchange="toast('Automação global salva')"> PREÇO → tabela + agendar</label><br>
+    <label><input type="checkbox" checked onchange="toast('Automação global salva')"> EU QUERO → link de compra</label><br>
+    <label><input type="checkbox" checked onchange="toast('Automação global salva')"> HUMANO → transfere pra você</label><br>
+    <label><input type="checkbox" checked onchange="toast('Automação global salva')"> Boas-vindas a novo seguidor</label></div>
+  </div>
+  <div class="card"><h3>🏪 Contas conectadas dos clientes (exemplo)</h3>
+   <table><thead><tr><th>Cliente</th><th>Instagram</th><th>Facebook</th><th>Comentários respondidos</th><th>Status</th></tr></thead>
+   <tbody>
+    <tr><td>JG Garage</td><td>@j_g_garage</td><td>JG Garage</td><td>42</td><td>🟢 Conectado</td></tr>
+    <tr><td>Loja Exemplo</td><td>@loja.exemplo</td><td>Loja Exemplo</td><td>18</td><td>🟢 Conectado</td></tr>
+    <tr><td>Barbearia Exemplo</td><td>@barbearia.exemplo</td><td>—</td><td>0</td><td>⚪ Aguardando conectar</td></tr>
+   </tbody></table></div>
+  <div class="card"><h3>💬 Simular comentário (suas contas)</h3>
+   <div class="filters"><select id="admSimCanal"><option>Instagram @p_souzaofc</option><option>Instagram @d3tudopouco.oficial</option><option>Facebook Página</option></select>
+   <input id="admSimComent" value="SITE"><button class="btn" onclick="admIgSim()">Simular</button></div>
+   <div class="okbox" id="admSimResp">A resposta do bot aparece aqui.</div></div>
+ </section>
  <section class="admpage" id="adm-config">
   <div class="card"><h3>Configurações da plataforma</h3>
    <label>Nome da plataforma</label><input id="admCfgNome" value="VendeTudo">
@@ -718,7 +788,7 @@ let state=JSON.parse(localStorage.getItem('tudoemum')||'null')||{
 if(!Array.isArray(state.guiaEmpresas))state.guiaEmpresas=[];
 function save(){localStorage.setItem('tudoemum',JSON.stringify(state));}
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',3200);}
-const titulos={dashboard:['Dashboard','Visão geral do seu negócio hoje.'],loja:['Loja','Produtos, pedidos, estoque e Pix.'],servicos:['Serviços / Agenda','Hora marcada sem bagunça.'],clientes:['Clientes','Quem compra, agenda e volta.'],guia:['Guia Comercial Local','Empresas, cupons, vitrine e delivery da cidade.'],marketing:['Tráfego Pago','Meta Ads + Google Ads no mesmo painel.'],automacao:['Automação Direct/WhatsApp','Resposta automática com opt-in, sem spam.'],whatsapp:['Conectar WhatsApp','Número comercial oficial, fluxos e templates.'],leads:['Captação de Leads','Formulário, origem e funil em um lugar só.'],prospeccao:['Prospecção por Nicho','Oportunidades locais com abordagem 1 a 1.'],pagamentos:['Pagamentos','Pix, links, gateways e assinatura do plano.'],landing:['Landing Page com IA','Modelo + IA geram sua página de vendas.'],site:['Site editável','Edite e publique em segundos.'],planos:['Planos','Assinatura mensal, sem fidelidade.'],config:['Configurações','Dados do negócio e conexões.']};
+const titulos={dashboard:['Dashboard','Visão geral do seu negócio hoje.'],loja:['Loja','Produtos, pedidos, estoque e Pix.'],servicos:['Serviços / Agenda','Hora marcada sem bagunça.'],clientes:['Clientes','Quem compra, agenda e volta.'],guia:['Guia Comercial Local','Empresas, cupons, vitrine e delivery da cidade.'],marketing:['Tráfego Pago','Meta Ads + Google Ads no mesmo painel.'],automacao:['Automação Direct/WhatsApp','Resposta automática com opt-in, sem spam.'],whatsapp:['Conectar WhatsApp','Número comercial oficial, fluxos e templates.'],instagram:['Instagram + Facebook','Bot nos comentários, Direct e Messenger — API oficial Meta.'],leads:['Captação de Leads','Formulário, origem e funil em um lugar só.'],prospeccao:['Prospecção por Nicho','Oportunidades locais com abordagem 1 a 1.'],pagamentos:['Pagamentos','Pix, links, gateways e assinatura do plano.'],landing:['Landing Page com IA','Modelo + IA geram sua página de vendas.'],site:['Site editável','Edite e publique em segundos.'],planos:['Planos','Assinatura mensal, sem fidelidade.'],config:['Configurações','Dados do negócio e conexões.']};
 function go(p,btn){
  document.querySelectorAll('.page').forEach(x=>x.classList.remove('on'));
  $('page-'+p).classList.add('on');
@@ -1235,4 +1305,42 @@ function admRenderExtra(){
 
 renderAds();renderCampanhas();admBuscarPro();renderFluxos();renderLeads();buscarProspeccao();renderGateways();renderPayHist();renderAssinatura();renderAdmPagamentos();
 
+
+/* Instagram + Facebook (cliente + ADM, simulado, API oficial Meta) */
+let igFluxos=JSON.parse(localStorage.getItem('vendetudo_ig_fluxos')||'null')||[
+ {p:'SITE',r:'Obrigado pelo interesse! Te chamei no Direct com o link 👇'},
+ {p:'PREÇO',r:'Te mando os valores no Direct agora 👇'},
+ {p:'EU QUERO',r:'Boa! Te chamei no Direct pra fechar 👇'},
+ {p:'AGENDAR',r:'Vamos agendar! Te chamei no Direct com os horários 👇'},
+ {p:'HUMANO',r:'Claro! Já te transfiro pra uma pessoa da equipe 🙋'}];
+let igComentarios=JSON.parse(localStorage.getItem('vendetudo_ig_comentarios')||'null')||[
+ {c:'Instagram',u:'@cliente.exemplo',t:'SITE',s:'✅ Respondido + Direct'},
+ {c:'Facebook',u:'Maria Exemplo',t:'PREÇO',s:'✅ Respondido + Messenger'},
+ {c:'Instagram',u:'@outro.cliente',t:'EU QUERO',s:'⏳ Pendente'}];
+function igRender(){
+ const f=document.getElementById('igFluxos'); if(f) f.innerHTML=igFluxos.map(x=>'<p><b>'+x.p+'</b> → '+x.r+'</p>').join('');
+ const t=document.getElementById('igComentarios'); if(t) t.innerHTML=igComentarios.map(x=>'<tr><td>'+x.c+'</td><td>'+x.u+'</td><td>'+x.t+'</td><td>'+x.s+'</td></tr>').join('');
+ const ig=JSON.parse(localStorage.getItem('vendetudo_ig_conta')||'null');
+ const fb=JSON.parse(localStorage.getItem('vendetudo_fb_conta')||'null');
+ if(ig){document.getElementById('igUser').value=ig;document.getElementById('igStatus').textContent='Status: 🟢 Conectado como '+ig+' (simulado)';}
+ if(fb){document.getElementById('fbPage').value=fb;document.getElementById('fbStatus').textContent='Status: 🟢 Conectada: '+fb+' (simulado)';}
+ const autos=JSON.parse(localStorage.getItem('vendetudo_ig_autos')||'null');
+ if(autos) Object.keys(autos).forEach(k=>{const e=document.getElementById(k); if(e) e.checked=autos[k];});
+}
+function igSalvar(){const a={};['igAutoComent','igAutoDirect','igAutoBoas','igAutoMenu','igAutoHumano'].forEach(k=>a[k]=document.getElementById(k).checked);localStorage.setItem('vendetudo_ig_autos',JSON.stringify(a));toast('Automações salvas');}
+function igConectar(){let u=document.getElementById('igUser').value.trim()||'@seunegocio'; if(!u.startsWith('@'))u='@'+u; localStorage.setItem('vendetudo_ig_conta',JSON.stringify(u)); igRender(); toast('Instagram conectado (simulado)');}
+function igDesconectar(){localStorage.removeItem('vendetudo_ig_conta');document.getElementById('igStatus').textContent='Status: não conectado';toast('Instagram desconectado');}
+function fbConectar(){let u=document.getElementById('fbPage').value.trim()||'Seu Negócio'; localStorage.setItem('vendetudo_fb_conta',JSON.stringify(u)); igRender(); toast('Página do Facebook conectada (simulado)');}
+function fbDesconectar(){localStorage.removeItem('vendetudo_fb_conta');document.getElementById('fbStatus').textContent='Status: não conectada';toast('Facebook desconectado');}
+function igAddFluxo(){const p=document.getElementById('igNovaPalavra').value.trim().toUpperCase(),r=document.getElementById('igNovaResp').value.trim(); if(!p||!r){toast('Preenche palavra e resposta');return;} igFluxos.push({p,r}); localStorage.setItem('vendetudo_ig_fluxos',JSON.stringify(igFluxos)); igRender(); toast('Fluxo adicionado');}
+function igAchar(txt){txt=(txt||'').toUpperCase(); return igFluxos.find(x=>txt.includes(x.p));}
+function igSimComent(){const canal=document.getElementById('simCanal').value,txt=document.getElementById('simComent').value,f=igAchar(txt);
+ const destino=canal==='Facebook'?'Messenger':'Direct';
+ document.getElementById('simComentResp').innerHTML=f?('💬 <b>Resposta pública:</b> '+f.r+'<br>✉️ <b>'+destino+':</b> Olá! Vi seu comentário "'+txt+'". Quer que eu te passe os detalhes por aqui? Menu: 1 Preço · 2 Agendar · 3 Humano'):'Nenhuma palavra-chave reconhecida. O bot responde com o menu: 1 Preço · 2 Agendar · 3 Humano';
+ igComentarios.unshift({c:canal,u:'@voce.simulando',t:txt,s:f?'✅ Respondido + '+destino:'⏳ Pendente'}); localStorage.setItem('vendetudo_ig_comentarios',JSON.stringify(igComentarios)); igRender();}
+function igSimDirect(){const canal=document.getElementById('simCanal2').value,txt=document.getElementById('simDirect').value,f=igAchar(txt);
+ document.getElementById('simDirectResp').innerHTML='✉️ <b>'+canal+' — bot:</b> '+(f?f.r:'Olá! 👋 Menu: 1 Preço · 2 Agendar · 3 Humano');}
+function admIgSim(){const canal=document.getElementById('admSimCanal').value,txt=document.getElementById('admSimComent').value,f=igAchar(txt);
+ document.getElementById('admSimResp').innerHTML='💬 <b>'+canal+':</b> '+(f?f.r:'Menu: 1 Preço · 2 Agendar · 3 Humano');}
+igRender();
 </script></body></html>
