@@ -1772,11 +1772,69 @@ function enterApp(sessao){
  if(typeof lojaLinkRender==='function')lojaLinkRender();
  window.scrollTo(0,0);
 }
-function doLogin(e){
+
+/* ===== Backend Cloudflare (/api) com fallback localStorage ===== */
+var VT_API_TOKEN_KEY='vendetudo_api_token';
+function vtApiToken(){try{return localStorage.getItem(VT_API_TOKEN_KEY)||'';}catch(e){return '';}}
+async function vtApi(path,opts){
+ opts=opts||{};
+ var ctrl=('AbortController' in window)?new AbortController():null;
+ var t=ctrl?setTimeout(function(){try{ctrl.abort();}catch(e){}},6000):null;
+ try{
+  var headers={'content-type':'application/json'};
+  if(vtApiToken())headers['authorization']='Bearer '+vtApiToken();
+  var r=await fetch(path,{method:opts.method||'GET',headers:headers,body:opts.body?JSON.stringify(opts.body):undefined,signal:ctrl?ctrl.signal:undefined});
+  if(t)clearTimeout(t);
+  var d=null;try{d=await r.json();}catch(e){}
+  return {status:r.status,data:d};
+ }catch(e){if(t)clearTimeout(t);return null;}
+}
+var VT_SYNC_KEYS=['tudoemum','vendetudo_pdv_v1','vendetudo_equipe_v1','vendetudo_crm_v1','vendetudo_agencia_v1','vendetudo_leads','vendetudo_fluxos','vendetudo_campanhas','vendetudo_ads','vendetudo_gateways','vendetudo_assinatura','vendetudo_landing','vendetudo_loja_slug','vendetudo_whats_cliente','vendetudo_whats_fluxos','vendetudo_ig_conta','vendetudo_fb_conta','vendetudo_ig_fluxos','vendetudo_ig_autos','vendetudo_sim_precos','vendetudo_adm_clientes','vendetudo_adm_planos','vendetudo_adm_config','vendetudo_adm_assinaturas','vendetudo_adm_guia_pend','vendetudo_adm_guia_pub'];
+var vtSyncTimers={};
+function vtSyncKey(k){
+ if(!vtApiToken()||VT_SYNC_KEYS.indexOf(k)<0)return;
+ clearTimeout(vtSyncTimers[k]);
+ vtSyncTimers[k]=setTimeout(function(){
+  var raw=null;try{raw=localStorage.getItem(k);}catch(e){}
+  var valor=raw;try{valor=JSON.parse(raw);}catch(e){}
+  vtApi('/api/dados',{method:'POST',body:{chave:k,valor:valor}});
+ },800);
+}
+(function(){
+ try{
+  var orig=localStorage.setItem.bind(localStorage);
+  localStorage.setItem=function(k,v){orig(k,v);try{vtSyncKey(k);}catch(e){}};
+ }catch(e){}
+})();
+async function vtApiPull(){
+ if(!vtApiToken())return;
+ for(var i=0;i<VT_SYNC_KEYS.length;i++){
+  var k=VT_SYNC_KEYS[i];
+  var r=await vtApi('/api/dados?chave='+encodeURIComponent(k));
+  if(r&&r.data&&r.data.ok&&r.data.valor!=null){
+   try{localStorage.setItem(k,typeof r.data.valor==='string'?r.data.valor:JSON.stringify(r.data.valor));}catch(e){}
+  }
+ }
+ try{if(typeof renderProdutos==='function')renderProdutos();}catch(e){}
+ try{if(typeof admRender==='function'&&typeof secSessaoAdmValida==='function'&&secSessaoAdmValida())admRender();}catch(e){}
+}
+
+async function doLogin(e){
  e.preventDefault();secLimparErro('loginErro');
  if(!secRateLiberado('cliente','loginErro'))return false;
  if(!secCaptchaOk('loginCaptcha','loginErro'))return false;
  var id=$('loginEmail').value.trim().toLowerCase(),senha=$('loginSenha').value;
+ if(id.indexOf('@')>0){
+  var api=await vtApi('/api/auth',{method:'POST',body:{acao:'login',email:id,senha:senha}});
+  if(api&&api.data&&api.data.ok&&api.data.token){
+   try{localStorage.setItem(VT_API_TOKEN_KEY,api.data.token);}catch(e){}
+   $('loginSenha').value='';secCaptchaReset('loginCaptcha');
+   secRateSucesso('cliente');secLog('Login cliente','Acesso autorizado (backend)');
+   var neg=api.data.negocio||{};
+   enterApp({nome:(secGet('vendetudo_conta',{})||{}).nome||'',negocio:neg.nome||'Meu negócio',nicho:neg.nicho||'',email:id,usuario:id});
+   vtApiPull();toast('Bem-vindo ao VendeTudo');return false;
+  }
+ }
  var conta=secGet('vendetudo_conta',null);
  var idConta=conta?String(conta.usuario||conta.email||'').trim().toLowerCase():'';
  var ok=!!(conta&&conta.senhaHash&&id===idConta&&secIgual(conta.senhaHash,secHashCliente(id,senha)));
@@ -1786,19 +1844,21 @@ function doLogin(e){
  enterApp({nome:conta.nome,negocio:conta.negocio,nicho:conta.nicho,email:conta.email,usuario:conta.usuario||conta.email});
  toast('Bem-vindo ao VendeTudo');return false;
 }
-function doCadastro(e){
+async function doCadastro(e){
  e.preventDefault();secLimparErro('cadErro');
  if(!secCaptchaOk('cadCaptcha','cadErro'))return false;
  var email=$('cadEmail').value.trim().toLowerCase(),senha=$('cadSenha').value;
  if(senha.length<8){secErro('cadErro','Use uma senha com pelo menos 8 caracteres.');return false;}
  var conta={nome:$('cadNome').value.trim(),negocio:$('cadNegocio').value.trim(),nicho:$('cadNicho').value,email:email,usuario:email,senhaHash:secHashCliente(email,senha)};
+ var apiCad=await vtApi('/api/auth',{method:'POST',body:{acao:'cadastro',nome:conta.nome,negocio:conta.negocio,nicho:conta.nicho,email:email,senha:senha}});
+ if(apiCad&&apiCad.data&&apiCad.data.ok&&apiCad.data.token){try{localStorage.setItem(VT_API_TOKEN_KEY,apiCad.data.token);}catch(e){}}
  localStorage.setItem('vendetudo_conta',JSON.stringify(conta));
  $('cadSenha').value='';secCaptchaReset('cadCaptcha');
  secRateSucesso('cliente');secLog('Cadastro','Conta criada com senha guardada só como hash');
  enterApp({nome:conta.nome,negocio:conta.negocio,nicho:conta.nicho,email:conta.email,usuario:conta.usuario});
  toast('Conta criada! Bem-vindo(a), '+conta.negocio);return false;
 }
-function doLogout(){localStorage.removeItem('vendetudo_sessao');secLog('Login cliente','Sessão encerrada');showLanding();toast('Você saiu. Até logo');}
+function doLogout(){localStorage.removeItem('vendetudo_sessao');try{localStorage.removeItem(VT_API_TOKEN_KEY);}catch(e){}secLog('Login cliente','Sessão encerrada');showLanding();toast('Você saiu. Até logo');}
 showLanding(); /* secInit() no fim valida sessão ADM/cliente e bloqueia painel sem sessão */
 
 /* ===== Área ADM do dono (piloto) ===== */
@@ -1838,12 +1898,15 @@ function showAdmLogin(){
  if($('adm2faCodigo'))$('adm2faCodigo').value='';secLimparErro('admErro');secLimparErro('adm2faErro');
  window.scrollTo(0,0);
 }
-function doAdmLogin(e){
+async function doAdmLogin(e){
  e.preventDefault();secLimparErro('admErro');
  if(!secRateLiberado('adm','admErro'))return false;
  if(!secCaptchaOk('admCaptcha','admErro'))return false;
  var user=$('admUser').value.trim().toLowerCase(),senha=$('admSenha').value;
- var ok=user===SEC_ADM_USER&&secIgual(secHashAdm(senha),SEC_ADM_HASH);
+ var ok=false;
+ var apiAdm=await vtApi('/api/auth',{method:'POST',body:{acao:'adm',usuario:user,senha:senha}});
+ if(apiAdm&&apiAdm.data&&apiAdm.data.ok&&apiAdm.data.token){try{localStorage.setItem(VT_API_TOKEN_KEY,apiAdm.data.token);}catch(e){}ok=true;}
+ else{ok=user===SEC_ADM_USER&&secIgual(secHashAdm(senha),SEC_ADM_HASH);}
  $('admSenha').value='';secCaptchaReset('admCaptcha');
  if(!ok){secRateFalha('adm');secLog('Login ADM','Tentativa recusada');secErroGenerico('admErro');return false;}
  var codigo=String(Math.floor(100000+Math.random()*900000));
@@ -1869,14 +1932,14 @@ function doAdm2fa(e){
  secAdmPendente=null;secRateSucesso('adm');
  localStorage.setItem('vendetudo_adm_sessao',JSON.stringify({user:SEC_ADM_USER,auth:'2fa',desde:Date.now(),exp:Date.now()+12*60*60*1000}));
  secLog('Login ADM','Acesso autorizado com 2FA');
- enterAdm();toast('Bem-vindo ao ADM, Patrick');return false;
+ enterAdm();vtApiPull();toast('Bem-vindo ao ADM, Patrick');return false;
 }
 function enterAdm(){
  if(!secSessaoAdmValida()){showAdmLogin();return;}
  $('landing').style.display='none';$('auth').style.display='none';$('appShell').style.display='none';$('admLogin').style.display='none';$('admShell').style.display='block';
  admRender();window.scrollTo(0,0);
 }
-function doAdmLogout(){localStorage.removeItem('vendetudo_adm_sessao');secAdmPendente=null;secLog('Login ADM','Sessão encerrada');showLanding();toast('Você saiu do ADM. Até logo');}
+function doAdmLogout(){localStorage.removeItem('vendetudo_adm_sessao');try{localStorage.removeItem(VT_API_TOKEN_KEY);}catch(e){}secAdmPendente=null;secLog('Login ADM','Sessão encerrada');showLanding();toast('Você saiu do ADM. Até logo');}
 function admGo(pagina,btn){
  if(typeof secSessaoAdmValida==='function'&&!secSessaoAdmValida()){showAdmLogin();secErroGenerico('admErro');return;}
  var alvo=$('adm-'+pagina);if(!alvo)return;
