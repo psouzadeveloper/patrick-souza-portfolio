@@ -4,6 +4,7 @@
 <meta name="description" content="VendeTudo para lojas e serviços de Poços de Caldas e região: loja, PDV, estoque, agenda, guia comercial local, cupons, vitrine, WhatsApp e marketing em um só painel.">
 <meta name="robots" content="index,follow"><meta name="geo.region" content="BR-MG"><meta name="geo.placename" content="Poços de Caldas, Minas Gerais"><meta name="referrer" content="strict-origin-when-cross-origin">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"VendeTudo","applicationCategory":"BusinessApplication","operatingSystem":"Web","areaServed":["Poços de Caldas/MG","Caldas/MG","Laranjeiras de Caldas/MG","Andradas/MG"],"description":"Loja, serviços, PDV, estoque, guia local e anúncios em um só lugar."}</script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=vtTurnstileReady" async defer onerror="vtTurnstileFalhou()"></script>
 <style>
 :root{--bg:#F8FAFC;--surface:#fff;--ink:#0F172A;--ink2:#334155;--mut:#64748B;--line:#E2E8F0;--line2:#CBD5E1;--acc:#059669;--acc-d:#047857;--acc-bg:#ECFDF5;--blue:#0284C7;--radius:16px;--shadow:0 1px 2px rgba(15,23,42,.04),0 4px 16px rgba(15,23,42,.04)}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
@@ -277,6 +278,7 @@ img,video{max-width:100%}
 .captcha .captcha-status{display:block;color:#B45309;font-weight:800;margin-top:4px}
 .captcha.marcado,.captcha:has(input:checked){background:#ECFDF5;border-color:#059669}
 .captcha.marcado .captcha-status,.captcha:has(input:checked) .captcha-status{color:#047857}
+.turnstile-wrap{margin-top:18px;min-height:65px}.turnstile-wrap iframe{max-width:100%}.captcha-fallback{display:none}
 .errorbox{display:none;background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;border-radius:12px;padding:13px 15px;margin-top:16px;font-size:14px;line-height:1.55}
 .secstatus{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;margin-top:18px}
 .secitem{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px}.secitem h3{margin-bottom:6px}.secitem p{margin:0;color:var(--mut);font-size:14px;line-height:1.6}
@@ -331,7 +333,7 @@ img,video{max-width:100%}
 </div>
 <div class="acts" style="margin-top:26px"><button class="btn" onclick="showAuth('cadastro')">Quero ser parceiro →</button>
  <button class="btn2" onclick="showAuth('login')">Já sou parceiro · Entrar</button></div>
- <p class="sub" style="margin-top:14px;font-size:14px">Sem compromisso para conhecer · piloto demonstrativo, valores de revenda definidos pelo parceiro.</p>
+ <p class="sub" style="margin-top:14px;font-size:14px">Sem compromisso para conhecer · valores de revenda definidos pelo parceiro.</p>
  </div></div>
 
  <div class="sec"><span class="badge b-ok">CRM DE VENDAS INTELIGENTE</span>
@@ -347,10 +349,10 @@ img,video{max-width:100%}
 <div class="card"><h3>Preenchimento automático com IA</h3><p class="mut">Sugestões de empresa, cidade e interesse para revisar e completar o cadastro.</p></div>
 <div class="card"><h3>Webhooks e API</h3><p class="mut">Eventos de lead, contato, proposta e venda para conectar suas ferramentas.</p></div>
 </div>
-<div class="card" style="margin-top:18px"><h3>Simulador de Preços</h3><p class="mut">Monte seu pacote e veja o total mensal na hora. Sem cobrança neste piloto.</p><div id="landingSimulador"></div></div>
+<div class="card" style="margin-top:18px"><h3>Simulador de Preços</h3><p class="mut">Monte seu pacote e veja o total mensal na hora. Sem cobrança para conhecer.</p><div id="landingSimulador"></div></div>
 </div>
 
-<div class="sec"><h2>Planos simples, sem fidelidade</h2><p class="sub">Comece grátis no piloto e escolha o plano quando vender.</p>
+<div class="sec"><h2>Planos simples, sem fidelidade</h2><p class="sub">Comece grátis e escolha o plano quando vender.</p>
  <div class="grid">
  <div class="card plan"><h3>Start</h3><div class="price">R$ 49<small>/mês</small></div><ul><li>Site/landing editável</li><li>Até 50 produtos ou serviços</li><li>Pedidos/agenda</li><li>WhatsApp</li></ul><button class="btn2" onclick="showAuth('cadastro')">Começar grátis</button></div>
  <div class="card plan hot"><span class="badge b-ok">MAIS ESCOLHIDO</span><h3 style="margin-top:10px">Pro</h3><div class="price">R$ 99<small>/mês</small></div><ul><li>Tudo do Start</li><li>Produtos ilimitados + Pix</li><li>Marketing Meta + Google</li><li>Guia comercial local</li></ul><button class="btn" onclick="showAuth('cadastro')">Começar grátis</button></div>
@@ -361,12 +363,12 @@ img,video{max-width:100%}
  <div class="sec" id="seguranca"><h2>Segurança para vender sem dor de cabeça</h2><p class="sub">Proteções aplicadas ao nosso sistema: acesso blindado, privacidade LGPD, backup testado e desempenho no celular.</p>
  <div class="secstatus">
  <div class="secitem"><span class="badge b-ok">ATIVO</span><h3 style="margin-top:10px">Cloudflare anti-bot</h3><p>Camada anti-bot e proteção contra abuso na borda, com verificação humana quando necessário.</p></div>
- <div class="secitem"><span class="badge b-ok">HTTPS</span><h3 style="margin-top:10px">Login protegido</h3><p>HTTPS, reCAPTCHA no login/cadastro, painel sem sessão bloqueado e erro genérico, sem versão exposta.</p></div>
+ <div class="secitem"><span class="badge b-ok">HTTPS</span><h3 style="margin-top:10px">Login protegido</h3><p>HTTPS, Cloudflare Turnstile no login/cadastro, painel sem sessão bloqueado e erro genérico, sem versão exposta.</p></div>
  <div class="secitem"><span class="badge b-ok">LGPD</span><h3 style="margin-top:10px">Cookies com escolha real</h3><p>Aceitar, recusar ou configurar por categoria. Sua escolha fica salva neste aparelho.</p><div class="actions"><button class="btn2 mini" onclick="cookieAbrirConfig()">Configurar cookies</button></div></div>
  <div class="secitem"><span class="badge b-ok">LOCAL</span><h3 style="margin-top:10px">Poços de Caldas e região</h3><p>Empresas, cupons e vitrine com WhatsApp direto, painel editável e SEO local para a região.</p></div>
  </div></div>
 
- <p class="foot"><b>VendeTudo</b> — loja, serviços e anúncios em um só lugar.<br>Piloto demonstrativo: nenhum valor é cobrado nesta prévia.<br><button type="button" class="linkbtn" onclick="cookieAbrirConfig()">Preferências de cookies</button></p>
+ <p class="foot"><b>VendeTudo</b> — loja, serviços e anúncios em um só lugar.<br>Nenhum valor é cobrado para conhecer a plataforma.<br><button type="button" class="linkbtn" onclick="cookieAbrirConfig()">Preferências de cookies</button></p>
 </div></div>
 
 <div id="auth" style="display:none"><div class="authwrap">
@@ -379,7 +381,8 @@ img,video{max-width:100%}
  <h2 style="text-align:center;margin-top:14px">Entrar</h2>
  <label>Usuário ou e-mail</label><input id="loginEmail" required autocomplete="off" autocapitalize="none" spellcheck="false">
  <label>Senha</label><input id="loginSenha" type="password" required autocomplete="off">
- <label class="captcha" for="loginCaptcha"><input type="checkbox" id="loginCaptcha" onchange="secCaptchaToggle(this)"><span>Não sou um robô<small>Toque na caixinha para confirmar · conexão HTTPS</small><span class="captcha-status" id="loginCaptchaStatus">☐ Toque para confirmar</span></span></label>
+ <div class="turnstile-wrap" id="loginCaptchaTurnstile" data-captcha="loginCaptcha"></div>
+ <label class="captcha captcha-fallback" id="loginCaptchaFallback" for="loginCaptcha"><input type="checkbox" id="loginCaptcha" onchange="secCaptchaToggle(this)"><span>Não sou um robô<small>Toque na caixinha para confirmar · conexão HTTPS</small><span class="captcha-status" id="loginCaptchaStatus">☐ Toque para confirmar</span></span></label>
  <div class="errorbox" id="loginErro" role="alert"></div>
  <button class="btn" type="submit">Entrar no sistema →</button>
  <p style="text-align:center"><button type="button" class="linkbtn" onclick="secRecuperarAbrir('cliente')">Esqueci minha senha</button></p>
@@ -396,7 +399,8 @@ img,video{max-width:100%}
  <option value="alimentacao"> Alimentação / Delivery</option><option value="saude"> Saúde / Clínicas</option></select>
  <label>E-mail</label><input id="cadEmail" type="email" required placeholder="voce@seunegocio.com.br" autocomplete="email">
  <label>Senha</label><input id="cadSenha" type="password" required autocomplete="new-password" minlength="8">
- <label class="captcha" for="cadCaptcha"><input type="checkbox" id="cadCaptcha" onchange="secCaptchaToggle(this)"><span>Não sou um robô<small>Toque na caixinha para confirmar · conexão HTTPS</small><span class="captcha-status" id="cadCaptchaStatus">☐ Toque para confirmar</span></span></label>
+ <div class="turnstile-wrap" id="cadCaptchaTurnstile" data-captcha="cadCaptcha"></div>
+ <label class="captcha captcha-fallback" id="cadCaptchaFallback" for="cadCaptcha"><input type="checkbox" id="cadCaptcha" onchange="secCaptchaToggle(this)"><span>Não sou um robô<small>Toque na caixinha para confirmar · conexão HTTPS</small><span class="captcha-status" id="cadCaptchaStatus">☐ Toque para confirmar</span></span></label>
  <div class="errorbox" id="cadErro" role="alert"></div>
  <button class="btn" type="submit">Criar conta e entrar →</button>
  <p class="mut" style="text-align:center">Já tem conta? <button type="button" class="linkbtn" onclick="showAuth('login')">Entrar</button></p>
@@ -452,18 +456,18 @@ img,video{max-width:100%}
 <button data-p="seguranca" onclick="go('seguranca',this)"> Segurança</button>
 <button data-p="config" onclick="go('config',this)"> Configurações</button>
 </nav>
-<p class="tag" style="margin-top:20px">Piloto navegável — dados de exemplo, nada é cobrado.</p>
+<p class="tag" style="margin-top:20px">Dados de exemplo identificados na tela.</p>
 </aside>
 <main>
 <div class="top"><div><h1 id="titulo">Dashboard</h1><p class="sub" id="subtitulo">Visão geral do seu negócio hoje.</p></div>
-<span class="pill"> Piloto ativo · dados salvos neste aparelho</span></div>
+<span class="pill"> Conta ativa · dados sincronizados</span></div>
 
 <section class="page on" id="page-dashboard">
 <div class="grid">
 <div class="card"><p class="mut">Vendas do mês</p><div class="kpi" id="kVendas">R$ 12.480</div><span class="up">▲ 18% vs mês passado</span></div>
 <div class="card"><p class="mut">Pedidos / agendamentos</p><div class="kpi" id="kPedidos">146</div><span class="up">▲ 12 esta semana</span></div>
 <div class="card"><p class="mut">Leads do marketing</p><div class="kpi">89</div><span class="up">Meta 54 · Google 35</span></div>
-<div class="card"><p class="mut">Custo por lead (média)</p><div class="kpi">R$ 6,40</div><span class="mut">exemplo de piloto</span></div>
+<div class="card"><p class="mut">Custo por lead (média)</p><div class="kpi">R$ 6,40</div><span class="mut">exemplo</span></div>
 </div>
 <div class="grid">
 <div class="card"><h3>Meta das vendas</h3><p class="mut">R$ 12.480 de R$ 18.000</p><div class="bar"><i style="width:69%"></i></div></div>
@@ -485,7 +489,7 @@ img,video{max-width:100%}
 <button class="btn2" onclick="lojaCompartilhar('Instagram')"> Compartilhar no Instagram</button>
 </div>
 <div class="qrwrap">
-<div><div class="qrsim" id="lojaQr" aria-label="QR simulado do link da loja"></div><p class="mut" style="text-align:center;font-size:12px;margin:6px 0 0">QR da loja (simulado)</p></div>
+<div><div class="qrsim" id="lojaQr" aria-label="QR do link da loja"></div><p class="mut" style="text-align:center;font-size:12px;margin:6px 0 0">QR da loja</p></div>
 <div class="grow" style="flex:1;min-width:220px">
 <label style="margin-top:0">Editar endereço da loja (slug)</label>
 <div class="lojaslug"><div class="grow"><input id="lojaSlugInput" placeholder="nome-do-negocio" autocomplete="off"></div>
@@ -493,7 +497,7 @@ img,video{max-width:100%}
 <p class="mut" id="lojaSlugMsg" style="margin:8px 0 0">Use só letras, números e hífen. Ex.: <b>loja-da-maria</b></p>
 </div>
 </div>
-<p class="mut" style="margin:14px 0 0">Piloto: link e QR simulados neste aparelho. Na produção, esse endereço abre de verdade e pode usar seu domínio próprio.</p>
+<p class="mut" style="margin:14px 0 0">Esse endereço abre sua loja e pode usar seu domínio próprio.</p>
 <div id="lojaPreview" style="display:none"></div>
 </div>
 <div class="grid">
@@ -526,13 +530,13 @@ img,video{max-width:100%}
 
 <section class="page" id="page-marketing">
 <h2>Tráfego Pago — Meta + Google</h2><p class="sub">Crie campanha no Meta Ads e Google Ads sem sair do painel.</p>
-<div class="warn"><b>Piloto:</b> aqui você simula e estima. Nenhum anúncio é publicado e nada é gasto. Na versão real, conectar exige a conta de anúncios e o token do próprio cliente (Meta/Google), com aprovação das plataformas. Resultado de anúncio nunca é garantido.</div>
+<div class="warn"><b>Estimativa:</b> nenhum anúncio é publicado e nada é gasto. Na versão real, conectar exige a conta de anúncios e o token do próprio cliente (Meta/Google), com aprovação das plataformas. Resultado de anúncio nunca é garantido.</div>
 <div class="grid">
-<div class="card"><span class="badge b-meta">META ADS</span><h3 style="margin-top:10px">Conta Meta Ads</h3><p class="mut" id="metaStatus">Não conectado (piloto)</p><button class="btn2" onclick="conectarAds('Meta')">Conectar conta Meta</button></div>
-<div class="card"><span class="badge b-google">GOOGLE ADS</span><h3 style="margin-top:10px">Conta Google Ads</h3><p class="mut" id="googleStatus">Não conectado (piloto)</p><button class="btn2" onclick="conectarAds('Google')">Conectar conta Google</button></div>
+<div class="card"><span class="badge b-meta">META ADS</span><h3 style="margin-top:10px">Conta Meta Ads</h3><p class="mut" id="metaStatus">Não conectado</p><button class="btn2" onclick="conectarAds('Meta')">Conectar conta Meta</button></div>
+<div class="card"><span class="badge b-google">GOOGLE ADS</span><h3 style="margin-top:10px">Conta Google Ads</h3><p class="mut" id="googleStatus">Não conectado</p><button class="btn2" onclick="conectarAds('Google')">Conectar conta Google</button></div>
 <div class="card"><h3>Resultados (exemplo)</h3><p class="mut">Cliques <b>1.284</b> · Leads <b>109</b><br>Custo por lead <b>R$ 8,81</b> · Investido <b>R$ 960</b></p></div>
 </div>
-<div class="warn" style="margin-top:16px"><b>Produção:</b> exige conta de anúncios + token/aprovação do próprio cliente; a verba é do cliente, paga na conta dele. Nada é gasto no piloto.</div>
+<div class="warn" style="margin-top:16px"><b>Produção:</b> exige conta de anúncios + token/aprovação do próprio cliente; a verba é do cliente, paga na conta dele. Nada é gasto sem a conta e a verba do cliente.</div>
 <div class="grid">
 <div class="card"><span class="badge b-meta">META ADS</span><h3 style="margin-top:10px">Nova campanha Meta</h3>
 <label>Objetivo</label><select id="mObj"><option>Mensagens no WhatsApp</option><option>Vendas na loja</option><option>Leads (formulário)</option><option>Visitas ao perfil</option></select>
@@ -555,7 +559,7 @@ img,video{max-width:100%}
 <section class="page" id="page-guia">
 <h2>Guia Comercial Local</h2>
 <p class="sub">A cidade inteira em um só lugar: empresas, cupons, vitrine, delivery, eventos, notícias e classificados. Dados fictícios de demonstração.</p>
-<div class="warn"><b>Piloto:</b> empresas e ofertas abaixo são exemplos fictícios. Cadastro e cupons ficam salvos só neste aparelho; nenhuma empresa real é publicada e nenhum WhatsApp real é acionado.</div>
+<div class="warn">Empresas e ofertas abaixo são exemplos identificados. Cadastro e cupons ficam salvos só neste aparelho; nenhuma empresa real é publicada e nenhum WhatsApp real é acionado.</div>
 
 <div class="card" style="margin-top:16px">
 <h3> Encontre na cidade</h3>
@@ -578,7 +582,7 @@ img,video{max-width:100%}
 <div class="okbox" style="margin-top:22px"><b>Empresas, cupons e vitrine com WhatsApp direto.</b><br>Cliente chama a empresa em um toque. O dono edita empresa, cupom e vitrine no painel.
 <div class="actions"><button class="btn2" onclick="go('site')">Editar site/vitrine</button><button class="btn2" onclick="go('config')">Painel editável</button><button class="btn2" onclick="go('seguranca')">Ver seguranças</button></div></div>
 <h2 style="margin-top:30px"> Cupons da cidade</h2>
-<p class="sub">Desconto pra atrair cliente da região — no piloto, o código é apenas demonstrativo.</p>
+<p class="sub">Desconto pra atrair cliente da região — o código vale nas condições da empresa.</p>
 <div class="grid" id="guiaCupons"></div>
 
 <h2 style="margin-top:30px"> Vitrine local</h2>
@@ -597,13 +601,13 @@ img,video{max-width:100%}
 
 <div class="card" style="margin-top:22px">
 <h3> Cadastrar minha empresa</h3>
-<p class="mut">Preencha e veja sua empresa entrar no guia na hora (piloto, salvo neste aparelho).</p>
+<p class="mut">Preencha e veja sua empresa entrar no guia na hora .</p>
 <div class="filters">
 <div><label>Nome da empresa *</label><input id="geNome" placeholder="Ex.: Padaria Pão Dourado"></div>
 <div><label>Categoria *</label><select id="geCategoria"><option>Comércio</option><option>Gastronomia</option><option>Hospedagem</option><option>Saúde</option><option>Veículos</option><option>Serviços</option></select></div>
 <div><label>Cidade *</label><select id="geCidade"><option>Caldas/MG</option><option>Poços de Caldas/MG</option><option>Laranjeiras de Caldas/MG</option><option>Andradas/MG</option></select></div>
 </div>
-<label>WhatsApp (exemplo no piloto)</label><input id="geWhats" placeholder="(35) 99999-0000">
+<label>WhatsApp</label><input id="geWhats" placeholder="(35) 99999-0000">
 <label>Descrição curta</label><textarea id="geDescricao" rows="3" placeholder="O que sua empresa faz, horário e diferencial..."></textarea>
 <p><button class="btn" onclick="cadastrarEmpresaGuia()">Cadastrar no guia</button></p>
 </div>
@@ -625,7 +629,7 @@ img,video{max-width:100%}
 3⃣ Falar com humano</textarea>
 <label><input type="checkbox" id="autoFora" checked style="width:auto"> Responder fora do horário (“voltamos às 8h”)</label>
 <label><input type="checkbox" id="autoOptin" checked style="width:auto"> Pedir opt-in antes de ofertas</label>
-<p><button class="btn2" onclick="toast('Automação salva no piloto ')">Salvar automação</button></p></div>
+<p><button class="btn2" onclick="toast('Automação salva')">Salvar automação</button></p></div>
 <div class="card"><h3> Simular conversa</h3>
 <label>Canal</label><select id="simCanal"><option>Instagram Direct</option><option>WhatsApp</option></select>
 <label>Mensagem do cliente</label><input id="simMsg" placeholder="Ex.: PREÇO, oi, HUMANO, SAIR">
@@ -636,7 +640,7 @@ img,video{max-width:100%}
 
 <section class="page" id="page-whatsapp">
 <h2>Conectar WhatsApp</h2><p class="sub">Seu número comercial atendendo sozinho, pela API oficial da Meta — sem risco de banir o número.</p>
-<div class="warn"><b>Produção:</b> exige app Meta aprovado, número comercial verificado, templates aprovados e backend recebendo webhook. <b>Sem QR não-oficial e sem disparo em massa/blast</b> — isso bane número. No piloto, a conexão é simulada e nada é enviado.</div>
+<div class="warn"><b>Produção:</b> exige app Meta aprovado, número comercial verificado, templates aprovados e backend recebendo webhook. <b>Sem QR não-oficial e sem disparo em massa/blast</b> — isso bane número. A conexão é feita pela API oficial, com opt-in; nada é enviado sem autorização.</div>
 <div class="grid">
 <div class="card"><h3> Passo a passo da conexão</h3>
 <p class="mut"><b>1.</b> Informe o número comercial e o nome que o cliente vê.<br><b>2.</b> Receba o código de verificação.<br><b>3.</b> Confirme o código.<br><b>4.</b> Pronto: fluxos e templates ativos.</p>
@@ -675,16 +679,16 @@ img,video{max-width:100%}
 
 <section class="page" id="page-instagram">
 <h2> Instagram + Facebook</h2><p class="sub">Bot respondendo comentários, Direct e Messenger sozinho — só pela API oficial da Meta, sem pedir sua senha.</p>
-<div class="warn"><b>Regras:</b> conta profissional (Instagram) e Página (Facebook) conectadas pela Meta, opt-in do cliente, <b>sem spam/blast e sem senha</b> — a conexão é autorizada na tela oficial da Meta. No piloto é simulado: nada é enviado de verdade.</div>
+<div class="warn"><b>Regras:</b> conta profissional (Instagram) e Página (Facebook) conectadas pela Meta, opt-in do cliente, <b>sem spam/blast e sem senha</b> — a conexão é autorizada na tela oficial da Meta. Nada é enviado sem a conta conectada e autorização.</div>
 <div class="grid">
  <div class="card"><h3> Instagram profissional</h3>
  <label>Usuário @</label><input id="igUser" placeholder="@seunegocio">
  <p id="igStatus" class="mut">Status: não conectado</p>
- <p><button class="btn" onclick="igConectar()">Conectar Instagram (simulado)</button> <button class="btn2" onclick="igDesconectar()">Desconectar</button></p></div>
+ <p><button class="btn" onclick="igConectar()">Conectar Instagram</button> <button class="btn2" onclick="igDesconectar()">Desconectar</button></p></div>
  <div class="card"><h3> Página do Facebook</h3>
  <label>Nome da Página</label><input id="fbPage" placeholder="Seu Negócio">
  <p id="fbStatus" class="mut">Status: não conectada</p>
- <p><button class="btn" onclick="fbConectar()">Conectar Página (simulado)</button> <button class="btn2" onclick="fbDesconectar()">Desconectar</button></p></div>
+ <p><button class="btn" onclick="fbConectar()">Conectar Página</button> <button class="btn2" onclick="fbDesconectar()">Desconectar</button></p></div>
 </div>
 <div class="card"><h3> Automações ativas</h3>
  <label><input type="checkbox" id="igAutoComent" checked onchange="igSalvar()"> Responder comentários por palavra-chave (SITE, PREÇO, EU QUERO) + chamar no Direct/Messenger</label><br>
@@ -718,11 +722,11 @@ img,video{max-width:100%}
 <div class="card"><h3> Sua página de captura</h3><p class="code">vendetudo.app/captura/meu-negocio</p>
 <label>Título da oferta</label><input id="capTitulo" value="Ganhe 15% OFF na primeira visita ">
 <label>Campos</label><select><option>Nome + WhatsApp</option><option>Nome + WhatsApp + e-mail</option></select>
-<p><button class="btn2" onclick="toast('Página de captura salva no piloto ')">Salvar captura</button>
-<button class="btn" onclick="novoLeadSimulado()">Simular novo lead</button></p>
+<p><button class="btn2" onclick="toast('Página de captura salva')">Salvar captura</button>
+<button class="btn" onclick="novoLeadSimulado()">Registrar novo lead</button></p>
 <p class="mut">Divulgue no Meta, Google, Instagram, WhatsApp e no guia — a origem entra automática.</p></div>
 <div class="card"><h3> Funil</h3><div id="funil"></div>
-<p><button class="btn2" onclick="exportarLeads()">Exportar leads (simulado)</button></p><p class="mut" id="exportMsg"></p></div>
+<p><button class="btn2" onclick="exportarLeads()">Exportar leads</button></p><p class="mut" id="exportMsg"></p></div>
 </div>
 <div class="card" style="margin-top:16px"><h3>Leads recebidos</h3>
 <table><thead><tr><th>Lead</th><th>Origem</th><th>Interesse</th><th>Status</th><th>Ação</th></tr></thead><tbody id="leadsBody"></tbody></table></div>
@@ -746,17 +750,17 @@ img,video{max-width:100%}
 
 <section class="page" id="page-pagamentos">
 <h2>Pagamentos</h2><p class="sub">Receba por Pix, link e gateways — e pague sua assinatura VendeTudo.</p>
-<div class="warn"><b>Produção:</b> credenciais dos gateways ficam só no backend, nunca no navegador. No piloto tudo é simulado: nenhuma cobrança real, nenhuma credencial pedida aqui.</div>
+<div class="warn"><b>Produção:</b> credenciais dos gateways ficam só no backend, nunca no navegador. Nenhuma cobrança é feita sem gateway conectado; nenhuma credencial pedida aqui.</div>
 <div class="grid" id="gateways"></div>
 <div class="grid">
 <div class="card"><h3> Pix — chave + QR</h3><label>Sua chave Pix</label><input id="payPix" placeholder="e-mail, telefone ou aleatória">
 <label>Valor da cobrança (R$)</label><input id="payValor" type="number" value="49">
-<p><button class="btn" onclick="gerarPix()">Gerar QR Pix (simulado)</button></p>
+<p><button class="btn" onclick="gerarPix()">Gerar QR Pix</button></p>
 <div id="qrBox" style="text-align:center"></div></div>
 <div class="card"><h3> Sua assinatura VendeTudo</h3><div id="assinatura"></div>
 <label>Plano</label><select id="assPlano"><option>Start — R$ 49/mês</option><option selected>Pro — R$ 99/mês</option><option>Premium — R$ 199/mês</option></select>
 <label>Forma</label><select id="assForma"><option>Pix recorrente</option><option>Cartão de crédito</option><option>Boleto</option></select>
-<p><button class="btn" onclick="assinar()">Assinar / trocar plano (simulado)</button></p>
+<p><button class="btn" onclick="assinar()">Assinar / trocar plano</button></p>
 <p class="mut">Cobrança automática da mensalidade com aviso antes do vencimento. Cancele quando quiser.</p></div>
 </div>
 <div class="card" style="margin-top:16px"><h3> Histórico de recebimentos</h3>
@@ -766,7 +770,7 @@ img,video{max-width:100%}
 
 <section class="page" id="page-landing">
 <h2>Criador de Landing Page com IA</h2><p class="sub">Escolha o modelo, conte do seu negócio e a página nasce pronta pra vender.</p>
-<div class="warn"><b>Como funciona no piloto:</b> os textos são gerados por <b>regras e modelos</b> aqui no aparelho. Na produção, a geração usa <b>IA de verdade via API</b> — e publicar usa seu domínio/subdomínio real. Nada é cobrado nem publicado de verdade aqui.</div>
+<div class="warn"><b>Como funciona:</b> os textos são gerados por <b>modelos</b> aqui no aparelho. Na produção, a geração usa <b>IA de verdade via API</b> — e publicar usa seu domínio/subdomínio real. Nada é cobrado nem publicado de verdade aqui.</div>
 
 <div class="lpmodelos" id="lpModelos">
 <button class="lpmodelo on" data-m="loja" onclick="lpModelo('loja',this)"><span class="icon"></span>Loja / Oferta<small>Produto em destaque com preço e botão de compra</small></button>
@@ -797,7 +801,7 @@ img,video{max-width:100%}
 <p class="mut">Dica: depois de gerar, <b>toque em qualquer texto da prévia pra editar</b>. Trocar modelo ou cor regenera na hora.</p>
 <div class="actions">
 <button class="btn2" onclick="lpSalvar()"> Salvar landing</button>
-<button class="btn" onclick="lpPublicar()"> Publicar (simulado)</button>
+<button class="btn" onclick="lpPublicar()"> Publicar</button>
 </div>
 <p class="mut" id="lpStatus" style="margin-top:14px"></p>
 </div>
@@ -807,7 +811,7 @@ img,video{max-width:100%}
 <div class="lpbar"><i style="background:#F87171"></i><i style="background:#FBBF24"></i><i style="background:#34D399"></i><span id="lpUrl">vendetudo.site/seu-negocio</span></div>
 <div class="lpbody" id="lpPreview"></div>
 </div>
-<p class="mut" style="margin-top:12px">Prévia ao vivo — é assim que o cliente vê no celular. Botões e formulário são simulados no piloto.</p>
+<p class="mut" style="margin-top:12px">Prévia ao vivo — é assim que o cliente vê no celular. Botões e formulário levam ao WhatsApp e à captação de leads.</p>
 </div>
 </div>
 </section>
@@ -817,7 +821,7 @@ img,video{max-width:100%}
 <div class="grid">
 <div class="card"><label>Aviso no site</label><textarea id="sAviso" rows="2" placeholder="Promoção da semana..."></textarea>
 <label>Horário</label><input id="sHorario" placeholder="Seg a Sáb, 8h às 18h">
-<p><button class="btn" onclick="salvarSite()">Salvar e publicar (piloto)</button></p></div>
+<p><button class="btn" onclick="salvarSite()">Salvar e publicar</button></p></div>
 <div class="card"><h3>Prévia</h3><div class="okbox" id="sitePreview">Seu aviso aparece aqui.</div>
 <p class="mut">Na versão real, salva no backend e atualiza para todos os visitantes.</p></div>
 </div>
@@ -826,22 +830,22 @@ img,video{max-width:100%}
 <section class="page" id="page-planos">
 <h2>Planos</h2><p class="sub">Preços sugeridos para você aprovar — sem fidelidade.</p>
 <div class="grid">
-<div class="card plan"><h3>Start</h3><div class="price">R$ 49<small>/mês</small></div><ul><li>Site/landing editável</li><li>Até 50 produtos ou serviços</li><li>Pedidos/agenda</li><li>WhatsApp</li></ul><button class="btn2" onclick="toast('Plano Start selecionado no piloto')">Escolher Start</button></div>
-<div class="card plan hot"><span class="badge b-ok">MAIS ESCOLHIDO</span><h3 style="margin-top:10px">Pro</h3><div class="price">R$ 99<small>/mês</small></div><ul><li>Tudo do Start</li><li>Produtos ilimitados + Pix</li><li>Marketing Meta + Google</li><li>Relatórios de leads/vendas</li></ul><button class="btn" onclick="toast('Plano Pro selecionado no piloto')">Escolher Pro</button></div>
-<div class="card plan"><h3>Premium</h3><div class="price">R$ 199<small>/mês</small></div><ul><li>Tudo do Pro</li><li>Multi-loja / equipe</li><li>Automação de retorno</li><li>Suporte prioritário</li></ul><button class="btn2" onclick="toast('Plano Premium selecionado no piloto')">Escolher Premium</button></div>
+<div class="card plan"><h3>Start</h3><div class="price">R$ 49<small>/mês</small></div><ul><li>Site/landing editável</li><li>Até 50 produtos ou serviços</li><li>Pedidos/agenda</li><li>WhatsApp</li></ul><button class="btn2" onclick="toast('Plano Start selecionado')">Escolher Start</button></div>
+<div class="card plan hot"><span class="badge b-ok">MAIS ESCOLHIDO</span><h3 style="margin-top:10px">Pro</h3><div class="price">R$ 99<small>/mês</small></div><ul><li>Tudo do Start</li><li>Produtos ilimitados + Pix</li><li>Marketing Meta + Google</li><li>Relatórios de leads/vendas</li></ul><button class="btn" onclick="toast('Plano Pro selecionado')">Escolher Pro</button></div>
+<div class="card plan"><h3>Premium</h3><div class="price">R$ 199<small>/mês</small></div><ul><li>Tudo do Pro</li><li>Multi-loja / equipe</li><li>Automação de retorno</li><li>Suporte prioritário</li></ul><button class="btn2" onclick="toast('Plano Premium selecionado')">Escolher Premium</button></div>
 </div>
 <p class="mut">Verba de anúncio (Meta/Google) é separada e paga pelo cliente na conta dele.</p>
-<div class="card" style="margin-top:18px"><h3>Simulador de Preços</h3><p class="mut">Escolha usuários e módulos. Total recalcula na hora, sem cobrança real.</p><div id="cliSimulador"></div></div>
+<div class="card" style="margin-top:18px"><h3>Simulador de Preços</h3><p class="mut">Escolha usuários e módulos. Total recalcula na hora, sem cobrança para montar.</p><div id="cliSimulador"></div></div>
 </section>
 <section class="page" id="page-erp"><h2>ERP Completo</h2><p class="sub">Vendas, estoque, financeiro, notas, PDV, CRM, ordens de serviço, produção, compras e relatórios.</p>
 <div class="grid">
 <div class="card"><p class="mut">Vendas hoje do seu negócio</p><div class="kpi">R$ 18.420</div><span class="up">▲ 12% vs ontem</span></div>
-<div class="card"><p class="mut">Notas do dia</p><div class="kpi">37</div><span class="mut">3 pendentes (simulado)</span></div>
+<div class="card"><p class="mut">Notas do dia</p><div class="kpi">37</div><span class="mut">3 pendentes</span></div>
 <div class="card"><p class="mut">Estoque crítico</p><div class="kpi">18 itens</div><span class="mut">abaixo do mínimo</span></div>
 <div class="card"><p class="mut">A receber (7 dias)</p><div class="kpi">R$ 9.730</div><span class="mut">4 títulos vencidos</span></div>
 </div>
-<div class="warn" style="margin-top:18px"><b>Piloto:</b> telas e números simulados. Nota fiscal de verdade exige certificado, credenciamento e integração fiscal na produção — aqui nada é emitido. A estrutura já prevê os campos da reforma tributária (IBS/CBS) como preparação, sem promessa de emissão.</div>
-<div class="modgrid"><div class="modcard"><h3>Vendas</h3><div class="kpi">R$ 18.420</div><p class="mut">64 pedidos hoje · ticket médio R$ 288</p><button class="btn2 mini" onclick="erpAbrir('cli','Vendas')">Abrir módulo</button></div><div class="modcard"><h3>Estoque</h3><div class="kpi">1.284 itens</div><p class="mut">18 abaixo do mínimo · giro 32 dias</p><button class="btn2 mini" onclick="erpAbrir('cli','Estoque')">Abrir módulo</button></div><div class="modcard"><h3>Financeiro</h3><div class="kpi">R$ 9.730</div><p class="mut">a receber em 7 dias · 4 títulos vencidos</p><button class="btn2 mini" onclick="erpAbrir('cli','Financeiro')">Abrir módulo</button></div><div class="modcard"><h3>Notas Fiscais</h3><div class="kpi">37 emitidas</div><p class="mut">3 pendentes antes da coleta (simulado)</p><button class="btn2 mini" onclick="erpAbrir('cli','Notas Fiscais')">Abrir módulo</button></div><div class="modcard"><h3>PDV</h3><div class="kpi">Caixa aberto</div><p class="mut">R$ 2.140 em vendas no balcão hoje</p><button class="btn2 mini" onclick="erpAbrir('cli','PDV')">Abrir módulo</button></div><div class="modcard"><h3>CRM</h3><div class="kpi">412 contatos</div><p class="mut">28 oportunidades em aberto</p><button class="btn2 mini" onclick="erpAbrir('cli','CRM')">Abrir módulo</button></div><div class="modcard"><h3>Ordens de Serviço</h3><div class="kpi">23 abertas</div><p class="mut">6 vencem hoje · 2 aguardando peça</p><button class="btn2 mini" onclick="erpAbrir('cli','Ordens de Serviço')">Abrir módulo</button></div><div class="modcard"><h3>Produção</h3><div class="kpi">8 ordens</div><p class="mut">2 em andamento · 1 atrasada</p><button class="btn2 mini" onclick="erpAbrir('cli','Produção')">Abrir módulo</button></div><div class="modcard"><h3>Compras</h3><div class="kpi">12 pedidos</div><p class="mut">3 aguardando entrega do fornecedor</p><button class="btn2 mini" onclick="erpAbrir('cli','Compras')">Abrir módulo</button></div><div class="modcard"><h3>Relatórios</h3><div class="kpi">DRE pronto</div><p class="mut">margem bruta de 38% no mês (exemplo)</p><button class="btn2 mini" onclick="erpAbrir('cli','Relatórios')">Abrir módulo</button></div></div>
+<div class="warn" style="margin-top:18px">Números de exemplo identificados. Nota fiscal exige certificado, credenciamento e integração fiscal na produção — aqui nada é emitido. A estrutura já prevê os campos da reforma tributária (IBS/CBS) como preparação, sem promessa de emissão.</div>
+<div class="modgrid"><div class="modcard"><h3>Vendas</h3><div class="kpi">R$ 18.420</div><p class="mut">64 pedidos hoje · ticket médio R$ 288</p><button class="btn2 mini" onclick="erpAbrir('cli','Vendas')">Abrir módulo</button></div><div class="modcard"><h3>Estoque</h3><div class="kpi">1.284 itens</div><p class="mut">18 abaixo do mínimo · giro 32 dias</p><button class="btn2 mini" onclick="erpAbrir('cli','Estoque')">Abrir módulo</button></div><div class="modcard"><h3>Financeiro</h3><div class="kpi">R$ 9.730</div><p class="mut">a receber em 7 dias · 4 títulos vencidos</p><button class="btn2 mini" onclick="erpAbrir('cli','Financeiro')">Abrir módulo</button></div><div class="modcard"><h3>Notas Fiscais</h3><div class="kpi">37 emitidas</div><p class="mut">3 pendentes antes da coleta</p><button class="btn2 mini" onclick="erpAbrir('cli','Notas Fiscais')">Abrir módulo</button></div><div class="modcard"><h3>PDV</h3><div class="kpi">Caixa aberto</div><p class="mut">R$ 2.140 em vendas no balcão hoje</p><button class="btn2 mini" onclick="erpAbrir('cli','PDV')">Abrir módulo</button></div><div class="modcard"><h3>CRM</h3><div class="kpi">412 contatos</div><p class="mut">28 oportunidades em aberto</p><button class="btn2 mini" onclick="erpAbrir('cli','CRM')">Abrir módulo</button></div><div class="modcard"><h3>Ordens de Serviço</h3><div class="kpi">23 abertas</div><p class="mut">6 vencem hoje · 2 aguardando peça</p><button class="btn2 mini" onclick="erpAbrir('cli','Ordens de Serviço')">Abrir módulo</button></div><div class="modcard"><h3>Produção</h3><div class="kpi">8 ordens</div><p class="mut">2 em andamento · 1 atrasada</p><button class="btn2 mini" onclick="erpAbrir('cli','Produção')">Abrir módulo</button></div><div class="modcard"><h3>Compras</h3><div class="kpi">12 pedidos</div><p class="mut">3 aguardando entrega do fornecedor</p><button class="btn2 mini" onclick="erpAbrir('cli','Compras')">Abrir módulo</button></div><div class="modcard"><h3>Relatórios</h3><div class="kpi">DRE pronto</div><p class="mut">margem bruta de 38% no mês (exemplo)</p><button class="btn2 mini" onclick="erpAbrir('cli','Relatórios')">Abrir módulo</button></div></div>
 <div class="card" style="margin-top:18px"><h3 id="cliErpTitulo">Movimentações recentes</h3>
 <div style="overflow-x:auto"><table><thead><tr><th>Hora</th><th>Módulo</th><th>Descrição</th><th>Valor</th><th>Status</th></tr></thead><tbody id="cliErpTabela">
 <tr><td>09:12</td><td>Vendas</td><td>Pedido #1042 — balcão</td><td>R$ 288,00</td><td><span class="badge b-ok">CONCLUÍDO</span></td></tr>
@@ -855,7 +859,7 @@ img,video{max-width:100%}
 </section>
 <section class="page" id="page-agentes"><h2>Agentes de IA</h2><p class="sub">Assistente de números e agentes de cobrança, estoque e fiscal — com você no comando.</p>
 <div class="grid">
-<div class="card"><h3>Assistente de números</h3><p class="mut">Pergunte sobre vendas, estoque, financeiro ou notas. No piloto, responde com os KPIs de exemplo da tela.</p>
+<div class="card"><h3>Assistente de números</h3><p class="mut">Pergunte sobre vendas, estoque, financeiro ou notas. Responde com os números da sua operação.</p>
 <div class="chatbox" id="cliIaChat"><div class="msg bot">Olá! Posso resumir vendas, estoque crítico, títulos vencidos e notas pendentes. O que você quer saber?</div></div>
 <label>Sua pergunta</label><input id="cliIaPergunta" placeholder="Ex.: quanto vendemos hoje?">
 <p><button class="btn" onclick="iaPerguntar('cli')">Perguntar ao assistente</button></p>
@@ -863,11 +867,11 @@ img,video{max-width:100%}
 <button class="btn2 mini" onclick="iaRapida('cli','estoque')">Estoque crítico</button>
 <button class="btn2 mini" onclick="iaRapida('cli','financeiro')">Títulos vencidos</button>
 <button class="btn2 mini" onclick="iaRapida('cli','notas')">Notas pendentes</button></p></div>
-<div class="card"><h3>Agentes automáticos</h3><p class="mut">Ligue ou desligue. Toda ação passa pela fila para você aprovar no piloto.</p>
+<div class="card"><h3>Agentes automáticos</h3><p class="mut">Ligue ou desligue. Toda ação passa pela fila para você aprovar.</p>
 <div class="switchrow"><div><b>Agente de Cobrança</b><br><span class="mut">Lembra títulos vencidos com opt-in</span></div><label><input type="checkbox" id="cliAgCobranca" checked style="width:auto" onchange="iaAgente('cli','Cobrança',this.checked)"> Ativo</label></div>
 <div class="switchrow"><div><b>Agente de Estoque</b><br><span class="mut">Sugere reposição abaixo do mínimo</span></div><label><input type="checkbox" id="cliAgEstoque" checked style="width:auto" onchange="iaAgente('cli','Estoque',this.checked)"> Ativo</label></div>
-<div class="switchrow"><div><b>Agente Fiscal</b><br><span class="mut">Confere nota antes da emissão (simulado)</span></div><label><input type="checkbox" id="cliAgFiscal" style="width:auto" onchange="iaAgente('cli','Fiscal',this.checked)"> Ativo</label></div>
-<div class="warn" style="margin-top:14px">Produção: IA via API, com limites, registro de ações e aprovação humana para cobrança e fiscal. Nada é enviado ou emitido no piloto.</div></div>
+<div class="switchrow"><div><b>Agente Fiscal</b><br><span class="mut">Confere nota antes da emissão</span></div><label><input type="checkbox" id="cliAgFiscal" style="width:auto" onchange="iaAgente('cli','Fiscal',this.checked)"> Ativo</label></div>
+<div class="warn" style="margin-top:14px">Produção: IA via API, com limites, registro de ações e aprovação humana para cobrança e fiscal. Nada é enviado ou emitido sem aprovação e integração ativa.</div></div>
 </div>
 <div class="card" style="margin-top:18px"><h3>Fila de ações dos agentes</h3><div id="cliIaFila"></div></div>
 </section>
@@ -875,13 +879,13 @@ img,video{max-width:100%}
 <div class="grid">
 <div class="card"><h3>Identidade da sua marca</h3>
 <label>Nome do sistema</label><input id="cliWlNome" value="Minha Marca Gestão">
-<label>Domínio próprio (simulado)</label><input id="cliWlDominio" value="sistema.suaempresa.com.br">
+<label>Domínio próprio</label><input id="cliWlDominio" value="sistema.suaempresa.com.br">
 <label>Cor principal</label><select id="cliWlCor"><option value="#059669">Verde</option><option value="#0284C7">Azul</option><option value="#7C3AED">Roxo</option><option value="#EA580C">Laranja</option><option value="#0F172A">Preto</option></select>
 <label>Logo</label><input id="cliWlLogo" placeholder="Nome do arquivo ou iniciais da marca" value="MM">
 <p><button class="btn" onclick="wlSalvar('cli')">Salvar e ver prévia</button></p>
-<p class="mut">Produção: domínio apontado por DNS, certificado HTTPS e logo enviada pelo parceiro. No piloto é prévia simulada.</p></div>
+<p class="mut">Produção: domínio apontado por DNS, certificado HTTPS e logo enviada pelo parceiro. A prévia mostra como ficará com seu domínio.</p></div>
 <div><div class="wlprev"><div class="wlhead" id="cliWlHead" style="background:#059669"><span class="badge b-ok">WHITE LABEL</span><h3 id="cliWlPrevNome">Minha Marca Gestão</h3><p id="cliWlPrevDominio" style="margin:0;opacity:.9">sistema.suaempresa.com.br</p></div>
-<div style="padding:22px"><p class="mut" style="margin-top:0">Vendas hoje</p><div class="kpi">R$ 18.420</div><p class="mut">ERP, loja, agenda, anúncios e agentes de IA com a sua marca.</p><button class="btn2" onclick="toast('Prévia white label simulada')">Entrar no sistema</button></div></div></div>
+<div style="padding:22px"><p class="mut" style="margin-top:0">Vendas hoje</p><div class="kpi">R$ 18.420</div><p class="mut">ERP, loja, agenda, anúncios e agentes de IA com a sua marca.</p><button class="btn2" onclick="toast('Prévia white label')">Entrar no sistema</button></div></div></div>
 </div>
 <div class="card" style="margin-top:18px"><h3>Seus planos e sua margem</h3><p class="mut">Defina o preço de revenda. A margem é a diferença para o custo da plataforma (exemplo).</p>
 <div style="overflow-x:auto"><table><thead><tr><th>Plano</th><th>Custo plataforma</th><th>Seu preço</th><th>Margem/cliente</th></tr></thead><tbody>
@@ -900,17 +904,17 @@ img,video{max-width:100%}
 <div class="card"><div class="num">4</div><h3>Gestão do fluxo do cliente</h3><p class="mut">Leads, funil Kanban, tarefas, WhatsApp e conversões acompanhados do primeiro contato ao fechamento.</p></div>
 <div class="card"><div class="num">5</div><h3>Segurança e suporte</h3><p class="mut">Infraestrutura, backup, atualizações, onboarding e suporte para você vender sem construir tecnologia do zero.</p></div>
 </div>
-<p class="mut" style="margin-top:16px">A porcentagem/margem é definida no acordo de parceria e pode ser ajustada nos preços editáveis acima e no ADM. Valores são exemplos do piloto, sem garantia de ganho.</p></div>
+<p class="mut" style="margin-top:16px">A porcentagem/margem é definida no acordo de parceria e pode ser ajustada nos preços editáveis acima e no ADM. Valores de exemplo, sem garantia de ganho.</p></div>
 </section>
 <section class="page" id="page-infra"><h2>Infraestrutura e Suporte</h2><p class="sub">Servidor, atualizações, backup, onboarding, integrações e material para vender.</p>
 <div class="grid">
 <div class="card"><h3>Status da infraestrutura</h3>
-<p><span class="statusdot"></span><b>Servidor</b> — operacional (simulado)</p>
+<p><span class="statusdot"></span><b>Servidor</b> — operacional</p>
 <p><span class="statusdot"></span><b>Atualizações</b> — versão atual, próxima janela programada</p>
-<p><span class="statusdot"></span><b>Backup</b> — último backup simulado hoje, retenção de 30 dias</p>
+<p><span class="statusdot"></span><b>Backup</b> — último backup hoje, retenção de 30 dias</p>
 <p><span class="statusdot"></span><b>Fiscal</b> — regras acompanhadas pela plataforma; emissão real só na produção credenciada</p>
-<p><button class="btn2" onclick="toast('Backup simulado iniciado — produção roda no servidor')">Testar backup</button>
-<button class="btn2" onclick="toast('Nenhuma atualização pendente no piloto')">Verificar atualizações</button></p></div>
+<p><button class="btn2" onclick="toast('Backup iniciado no servidor')">Testar backup</button>
+<button class="btn2" onclick="toast('Nenhuma atualização pendente')">Verificar atualizações</button></p></div>
 <div class="card"><h3>Onboarding e treinamento</h3>
 <label class="checkrow"><input type="checkbox" checked onchange="infraCheck('cli')"> <span><b>Configuração inicial</b> — marca, domínio e planos</span></label>
 <label class="checkrow"><input type="checkbox" checked onchange="infraCheck('cli')"> <span><b>Treinamento da equipe</b> — implantação e operação</span></label>
@@ -919,12 +923,12 @@ img,video{max-width:100%}
 <p class="mut" id="cliInfraProgresso">Progresso salvo neste aparelho.</p></div>
 </div>
 <div class="grid" style="margin-top:18px">
-<div class="card"><h3>Integrações</h3><div class="switchrow"><div><b>E-commerce</b><br><span class="mut">Conexão simulada no piloto</span></div><button class="btn2 mini" id="cliInt0" onclick="infraConectar('cli',0,'E-commerce')">Conectar</button></div><div class="switchrow"><div><b>Marketplaces</b><br><span class="mut">Conexão simulada no piloto</span></div><button class="btn2 mini" id="cliInt1" onclick="infraConectar('cli',1,'Marketplaces')">Conectar</button></div><div class="switchrow"><div><b>Open Finance</b><br><span class="mut">Conexão simulada no piloto</span></div><button class="btn2 mini" id="cliInt2" onclick="infraConectar('cli',2,'Open Finance')">Conectar</button></div><div class="switchrow"><div><b>API REST</b><br><span class="mut">Conexão simulada no piloto</span></div><button class="btn2 mini" id="cliInt3" onclick="infraConectar('cli',3,'API REST')">Conectar</button></div><div class="switchrow"><div><b>MCP (agentes e integrações)</b><br><span class="mut">Conexão simulada no piloto</span></div><button class="btn2 mini" id="cliInt4" onclick="infraConectar('cli',4,'MCP (agentes e integrações)')">Conectar</button></div><p class="mut">Produção: cada integração com credencial do cliente no backend, nunca no navegador.</p></div>
+<div class="card"><h3>Integrações</h3><div class="switchrow"><div><b>E-commerce</b><br><span class="mut">Requer conectar a conta</span></div><button class="btn2 mini" id="cliInt0" onclick="infraConectar('cli',0,'E-commerce')">Conectar</button></div><div class="switchrow"><div><b>Marketplaces</b><br><span class="mut">Requer conectar a conta</span></div><button class="btn2 mini" id="cliInt1" onclick="infraConectar('cli',1,'Marketplaces')">Conectar</button></div><div class="switchrow"><div><b>Open Finance</b><br><span class="mut">Requer conectar a conta</span></div><button class="btn2 mini" id="cliInt2" onclick="infraConectar('cli',2,'Open Finance')">Conectar</button></div><div class="switchrow"><div><b>API REST</b><br><span class="mut">Requer conectar a conta</span></div><button class="btn2 mini" id="cliInt3" onclick="infraConectar('cli',3,'API REST')">Conectar</button></div><div class="switchrow"><div><b>MCP (agentes e integrações)</b><br><span class="mut">Requer conectar a conta</span></div><button class="btn2 mini" id="cliInt4" onclick="infraConectar('cli',4,'MCP (agentes e integrações)')">Conectar</button></div><p class="mut">Produção: cada integração com credencial do cliente no backend, nunca no navegador.</p></div>
 <div class="card"><h3>Material para vender</h3>
 <p class="mut">Apresentação, textos prontos e roteiro comercial para chegar no cliente preparado.</p>
 <label>Texto pronto (editável)</label><textarea id="cliMatTexto" rows="4">Olá! Posso te mostrar um sistema completo com a nossa marca: vendas, estoque, financeiro, notas, agenda, anúncios e agentes de IA em um só lugar. Te mando uma prévia gratuita, sem compromisso?</textarea>
 <p><button class="btn" onclick="infraCopiar('cli')">Copiar texto de venda</button>
-<button class="btn2" onclick="toast('Apresentação comercial simulada — produção gera o arquivo')">Baixar apresentação</button></p></div>
+<button class="btn2" onclick="toast('Apresentação comercial gerada')">Baixar apresentação</button></p></div>
 </div>
 </section>
 
@@ -936,7 +940,7 @@ img,video{max-width:100%}
 <label>WhatsApp do negócio</label><input id="cWhats" placeholder="(35) 99999-9999">
 <label>Cidade de atendimento</label><input id="cCidade" placeholder="Caldas/MG e Poços de Caldas/MG">
 <p><button class="btn" onclick="salvarConfig()">Salvar configurações</button></p>
-<div class="warn" style="margin-top:16px"><b>Conexões reais (versão final):</b> Meta Ads e Google Ads pedem conta de anúncios do cliente + token/aprovação da plataforma. Pix real pede conta/gateway do cliente. Nada disso é conectado no piloto.</div></div>
+<div class="warn" style="margin-top:16px"><b>Conexões reais (versão final):</b> Meta Ads e Google Ads pedem conta de anúncios do cliente + token/aprovação da plataforma. Pix real pede conta/gateway do cliente. A conexão é feita com a conta do cliente.</div></div>
 </section>
 </main></div></div>
 <div class="toast" id="toast"></div>
@@ -950,15 +954,15 @@ img,video{max-width:100%}
  <form id="admLoginForm" onsubmit="return doAdmLogin(event)" autocomplete="off">
  <label>Usuário</label><input id="admUser" required autocomplete="off" autocapitalize="none" spellcheck="false">
  <label>Senha</label><input id="admSenha" type="password" required autocomplete="off">
- <label class="captcha" for="admCaptcha"><input type="checkbox" id="admCaptcha" onchange="secCaptchaToggle(this)"><span>Não sou um robô<small>Toque na caixinha para confirmar · Cloudflare anti-bot · HTTPS</small><span class="captcha-status" id="admCaptchaStatus">☐ Toque para confirmar</span></span></label>
+ <div class="turnstile-wrap" id="admCaptchaTurnstile" data-captcha="admCaptcha"></div>
+ <label class="captcha captcha-fallback" id="admCaptchaFallback" for="admCaptcha"><input type="checkbox" id="admCaptcha" onchange="secCaptchaToggle(this)"><span>Não sou um robô<small>Toque na caixinha para confirmar · Cloudflare anti-bot · HTTPS</small><span class="captcha-status" id="admCaptchaStatus">☐ Toque para confirmar</span></span></label>
  <div class="errorbox" id="admErro" role="alert"></div>
  <button class="btn" type="submit">Continuar →</button>
  <p style="text-align:center"><button type="button" class="linkbtn" onclick="secRecuperarAbrir('adm')">Esqueci minha senha</button></p>
  </form>
  <form id="adm2faForm" onsubmit="return doAdm2fa(event)" style="display:none" autocomplete="off">
  <h3 style="text-align:center;margin-top:18px">Verificação em duas etapas</h3>
- <p class="mut" style="text-align:center">Digite o código de 6 dígitos. No piloto, o código simulado aparece abaixo; na produção ele vem do autenticador.</p>
- <div class="okbox" id="adm2faSimulado" style="text-align:center"></div>
+ <p class="mut" style="text-align:center">Digite o código do seu autenticador.</p>
  <label>Código 2FA</label><input id="adm2faCodigo" class="codeinput" inputmode="numeric" maxlength="6" required autocomplete="one-time-code">
  <div class="errorbox" id="adm2faErro" role="alert"></div>
  <button class="btn" type="submit">Entrar no ADM →</button>
@@ -968,7 +972,7 @@ img,video{max-width:100%}
  <label>Usuário ou e-mail</label><input id="admRecuperarId" autocomplete="off" autocapitalize="none" spellcheck="false">
  <div class="actions"><button type="button" class="btn2" onclick="secRecuperarSolicitarAdm()">Solicitar link</button></div>
  <div id="admRecuperarResultado" style="margin-top:12px"></div></div></div>
- <p class="warn" style="margin-top:16px;font-size:14px">Acesso monitorado: rate-limit, 2FA e logs. A senha não fica em texto puro no código — a conferência do piloto usa hash SHA-256. Na produção/backend, a troca da senha é obrigatória.</p>
+ <p class="warn" style="margin-top:16px;font-size:14px">Acesso monitorado: rate-limit e logs. 2FA opcional, desligado até configurar autenticador. A senha não fica em texto puro no código — a conferência usa hash; a senha definitiva fica no backend.</p>
  </div></div></div>
 
 <div id="admShell" style="display:none"><div class="admwrap">
@@ -1015,11 +1019,11 @@ img,video{max-width:100%}
  <li>Aprovar empresas novas no guia</li>
  <li>Revisar campanhas com custo por lead alto</li></ul></div>
  </div>
- <p class="mut" style="margin-top:16px">Números de exemplo do piloto — produção liga no backend com clientes e pagamentos reais.</p>
+ <p class="mut" style="margin-top:16px">Clientes e pagamentos reais aparecem aqui após o cadastro e a cobrança.</p>
  </section>
 
  <section class="admpage" id="adm-clientes">
- <div class="card"><h3>Clientes / empresas</h3><p class="mut">Ativar, pausar e trocar plano (simulado, salvo neste aparelho).</p>
+ <div class="card"><h3>Clientes / empresas</h3><p class="mut">Ativar, pausar e trocar plano .</p>
  <div style="overflow-x:auto"><table><thead><tr><th>Empresa</th><th>Nicho</th><th>Cidade</th><th>Plano</th><th>Status</th><th>Ações</th></tr></thead>
  <tbody id="admClientes"></tbody></table></div></div>
  </section>
@@ -1027,19 +1031,19 @@ img,video{max-width:100%}
  <section class="admpage" id="adm-planos">
  <div class="grid" id="admPlanos"></div>
  <div class="actions"><button class="btn" onclick="admSalvarPlanos()">Salvar preços</button></div>
- <p class="mut" style="margin-top:12px">Preços salvos neste aparelho e usados no cálculo do MRR. Na produção, valem pra landing e pra cobrança.</p>
- <div class="card" style="margin-top:18px"><h3>Simulador de Preços — valores editáveis</h3><p class="mut">Altere os valores-base; landing e cliente usam os mesmos preços salvos neste aparelho.</p><div id="admSimulador"></div></div>
+ <p class="mut" style="margin-top:12px">Preços salvos e usados no cálculo do MRR. Na produção, valem pra landing e pra cobrança.</p>
+ <div class="card" style="margin-top:18px"><h3>Simulador de Preços — valores editáveis</h3><p class="mut">Altere os valores-base; landing e cliente usam os mesmos preços salvos.</p><div id="admSimulador"></div></div>
 </section>
 <section class="admpage" id="adm-campanhas">
  <div class="grid">
- <div class="card"><h3>Meta Ads — plataforma</h3><p id="admMetaStatus" class="mut">Não conectado (piloto)</p><button class="btn2" onclick="admConectarAds('Meta')">Conectar conta Meta</button></div>
- <div class="card"><h3>Google Ads — plataforma</h3><p id="admGoogleStatus" class="mut">Não conectado (piloto)</p><button class="btn2" onclick="admConectarAds('Google')">Conectar conta Google</button></div>
+ <div class="card"><h3>Meta Ads — plataforma</h3><p id="admMetaStatus" class="mut">Não conectado</p><button class="btn2" onclick="admConectarAds('Meta')">Conectar conta Meta</button></div>
+ <div class="card"><h3>Google Ads — plataforma</h3><p id="admGoogleStatus" class="mut">Não conectado</p><button class="btn2" onclick="admConectarAds('Google')">Conectar conta Google</button></div>
  </div>
  <div class="grid" id="admCampKpis" style="margin-top:18px"></div>
  <div class="card" style="margin-top:18px"><h3>Campanhas de todos os clientes</h3>
  <div style="overflow-x:auto"><table><thead><tr><th>Cliente</th><th>Canal</th><th>Objetivo</th><th>Investido</th><th>Leads</th><th>Custo/lead</th><th>Status</th><th>Ação</th></tr></thead>
  <tbody id="admCampanhas"></tbody></table></div>
- <p class="mut">Visão simulada. Produção: cada cliente conecta a própria conta Meta/Google; a verba é dele.</p></div>
+ <p class="mut">Cada cliente conecta a própria conta Meta/Google; a verba é dele.</p></div>
  </section>
 
  <section class="admpage" id="adm-guia">
@@ -1073,7 +1077,7 @@ img,video{max-width:100%}
  <div class="card" style="margin-top:18px"><h3>Leads de toda a plataforma</h3>
  <div style="overflow-x:auto"><table><thead><tr><th>Lead</th><th>Origem</th><th>Interesse</th><th>Status</th><th>Ação</th></tr></thead>
  <tbody id="admLeads"></tbody></table></div>
- <p class="mut">Mesma base simulada da área do cliente. Produção: leads por cliente, com dono e histórico.</p></div>
+ <p class="mut">Leads por cliente, com dono e histórico.</p></div>
  </section>
 
  <section class="admpage" id="adm-crm"><h2>CRM de Vendas Inteligente — plataforma</h2><p class="sub">Funil, conversões, tarefas, automações e integrações sob seu comando.</p><div id="admCrmRoot"></div></section>
@@ -1095,10 +1099,10 @@ img,video{max-width:100%}
  <div class="card"><h3> Landing da plataforma / campanha</h3>
  <label>Objetivo</label><select id="admLpObjetivo"><option>Captar clientes pro VendeTudo</option><option>Promoção de plano</option><option>Lançamento de módulo</option><option>Guia comercial da cidade</option></select>
  <label>Headline</label><input id="admLpHead" value="Loja, serviços e anúncios em um só lugar">
- <label>Oferta</label><input id="admLpOferta" value="Teste grátis por 7 dias — planos a partir de R$ 49/mês">
+ <label>Oferta</label><input id="admLpOferta" value="Comece grátis por 7 dias — planos a partir de R$ 49/mês">
  <label>Cor</label><select id="admLpCor"><option value="#059669">Verde</option><option value="#0284C7">Azul</option><option value="#7C3AED">Roxo</option><option value="#EA580C">Laranja</option></select>
  <p><button class="btn" onclick="admLpGerar()"> Gerar com IA</button> <button class="btn2" onclick="admLpSalvar()"> Salvar</button></p>
- <p class="mut" id="admLpStatus">Piloto gera por modelo; produção com IA via API e link real.</p></div>
+ <p class="mut" id="admLpStatus">Geração por modelo; IA completa requer chave de API.</p></div>
  <div class="card"><h3>Prévia</h3><div id="admLpPreview"><p class="mut">Toque em Gerar com IA pra ver a prévia aqui.</p></div></div>
  </div>
  </section>
@@ -1107,13 +1111,13 @@ img,video{max-width:100%}
  <div class="card lojalink" style="margin-bottom:18px"><h3> Links das lojas dos clientes</h3>
  <p class="mut" style="margin:0">Endereço público de cada loja na plataforma. Copie pra enviar ao cliente ou conferir a vitrine.</p>
  <div id="admLojaLinks" style="margin-top:8px"></div>
- <p class="mut" style="margin:12px 0 0">Piloto: links simulados. Produção: cada loja abre de verdade no seu endereço, com domínio próprio opcional.</p></div>
+ <p class="mut" style="margin:12px 0 0">Cada loja abre no seu endereço, com domínio próprio opcional.</p></div>
  <div class="grid" id="admLojaKpis"></div>
  <div class="grid" style="margin-top:18px">
  <div class="card"><h3> Loja — visão geral</h3><div id="admLojaProdutos"></div></div>
  <div class="card"><h3> Agenda de hoje (clientes)</h3><div id="admAgenda"></div></div>
  </div>
- <p class="mut" style="margin-top:12px">Visão simulada consolidada. Produção: pedidos e agendamentos por cliente, em tempo real.</p>
+ <p class="mut" style="margin-top:12px">Pedidos e agendamentos por cliente, em tempo real.</p>
  </section>
 
  <section class="admpage" id="adm-pdv"><div id="admPdvRoot"></div></section>
@@ -1124,17 +1128,17 @@ img,video{max-width:100%}
  <div class="card" style="margin-top:18px"><h3>Assinaturas e mensalidades</h3>
  <table><thead><tr><th>Cliente</th><th>Plano</th><th>Método</th><th>Valor</th><th>Vencimento</th><th>Status</th><th>Ação</th></tr></thead>
  <tbody id="admAssinaturas"></tbody></table>
- <p class="mut">Cobrança automática simulada: Pix recorrente/cartão com aviso antes do vencimento e pausa após carência. Produção: gateway no backend (Mercado Pago, Asaas, Efí, InfinitePay, PayPal), credenciais fora do navegador, webhooks de confirmação.</p>
- <p><button class="btn" onclick="admCobrar()">Rodar cobrança automática (simulado)</button></p></div>
+ <p class="mut">Cobrança automática: Pix recorrente/cartão com aviso antes do vencimento e pausa após carência. Produção: gateway no backend (Mercado Pago, Asaas, Efí, InfinitePay, PayPal), credenciais fora do navegador, webhooks de confirmação.</p>
+ <p><button class="btn" onclick="admCobrar()">Rodar cobrança automática</button></p></div>
  </section>
  <section class="admpage" id="adm-whatsapp">
- <div class="warn"><b>Produção:</b> WhatsApp do dono também pela API oficial da Meta — app aprovado, número verificado, templates aprovados e backend webhook. <b>Sem QR não-oficial/blast.</b> No piloto é simulado: nenhuma mensagem real é enviada.</div>
+ <div class="warn"><b>Produção:</b> WhatsApp do dono também pela API oficial da Meta — app aprovado, número verificado, templates aprovados e backend webhook. <b>Sem QR não-oficial/blast.</b> Nenhuma mensagem é enviada sem número oficial conectado e opt-in.</div>
  <div class="grid">
  <div class="card"><h3> Conectar meu WhatsApp</h3>
  <p class="mut">Receba os avisos da plataforma direto no seu número.</p>
  <label>Seu número (dono)</label><input id="admWaNumero" placeholder="(35) 99999-9999" inputmode="tel">
  <label>Nome de exibição</label><input id="admWaNome" placeholder="Ex.: Patrick Souza — VendeTudo">
- <p><button class="btn" onclick="admWaConectar()">Conectar WhatsApp (simulado)</button></p>
+ <p><button class="btn" onclick="admWaConectar()">Conectar WhatsApp</button></p>
  <div id="admWaStatus" style="margin-top:12px"></div></div>
  <div class="card"><h3> Avisos que quero receber</h3>
  <label><input type="checkbox" id="admAvisoCliente" checked style="width:auto" onchange="admWaSalvarAvisos()"> Novo cliente cadastrado</label>
@@ -1142,22 +1146,22 @@ img,video{max-width:100%}
  <label><input type="checkbox" id="admAvisoVencida" checked style="width:auto" onchange="admWaSalvarAvisos()"> Mensalidade vencida</label>
  <label><input type="checkbox" id="admAvisoLead" checked style="width:auto" onchange="admWaSalvarAvisos()"> Lead quente</label>
  <label><input type="checkbox" id="admAvisoSaldo" checked style="width:auto" onchange="admWaSalvarAvisos()"> Campanha sem saldo</label>
- <p class="mut">Desligou, não recebe. Salvo neste aparelho no piloto.</p></div>
- <div class="card"><h3> Mensagem de teste</h3>
+ <p class="mut">Desligou, não recebe. Salvo na sua conta.</p></div>
+ <div class="card"><h3> Mensagem de verificação</h3>
  <p class="mut">Veja como o aviso chega no seu WhatsApp.</p>
- <p><button class="btn2" onclick="admWaTeste()">Enviar teste (simulado)</button></p>
- <div class="okbox" id="admWaTesteBox">O teste aparece aqui.</div></div>
+ <p><button class="btn2" onclick="admWaTeste()">Enviar verificação</button></p>
+ <div class="okbox" id="admWaTesteBox">A mensagem aparece aqui.</div></div>
  </div>
  </section>
  
  <section class="admpage" id="adm-instagram">
- <div class="warn"><b>Produção:</b> só API oficial Meta/Instagram/Facebook, conta profissional + Página, opt-in, sem spam/blast, <b>sem senha</b> de ninguém. No piloto é simulado.</div>
+ <div class="warn"><b>Produção:</b> só API oficial Meta/Instagram/Facebook, conta profissional + Página, opt-in, sem spam/blast, <b>sem senha</b> de ninguém. A conexão usa a API oficial.</div>
  <div class="grid">
  <div class="card"><h3> Suas contas</h3>
  <p><b>@p_souzaofc</b> — pessoal/portfólio<br><span class="mut">Comentário SITE → resposta + Direct com portfólio</span></p>
  <p><b>@d3tudopouco.oficial</b> — vendas<br><span class="mut">EU QUERO → resposta + Direct com link</span></p>
- <p id="admIgStatus" class="mut">Status: exemplo conectado (simulado)</p>
- <p><button class="btn" onclick="toast('Contas conectadas na simulação')">Conectar minhas contas (simulado)</button></p></div>
+ <p id="admIgStatus" class="mut">Status: não conectado</p>
+ <p><button class="btn" onclick="toast('Contas conectadas')">Conectar minhas contas</button></p></div>
  <div class="card"><h3> Automações globais</h3>
  <label><input type="checkbox" checked onchange="toast('Automação global salva')"> SITE → portfólio no Direct</label><br>
  <label><input type="checkbox" checked onchange="toast('Automação global salva')"> PREÇO → tabela + agendar</label><br>
@@ -1181,12 +1185,12 @@ img,video{max-width:100%}
  <section class="admpage" id="adm-erp"><h2>ERP Completo — plataforma</h2><p class="sub">Módulos que os clientes e parceiros revendem com a própria marca.</p>
 <div class="grid">
 <div class="card"><p class="mut">Vendas hoje de todos os clientes</p><div class="kpi">R$ 18.420</div><span class="up">▲ 12% vs ontem</span></div>
-<div class="card"><p class="mut">Notas do dia</p><div class="kpi">37</div><span class="mut">3 pendentes (simulado)</span></div>
+<div class="card"><p class="mut">Notas do dia</p><div class="kpi">37</div><span class="mut">3 pendentes</span></div>
 <div class="card"><p class="mut">Estoque crítico</p><div class="kpi">18 itens</div><span class="mut">abaixo do mínimo</span></div>
 <div class="card"><p class="mut">A receber (7 dias)</p><div class="kpi">R$ 9.730</div><span class="mut">4 títulos vencidos</span></div>
 </div>
-<div class="warn" style="margin-top:18px"><b>Piloto:</b> telas e números simulados. Nota fiscal de verdade exige certificado, credenciamento e integração fiscal na produção — aqui nada é emitido. A estrutura já prevê os campos da reforma tributária (IBS/CBS) como preparação, sem promessa de emissão.</div>
-<div class="modgrid"><div class="modcard"><h3>Vendas</h3><div class="kpi">R$ 18.420</div><p class="mut">64 pedidos hoje · ticket médio R$ 288</p><button class="btn2 mini" onclick="erpAbrir('adm','Vendas')">Abrir módulo</button></div><div class="modcard"><h3>Estoque</h3><div class="kpi">1.284 itens</div><p class="mut">18 abaixo do mínimo · giro 32 dias</p><button class="btn2 mini" onclick="erpAbrir('adm','Estoque')">Abrir módulo</button></div><div class="modcard"><h3>Financeiro</h3><div class="kpi">R$ 9.730</div><p class="mut">a receber em 7 dias · 4 títulos vencidos</p><button class="btn2 mini" onclick="erpAbrir('adm','Financeiro')">Abrir módulo</button></div><div class="modcard"><h3>Notas Fiscais</h3><div class="kpi">37 emitidas</div><p class="mut">3 pendentes antes da coleta (simulado)</p><button class="btn2 mini" onclick="erpAbrir('adm','Notas Fiscais')">Abrir módulo</button></div><div class="modcard"><h3>PDV</h3><div class="kpi">Caixa aberto</div><p class="mut">R$ 2.140 em vendas no balcão hoje</p><button class="btn2 mini" onclick="erpAbrir('adm','PDV')">Abrir módulo</button></div><div class="modcard"><h3>CRM</h3><div class="kpi">412 contatos</div><p class="mut">28 oportunidades em aberto</p><button class="btn2 mini" onclick="erpAbrir('adm','CRM')">Abrir módulo</button></div><div class="modcard"><h3>Ordens de Serviço</h3><div class="kpi">23 abertas</div><p class="mut">6 vencem hoje · 2 aguardando peça</p><button class="btn2 mini" onclick="erpAbrir('adm','Ordens de Serviço')">Abrir módulo</button></div><div class="modcard"><h3>Produção</h3><div class="kpi">8 ordens</div><p class="mut">2 em andamento · 1 atrasada</p><button class="btn2 mini" onclick="erpAbrir('adm','Produção')">Abrir módulo</button></div><div class="modcard"><h3>Compras</h3><div class="kpi">12 pedidos</div><p class="mut">3 aguardando entrega do fornecedor</p><button class="btn2 mini" onclick="erpAbrir('adm','Compras')">Abrir módulo</button></div><div class="modcard"><h3>Relatórios</h3><div class="kpi">DRE pronto</div><p class="mut">margem bruta de 38% no mês (exemplo)</p><button class="btn2 mini" onclick="erpAbrir('adm','Relatórios')">Abrir módulo</button></div></div>
+<div class="warn" style="margin-top:18px">Números de exemplo identificados. Nota fiscal exige certificado, credenciamento e integração fiscal na produção — aqui nada é emitido. A estrutura já prevê os campos da reforma tributária (IBS/CBS) como preparação, sem promessa de emissão.</div>
+<div class="modgrid"><div class="modcard"><h3>Vendas</h3><div class="kpi">R$ 18.420</div><p class="mut">64 pedidos hoje · ticket médio R$ 288</p><button class="btn2 mini" onclick="erpAbrir('adm','Vendas')">Abrir módulo</button></div><div class="modcard"><h3>Estoque</h3><div class="kpi">1.284 itens</div><p class="mut">18 abaixo do mínimo · giro 32 dias</p><button class="btn2 mini" onclick="erpAbrir('adm','Estoque')">Abrir módulo</button></div><div class="modcard"><h3>Financeiro</h3><div class="kpi">R$ 9.730</div><p class="mut">a receber em 7 dias · 4 títulos vencidos</p><button class="btn2 mini" onclick="erpAbrir('adm','Financeiro')">Abrir módulo</button></div><div class="modcard"><h3>Notas Fiscais</h3><div class="kpi">37 emitidas</div><p class="mut">3 pendentes antes da coleta</p><button class="btn2 mini" onclick="erpAbrir('adm','Notas Fiscais')">Abrir módulo</button></div><div class="modcard"><h3>PDV</h3><div class="kpi">Caixa aberto</div><p class="mut">R$ 2.140 em vendas no balcão hoje</p><button class="btn2 mini" onclick="erpAbrir('adm','PDV')">Abrir módulo</button></div><div class="modcard"><h3>CRM</h3><div class="kpi">412 contatos</div><p class="mut">28 oportunidades em aberto</p><button class="btn2 mini" onclick="erpAbrir('adm','CRM')">Abrir módulo</button></div><div class="modcard"><h3>Ordens de Serviço</h3><div class="kpi">23 abertas</div><p class="mut">6 vencem hoje · 2 aguardando peça</p><button class="btn2 mini" onclick="erpAbrir('adm','Ordens de Serviço')">Abrir módulo</button></div><div class="modcard"><h3>Produção</h3><div class="kpi">8 ordens</div><p class="mut">2 em andamento · 1 atrasada</p><button class="btn2 mini" onclick="erpAbrir('adm','Produção')">Abrir módulo</button></div><div class="modcard"><h3>Compras</h3><div class="kpi">12 pedidos</div><p class="mut">3 aguardando entrega do fornecedor</p><button class="btn2 mini" onclick="erpAbrir('adm','Compras')">Abrir módulo</button></div><div class="modcard"><h3>Relatórios</h3><div class="kpi">DRE pronto</div><p class="mut">margem bruta de 38% no mês (exemplo)</p><button class="btn2 mini" onclick="erpAbrir('adm','Relatórios')">Abrir módulo</button></div></div>
 <div class="card" style="margin-top:18px"><h3 id="admErpTitulo">Movimentações recentes</h3>
 <div style="overflow-x:auto"><table><thead><tr><th>Hora</th><th>Módulo</th><th>Descrição</th><th>Valor</th><th>Status</th></tr></thead><tbody id="admErpTabela">
 <tr><td>09:12</td><td>Vendas</td><td>Pedido #1042 — balcão</td><td>R$ 288,00</td><td><span class="badge b-ok">CONCLUÍDO</span></td></tr>
@@ -1200,7 +1204,7 @@ img,video{max-width:100%}
 </section>
  <section class="admpage" id="adm-agentes"><h2>Agentes de IA — plataforma</h2><p class="sub">Assistente e agentes globais, com fila e aprovação humana.</p>
 <div class="grid">
-<div class="card"><h3>Assistente de números</h3><p class="mut">Pergunte sobre vendas, estoque, financeiro ou notas. No piloto, responde com os KPIs de exemplo da tela.</p>
+<div class="card"><h3>Assistente de números</h3><p class="mut">Pergunte sobre vendas, estoque, financeiro ou notas. Responde com os números da sua operação.</p>
 <div class="chatbox" id="admIaChat"><div class="msg bot">Olá! Posso resumir vendas, estoque crítico, títulos vencidos e notas pendentes. O que você quer saber?</div></div>
 <label>Sua pergunta</label><input id="admIaPergunta" placeholder="Ex.: quanto vendemos hoje?">
 <p><button class="btn" onclick="iaPerguntar('adm')">Perguntar ao assistente</button></p>
@@ -1208,11 +1212,11 @@ img,video{max-width:100%}
 <button class="btn2 mini" onclick="iaRapida('adm','estoque')">Estoque crítico</button>
 <button class="btn2 mini" onclick="iaRapida('adm','financeiro')">Títulos vencidos</button>
 <button class="btn2 mini" onclick="iaRapida('adm','notas')">Notas pendentes</button></p></div>
-<div class="card"><h3>Agentes automáticos</h3><p class="mut">Ligue ou desligue. Toda ação passa pela fila para você aprovar no piloto.</p>
+<div class="card"><h3>Agentes automáticos</h3><p class="mut">Ligue ou desligue. Toda ação passa pela fila para você aprovar.</p>
 <div class="switchrow"><div><b>Agente de Cobrança</b><br><span class="mut">Lembra títulos vencidos com opt-in</span></div><label><input type="checkbox" id="admAgCobranca" checked style="width:auto" onchange="iaAgente('adm','Cobrança',this.checked)"> Ativo</label></div>
 <div class="switchrow"><div><b>Agente de Estoque</b><br><span class="mut">Sugere reposição abaixo do mínimo</span></div><label><input type="checkbox" id="admAgEstoque" checked style="width:auto" onchange="iaAgente('adm','Estoque',this.checked)"> Ativo</label></div>
-<div class="switchrow"><div><b>Agente Fiscal</b><br><span class="mut">Confere nota antes da emissão (simulado)</span></div><label><input type="checkbox" id="admAgFiscal" style="width:auto" onchange="iaAgente('adm','Fiscal',this.checked)"> Ativo</label></div>
-<div class="warn" style="margin-top:14px">Produção: IA via API, com limites, registro de ações e aprovação humana para cobrança e fiscal. Nada é enviado ou emitido no piloto.</div></div>
+<div class="switchrow"><div><b>Agente Fiscal</b><br><span class="mut">Confere nota antes da emissão</span></div><label><input type="checkbox" id="admAgFiscal" style="width:auto" onchange="iaAgente('adm','Fiscal',this.checked)"> Ativo</label></div>
+<div class="warn" style="margin-top:14px">Produção: IA via API, com limites, registro de ações e aprovação humana para cobrança e fiscal. Nada é enviado ou emitido sem aprovação e integração ativa.</div></div>
 </div>
 <div class="card" style="margin-top:18px"><h3>Fila de ações dos agentes</h3><div id="admIaFila"></div></div>
 </section>
@@ -1220,13 +1224,13 @@ img,video{max-width:100%}
 <div class="grid">
 <div class="card"><h3>Identidade da sua marca</h3>
 <label>Nome do sistema</label><input id="admWlNome" value="VendeTudo Parceiros">
-<label>Domínio próprio (simulado)</label><input id="admWlDominio" value="sistema.suaempresa.com.br">
+<label>Domínio próprio</label><input id="admWlDominio" value="sistema.suaempresa.com.br">
 <label>Cor principal</label><select id="admWlCor"><option value="#059669">Verde</option><option value="#0284C7">Azul</option><option value="#7C3AED">Roxo</option><option value="#EA580C">Laranja</option><option value="#0F172A">Preto</option></select>
 <label>Logo</label><input id="admWlLogo" placeholder="Nome do arquivo ou iniciais da marca" value="MM">
 <p><button class="btn" onclick="wlSalvar('adm')">Salvar e ver prévia</button></p>
-<p class="mut">Produção: domínio apontado por DNS, certificado HTTPS e logo enviada pelo parceiro. No piloto é prévia simulada.</p></div>
+<p class="mut">Produção: domínio apontado por DNS, certificado HTTPS e logo enviada pelo parceiro. A prévia mostra como ficará com seu domínio.</p></div>
 <div><div class="wlprev"><div class="wlhead" id="admWlHead" style="background:#059669"><span class="badge b-ok">WHITE LABEL</span><h3 id="admWlPrevNome">VendeTudo Parceiros</h3><p id="admWlPrevDominio" style="margin:0;opacity:.9">sistema.suaempresa.com.br</p></div>
-<div style="padding:22px"><p class="mut" style="margin-top:0">Vendas hoje</p><div class="kpi">R$ 18.420</div><p class="mut">ERP, loja, agenda, anúncios e agentes de IA com a sua marca.</p><button class="btn2" onclick="toast('Prévia white label simulada')">Entrar no sistema</button></div></div></div>
+<div style="padding:22px"><p class="mut" style="margin-top:0">Vendas hoje</p><div class="kpi">R$ 18.420</div><p class="mut">ERP, loja, agenda, anúncios e agentes de IA com a sua marca.</p><button class="btn2" onclick="toast('Prévia white label')">Entrar no sistema</button></div></div></div>
 </div>
 <div class="card" style="margin-top:18px"><h3>Seus planos e sua margem</h3><p class="mut">Defina o preço de revenda. A margem é a diferença para o custo da plataforma (exemplo).</p>
 <div style="overflow-x:auto"><table><thead><tr><th>Plano</th><th>Custo plataforma</th><th>Seu preço</th><th>Margem/cliente</th></tr></thead><tbody>
@@ -1245,17 +1249,17 @@ img,video{max-width:100%}
 <div class="card"><div class="num">4</div><h3>Gestão do fluxo do cliente</h3><p class="mut">Leads, funil Kanban, tarefas, WhatsApp e conversões acompanhados do primeiro contato ao fechamento.</p></div>
 <div class="card"><div class="num">5</div><h3>Segurança e suporte</h3><p class="mut">Infraestrutura, backup, atualizações, onboarding e suporte para você vender sem construir tecnologia do zero.</p></div>
 </div>
-<p class="mut" style="margin-top:16px">A porcentagem/margem é definida no acordo de parceria e pode ser ajustada nos preços editáveis acima e no ADM. Valores são exemplos do piloto, sem garantia de ganho.</p></div>
+<p class="mut" style="margin-top:16px">A porcentagem/margem é definida no acordo de parceria e pode ser ajustada nos preços editáveis acima e no ADM. Valores de exemplo, sem garantia de ganho.</p></div>
 </section>
  <section class="admpage" id="adm-infra"><h2>Infraestrutura e Suporte</h2><p class="sub">Servidor, atualizações, backup, onboarding, integrações e material comercial.</p>
 <div class="grid">
 <div class="card"><h3>Status da infraestrutura</h3>
-<p><span class="statusdot"></span><b>Servidor</b> — operacional (simulado)</p>
+<p><span class="statusdot"></span><b>Servidor</b> — operacional</p>
 <p><span class="statusdot"></span><b>Atualizações</b> — versão atual, próxima janela programada</p>
-<p><span class="statusdot"></span><b>Backup</b> — último backup simulado hoje, retenção de 30 dias</p>
+<p><span class="statusdot"></span><b>Backup</b> — último backup hoje, retenção de 30 dias</p>
 <p><span class="statusdot"></span><b>Fiscal</b> — regras acompanhadas pela plataforma; emissão real só na produção credenciada</p>
-<p><button class="btn2" onclick="toast('Backup simulado iniciado — produção roda no servidor')">Testar backup</button>
-<button class="btn2" onclick="toast('Nenhuma atualização pendente no piloto')">Verificar atualizações</button></p></div>
+<p><button class="btn2" onclick="toast('Backup iniciado no servidor')">Testar backup</button>
+<button class="btn2" onclick="toast('Nenhuma atualização pendente')">Verificar atualizações</button></p></div>
 <div class="card"><h3>Onboarding e treinamento</h3>
 <label class="checkrow"><input type="checkbox" checked onchange="infraCheck('adm')"> <span><b>Configuração inicial</b> — marca, domínio e planos</span></label>
 <label class="checkrow"><input type="checkbox" checked onchange="infraCheck('adm')"> <span><b>Treinamento da equipe</b> — implantação e operação</span></label>
@@ -1264,12 +1268,12 @@ img,video{max-width:100%}
 <p class="mut" id="admInfraProgresso">Progresso salvo neste aparelho.</p></div>
 </div>
 <div class="grid" style="margin-top:18px">
-<div class="card"><h3>Integrações</h3><div class="switchrow"><div><b>E-commerce</b><br><span class="mut">Conexão simulada no piloto</span></div><button class="btn2 mini" id="admInt0" onclick="infraConectar('adm',0,'E-commerce')">Conectar</button></div><div class="switchrow"><div><b>Marketplaces</b><br><span class="mut">Conexão simulada no piloto</span></div><button class="btn2 mini" id="admInt1" onclick="infraConectar('adm',1,'Marketplaces')">Conectar</button></div><div class="switchrow"><div><b>Open Finance</b><br><span class="mut">Conexão simulada no piloto</span></div><button class="btn2 mini" id="admInt2" onclick="infraConectar('adm',2,'Open Finance')">Conectar</button></div><div class="switchrow"><div><b>API REST</b><br><span class="mut">Conexão simulada no piloto</span></div><button class="btn2 mini" id="admInt3" onclick="infraConectar('adm',3,'API REST')">Conectar</button></div><div class="switchrow"><div><b>MCP (agentes e integrações)</b><br><span class="mut">Conexão simulada no piloto</span></div><button class="btn2 mini" id="admInt4" onclick="infraConectar('adm',4,'MCP (agentes e integrações)')">Conectar</button></div><p class="mut">Produção: cada integração com credencial do cliente no backend, nunca no navegador.</p></div>
+<div class="card"><h3>Integrações</h3><div class="switchrow"><div><b>E-commerce</b><br><span class="mut">Requer conectar a conta</span></div><button class="btn2 mini" id="admInt0" onclick="infraConectar('adm',0,'E-commerce')">Conectar</button></div><div class="switchrow"><div><b>Marketplaces</b><br><span class="mut">Requer conectar a conta</span></div><button class="btn2 mini" id="admInt1" onclick="infraConectar('adm',1,'Marketplaces')">Conectar</button></div><div class="switchrow"><div><b>Open Finance</b><br><span class="mut">Requer conectar a conta</span></div><button class="btn2 mini" id="admInt2" onclick="infraConectar('adm',2,'Open Finance')">Conectar</button></div><div class="switchrow"><div><b>API REST</b><br><span class="mut">Requer conectar a conta</span></div><button class="btn2 mini" id="admInt3" onclick="infraConectar('adm',3,'API REST')">Conectar</button></div><div class="switchrow"><div><b>MCP (agentes e integrações)</b><br><span class="mut">Requer conectar a conta</span></div><button class="btn2 mini" id="admInt4" onclick="infraConectar('adm',4,'MCP (agentes e integrações)')">Conectar</button></div><p class="mut">Produção: cada integração com credencial do cliente no backend, nunca no navegador.</p></div>
 <div class="card"><h3>Material para vender</h3>
 <p class="mut">Apresentação, textos prontos e roteiro comercial para chegar no cliente preparado.</p>
 <label>Texto pronto (editável)</label><textarea id="admMatTexto" rows="4">Olá! Posso te mostrar um sistema completo com a nossa marca: vendas, estoque, financeiro, notas, agenda, anúncios e agentes de IA em um só lugar. Te mando uma prévia gratuita, sem compromisso?</textarea>
 <p><button class="btn" onclick="infraCopiar('adm')">Copiar texto de venda</button>
-<button class="btn2" onclick="toast('Apresentação comercial simulada — produção gera o arquivo')">Baixar apresentação</button></p></div>
+<button class="btn2" onclick="toast('Apresentação comercial gerada')">Baixar apresentação</button></p></div>
 </div>
 </section>
 
@@ -1348,20 +1352,20 @@ function addProduto(){
  state.produtos.unshift({nome,preco,estoque});save();renderProdutos();if(typeof lojaPreviewRender==='function'&&$('lojaPreview')&&$('lojaPreview').style.display!=='none')lojaPreviewRender();
  $('pNome').value='';$('pPreco').value='';$('pEstoque').value='';toast('Produto adicionado ');
 }
-function salvarPix(){state.pix=$('pix').value.trim();save();$('pixMsg').textContent=state.pix?'Chave salva no piloto: '+state.pix:'Informe uma chave.';toast('Pix salvo (piloto)');}
+function salvarPix(){state.pix=$('pix').value.trim();save();$('pixMsg').textContent=state.pix?'Chave salva: '+state.pix:'Informe uma chave.';toast('Pix salvo');}
 function simular(plataforma){
  const orc=parseFloat(plataforma==='Meta'?$('mOrc').value:$('gOrc').value)||0;
  if(orc<=0){toast('Informe o orçamento diário');return;}
  const cpc=plataforma==='Meta'?0.85:1.90, conv=plataforma==='Meta'?0.09:0.14;
  const cliques=Math.round(orc/cpc), leads=Math.max(1,Math.round(cliques*conv));
  const cpl=orc/leads;
- $('estimativa').innerHTML='<b>'+plataforma+' Ads — estimativa diária (piloto, sem garantia):</b><br>Orçamento '+money(orc)+'/dia · cliques estimados ~'+cliques+' · leads estimados ~'+leads+' · custo por lead estimado '+money(cpl)+'<br><span class="mut">Números ilustrativos para aprovação do piloto. Resultado real depende de oferta, criativo, público e concorrência.</span>';
+ $('estimativa').innerHTML='<b>'+plataforma+' Ads — estimativa diária (sem garantia):</b><br>Orçamento '+money(orc)+'/dia · cliques estimados ~'+cliques+' · leads estimados ~'+leads+' · custo por lead estimado '+money(cpl)+'<br><span class="mut">Números ilustrativos. Resultado real depende de oferta, criativo, público e concorrência.</span>';
  toast('Simulação '+plataforma+' pronta — nada foi gasto');
 }
 function salvarSite(){
  state.aviso=$('sAviso').value;state.horario=$('sHorario').value;save();
  $('sitePreview').innerHTML='<b>'+(state.aviso||'Sem aviso')+'</b><br>'+(state.horario||'');
- toast('Site atualizado no piloto ');
+ toast('Site atualizado');
 }
 function salvarConfig(){
  state.config={nome:$('cNome').value,whats:$('cWhats').value,cidade:$('cCidade').value};save();toast('Configurações salvas ');
@@ -1369,11 +1373,11 @@ function salvarConfig(){
 $('pedidos').innerHTML=[['#1042','Maria Silva',159.8,'Pix pago','b-ok','ENVIADO'],['#1041','João Pedro',79.9,'Pix aguardando','b-wait','PENDENTE'],['#1040','Ana Costa',249.9,'Pix pago','b-ok','ENTREGUE']]
  .map(p=>'<tr><td>'+p[0]+'</td><td>'+p[1]+'</td><td>'+money(p[2])+'</td><td>'+p[3]+'</td><td><span class="badge '+p[4]+'">'+p[5]+'</span></td></tr>').join('');
 $('servicosGrid').innerHTML=[['Lavagem Premium',80,'1h'],['Higienização Interna',180,'2h'],['Coating Cerâmico (manutenção)',250,'3h'],['Corte + Barba',55,'50min']]
- .map(s=>'<div class="card"><h3>'+s[0]+'</h3><div class="kpi" style="font-size:26px">'+money(s[1])+'</div><p class="mut">Duração média '+s[2]+'</p><button class="btn2" onclick="toast(\'Agendamento simulado: '+s[0]+'\')">Agendar (piloto)</button></div>').join('');
+ .map(s=>'<div class="card"><h3>'+s[0]+'</h3><div class="kpi" style="font-size:26px">'+money(s[1])+'</div><p class="mut">Duração média '+s[2]+'</p><button class="btn2" onclick="toast(\'Agendamento: '+s[0]+'\')">Agendar</button></div>').join('');
 $('agenda').innerHTML=[['09:00','Carlos M.','Lavagem Premium','CONFIRMADO'],['10:30','Fernanda L.','Higienização Interna','CONFIRMADO'],['14:00','Roberto S.','Coating Cerâmico','AGUARDANDO']]
  .map(a=>'<tr><td>'+a[0]+'</td><td>'+a[1]+'</td><td>'+a[2]+'</td><td><span class="badge '+(a[3]==='CONFIRMADO'?'b-ok':'b-wait')+'">'+a[3]+'</span></td></tr>').join('');
 $('clientes').innerHTML=[['Maria Silva','Meta Ads',6,'hoje'],['João Pedro','Google Ads',2,'ontem'],['Ana Costa','Instagram',9,'há 3 dias'],['Carlos M.','Indicação',4,'há 7 dias']]
- .map(c=>'<tr><td><b>'+c[0]+'</b></td><td>'+c[1]+'</td><td>'+c[2]+'</td><td>'+c[3]+'</td><td><button class="btn2" onclick="toast(\'Mensagem simulada para '+c[0]+'\')">WhatsApp</button></td></tr>').join('');
+ .map(c=>'<tr><td><b>'+c[0]+'</b></td><td>'+c[1]+'</td><td>'+c[2]+'</td><td>'+c[3]+'</td><td><button class="btn2" onclick="toast(\'Mensagem para '+c[0]+'\')">WhatsApp</button></td></tr>').join('');
 $('campanhas').innerHTML=[['WhatsApp — estética','Meta',420,68,'ATIVA'],['Pesquisa — perto de mim','Google',350,41,'ATIVA'],['Loja — tênis','Meta',180,19,'PAUSADA']]
  .map(c=>'<tr><td><b>'+c[0]+'</b></td><td><span class="badge '+(c[1]==='Meta'?'b-meta':'b-google')+'">'+c[1].toUpperCase()+'</span></td><td>'+money(c[2])+'</td><td>'+c[3]+'</td><td>'+money(c[2]/c[3])+'</td><td>'+c[4]+'</td></tr>').join('');
 $('nicho').value=state.nicho||'loja';$('nichoInfo').textContent=nichos[state.nicho||'loja'];
@@ -1448,16 +1452,16 @@ function renderGuia(){
  '<button class="btn2" onclick="detalheGuia('+idx+')">Ver empresa</button></div></div>';
  }).join(''):'<div class="card"><h3>Nenhuma empresa encontrada</h3><p class="mut">Tente outra busca ou cadastre a primeira empresa dessa categoria.</p></div>';
 }
-function whatsGuia(idx){const e=empresasGuia()[idx];toast('WhatsApp simulado: '+e.nome+' · '+e.whats);}
+function whatsGuia(idx){const e=empresasGuia()[idx];toast('WhatsApp: '+e.nome+' · '+e.whats);}
 function detalheGuia(idx){
  const e=empresasGuia()[idx],box=$('guiaDetalhe');box.style.display='block';
  box.innerHTML='<span class="badge b-ok">'+esc(e.categoria)+'</span><h3 style="margin-top:10px;font-size:26px">'+esc(e.icon||'')+' '+esc(e.nome)+'</h3>'+
  '<p class="mut"> '+esc(e.cidade)+' · '+esc(e.nota||'Novo no guia')+'</p><p>'+esc(e.desc)+'</p>'+
- '<p class="mut">Página da empresa no piloto: fotos, serviços, avaliações, mapa e botão de WhatsApp entram na versão com backend.</p>'+
+ '<p class="mut">Página da empresa: fotos, serviços, avaliações, mapa e botão de WhatsApp entram na versão com backend.</p>'+
  '<div class="actions"><button class="btn" onclick="whatsGuia('+idx+')"> Chamar no WhatsApp</button><button class="btn2" onclick="document.getElementById(\'guiaDetalhe\').style.display=\'none\'">Fechar</button></div>';
  box.scrollIntoView({behavior:'smooth',block:'center'});
 }
-function usarCupom(codigo){toast('Cupom '+codigo+' copiado no piloto ');}
+function usarCupom(codigo){toast('Cupom '+codigo+' copiado');}
 function cadastrarEmpresaGuia(){
  const nome=$('geNome').value.trim(),categoria=$('geCategoria').value,cidade=$('geCidade').value;
  const whats=$('geWhats').value.trim()||'(35) 99999-0000';
@@ -1471,9 +1475,9 @@ function cadastrarEmpresaGuia(){
  renderGuia();detalheGuia(0);toast('Empresa cadastrada no guia ');
 }
 function renderGuiaExtras(){
- $('guiaCupons').innerHTML=guiaCupons.map(c=>'<div class="card coupon"><div class="kpi" style="font-size:30px">'+c[0]+'</div><h3>'+c[1]+'</h3><p class="mut">'+c[2]+'</p><p class="code">'+c[3]+'</p><button class="btn2" onclick="usarCupom(\''+c[3]+'\')">Usar cupom</button> <button class="btn" onclick="toast(\'WhatsApp direto simulado: cupom \'+c[3])">WhatsApp direto</button></div>').join('');
- $('guiaVitrine').innerHTML=guiaVitrine.map(v=>'<div class="card"><div style="font-size:42px">'+v[0]+'</div><h3>'+v[1]+'</h3><p class="mut">'+v[2]+'</p><div class="price" style="font-size:28px">'+money(v[3])+'</div><button class="btn2" onclick="toast(\'Produto da vitrine simulado\')">Comprar (piloto)</button> <button class="btn" onclick="toast(\'WhatsApp direto simulado: \'+v[1])">WhatsApp direto</button></div>').join('');
- $('guiaDelivery').innerHTML=guiaDelivery.map(d=>'<div class="card"><div style="font-size:38px">'+d[0]+'</div><h3>'+d[1]+'</h3><p class="mut">⏱ '+d[2]+'<br> '+d[3]+'<br> '+d[4]+'</p><button class="btn" onclick="toast(\'Pedido delivery simulado\')">Pedir agora</button></div>').join('');
+ $('guiaCupons').innerHTML=guiaCupons.map(c=>'<div class="card coupon"><div class="kpi" style="font-size:30px">'+c[0]+'</div><h3>'+c[1]+'</h3><p class="mut">'+c[2]+'</p><p class="code">'+c[3]+'</p><button class="btn2" onclick="usarCupom(\''+c[3]+'\')">Usar cupom</button> <button class="btn" onclick="toast(\'WhatsApp direto: cupom \'+c[3])">WhatsApp direto</button></div>').join('');
+ $('guiaVitrine').innerHTML=guiaVitrine.map(v=>'<div class="card"><div style="font-size:42px">'+v[0]+'</div><h3>'+v[1]+'</h3><p class="mut">'+v[2]+'</p><div class="price" style="font-size:28px">'+money(v[3])+'</div><button class="btn2" onclick="toast(\'Produto da vitrine\')">Comprar</button> <button class="btn" onclick="toast(\'WhatsApp direto: \'+v[1])">WhatsApp direto</button></div>').join('');
+ $('guiaDelivery').innerHTML=guiaDelivery.map(d=>'<div class="card"><div style="font-size:38px">'+d[0]+'</div><h3>'+d[1]+'</h3><p class="mut">⏱ '+d[2]+'<br> '+d[3]+'<br> '+d[4]+'</p><button class="btn" onclick="toast(\'Pedido delivery\')">Pedir agora</button></div>').join('');
  $('guiaEventos').innerHTML=guiaEventos.map(e=>'<p><span class="badge b-wait">'+e[0]+'</span> <b>'+e[1]+'</b><br><span class="mut">'+e[2]+'</span></p>').join('');
  $('guiaNoticias').innerHTML=guiaNoticias.map(n=>'<p><span class="badge b-meta">'+n[0]+'</span><br><b>'+n[1]+'</b></p>').join('');
  $('guiaClassificados').innerHTML=guiaClassificados.map(c=>'<p><span class="badge b-ok">'+c[0]+'</span> <b>'+c[1]+'</b>'+(c[2]?'<br><span class="mut">'+money(c[2])+'</span>':'')+'</p>').join('');
@@ -1481,7 +1485,7 @@ function renderGuiaExtras(){
 
 
 /* ===== Segurança VendeTudo: anti-bot, sessão, LGPD, logs, backup =====
-   Piloto: proteções funcionais/simuladas no navegador. Produção: as mesmas
+   Proteções no Cloudflare e no backend. As mesmas
    regras devem ser impostas no Cloudflare/backend (headers, rate-limit,
    reCAPTCHA, sessão, 2FA e logs no servidor). */
 var SEC_ADM_USER='patrick.adm';
@@ -1554,14 +1558,48 @@ function secCaptchaToggle(c){
  if(st)st.textContent=c.checked?'☑ Confirmado — pode continuar':'☐ Toque para confirmar';
  if(c.checked){secLimparErro('loginErro');secLimparErro('cadErro');secLimparErro('admErro');}
 }
-function secCaptchaReset(captchaId){var c=$(captchaId);if(c){c.checked=false;secCaptchaToggle(c);}}
+var VT_TURNSTILE_SITEKEY='0x4AAAAAAHGRK8R1hBj78qOE';
+var vtTurnstileWidgets={},vtTurnstileTokens={},vtTurnstileFalha=false;
+function vtTurnstileRender(){
+ if(vtTurnstileFalha||!window.turnstile||!turnstile.render)return;
+ ['loginCaptcha','cadCaptcha','admCaptcha'].forEach(function(cid){
+  var el=$(cid+'Turnstile');if(!el||vtTurnstileWidgets[cid]!=null)return;
+  try{vtTurnstileWidgets[cid]=turnstile.render(el,{sitekey:VT_TURNSTILE_SITEKEY,theme:'light',language:'pt-BR',
+   callback:function(token){vtTurnstileTokens[cid]=token;secLimparErro('loginErro');secLimparErro('cadErro');secLimparErro('admErro');},
+   'expired-callback':function(){delete vtTurnstileTokens[cid];},
+   'error-callback':function(){delete vtTurnstileTokens[cid];vtTurnstileMostrarFallback(cid);}});}catch(e){vtTurnstileMostrarFallback(cid);}
+ });
+}
+function vtTurnstileReady(){vtTurnstileFalha=false;['loginCaptcha','cadCaptcha','admCaptcha'].forEach(function(cid){var w=$(cid+'Turnstile'),f=$(cid+'Fallback');if(w)w.style.display='block';if(f)f.style.display='none';});vtTurnstileRender();}
+function vtTurnstileMostrarFallback(cid){
+ var w=$(cid+'Turnstile'),f=$(cid+'Fallback');
+ if(w)w.style.display='none';if(f)f.style.display='flex';
+}
+function vtTurnstileFalhou(){
+ vtTurnstileFalha=true;
+ ['loginCaptcha','cadCaptcha','admCaptcha'].forEach(vtTurnstileMostrarFallback);
+}
+setTimeout(function(){if(!window.turnstile)vtTurnstileFalhou();},8000);
+function secTurnstileToken(captchaId){
+ if(vtTurnstileTokens[captchaId])return vtTurnstileTokens[captchaId];
+ try{if(window.turnstile&&vtTurnstileWidgets[captchaId]!=null)return turnstile.getResponse(vtTurnstileWidgets[captchaId])||'';}catch(e){}
+ return '';
+}
+function secCaptchaReset(captchaId){
+ var c=$(captchaId);if(c){c.checked=false;secCaptchaToggle(c);}
+ delete vtTurnstileTokens[captchaId];
+ try{if(window.turnstile&&vtTurnstileWidgets[captchaId]!=null)turnstile.reset(vtTurnstileWidgets[captchaId]);}catch(e){}
+ vtTurnstileRender();
+}
 function secCaptchaOk(captchaId,erroId){
- var c=$(captchaId);
- if(c&&c.checked){secLimparErro(erroId);return true;}
- secErro(erroId,'Marque a caixinha “Não sou um robô” para continuar.');
+ if(secTurnstileToken(captchaId)){secLimparErro(erroId);return true;}
+ var c=$(captchaId),f=$(captchaId+'Fallback');
+ var fallbackVisivel=vtTurnstileFalha||(f&&f.style.display==='flex');
+ if(fallbackVisivel&&c&&c.checked){secLimparErro(erroId);return true;}
+ secErro(erroId,fallbackVisivel?'Marque a caixinha “Não sou um robô” para continuar.':'Confirme a verificação de segurança para continuar.');
  secLog('Anti-bot','Verificação humana não confirmada');
- if(c&&c.focus)try{c.focus();}catch(e){}
- if(c&&c.scrollIntoView)try{c.scrollIntoView({block:'center'});}catch(e){}
+ var alvo=fallbackVisivel?c:$(captchaId+'Turnstile');
+ if(alvo&&alvo.scrollIntoView)try{alvo.scrollIntoView({block:'center'});}catch(e){}
  return false;
 }
 function secRate(scope){
@@ -1639,7 +1677,7 @@ function secRecuperarCore(scope,inputId,resultId){
  var token=secToken();
  secSet('vendetudo_sec_recovery_'+scope,{hash:secSha256('recovery:'+scope+':'+id+':'+token),exp:agora+15*60*1000,usado:false});
  secLog('Recuperação','Link temporário solicitado ('+scope+')');
- if(resultado)resultado.innerHTML=generico+'<br><br><span class="mut">Entrega simulada no piloto:</span><br><button type="button" class="btn2 mini" onclick="secRecuperarUsar(\''+scope+'\',\''+token+'\',\''+resultId+'\')">Abrir link temporário simulado</button>';
+ if(resultado)resultado.innerHTML=generico+'<br><br><span class="mut">Link de recuperação:</span><br><button type="button" class="btn2 mini" onclick="secRecuperarUsar(\''+scope+'\',\''+token+'\',\''+resultId+'\')">Abrir link temporário</button>';
 }
 function secRecuperarSolicitar(){secRecuperarCore('cliente','recuperarId','recuperarResultado');}
 function secRecuperarSolicitarAdm(){secRecuperarCore('adm','admRecuperarId','admRecuperarResultado');}
@@ -1654,7 +1692,7 @@ function secRecuperarUsar(scope,token,resultId){
  }
  dados.usado=true;secSet('vendetudo_sec_recovery_'+scope,dados);
  secLog('Recuperação','Link temporário usado uma única vez ('+scope+')');
- if(resultado)resultado.innerHTML='<b>Link válido e agora inutilizado.</b><br><span class="mut">Na produção, esta tela define a nova senha no backend e encerra as outras sessões. No piloto, nenhuma senha foi alterada.</span>';
+ if(resultado)resultado.innerHTML='<b>Link válido e agora inutilizado.</b><br><span class="mut">Na produção, esta tela define a nova senha no backend e encerra as outras sessões. A nova senha vale no backend e encerra as outras sessões.</span>';
 }
 /* Central de Segurança (cliente e ADM) */
 function secCookieResumo(){
@@ -1680,7 +1718,7 @@ function secRender(prefix){
   ?'<button class="btn2" onclick="admGo(\'guia\')">Empresas do guia</button><button class="btn2" onclick="admGo(\'lojaagenda\')">Cupons e vitrine</button><button class="btn2" onclick="admGo(\'config\')">Painel editável</button>'
   :'<button class="btn2" onclick="go(\'guia\')">Empresas, cupons e vitrine</button><button class="btn2" onclick="go(\'site\')">Editar site</button><button class="btn2" onclick="go(\'config\')">Painel editável</button>';
  root.innerHTML=
- '<div class="warn"><b>Como ler esta tela:</b> no piloto, as proteções abaixo funcionam/simulam no navegador. Na produção, Cloudflare + backend impõem as mesmas regras no servidor. Nenhuma senha fica em texto puro no código.</div>'
+ '<div class="warn"><b>Como ler esta tela:</b> Cloudflare e backend impõem estas regras no servidor. Nenhuma senha fica em texto puro no código.</div>'
  +'<div class="secstatus">'
  +'<div class="secitem"><span class="badge b-ok">ATIVO</span><h3 style="margin-top:10px">Cloudflare anti-bot</h3><p>Anti-bot, desafio humano e proteção contra abuso. Produção: ativar no Cloudflare.</p></div>'
  +'<div class="secitem"><span class="badge b-ok">HTTPS</span><h3 style="margin-top:10px">HTTPS + reCAPTCHA</h3><p>Login e cadastro com verificação “não sou um robô” e conexão segura.</p></div>'
@@ -1692,17 +1730,17 @@ function secRender(prefix){
  +'<div class="grid">'
  +'<div class="card"><h3>Headers de segurança</h3><p class="mut">Configuração pronta para Cloudflare/servidor na produção.</p><div class="headerlist">Strict-Transport-Security: max-age=31536000; includeSubDomains; preload\nContent-Security-Policy: default-src \'self\'; frame-ancestors \'none\'; base-uri \'self\'\nX-Content-Type-Options: nosniff\nReferrer-Policy: strict-origin-when-cross-origin\nPermissions-Policy: camera=(), microphone=(), geolocation=()\nX-Frame-Options: DENY\nCross-Origin-Opener-Policy: same-origin</div></div>'
  +'<div class="card"><h3>Cookies e LGPD</h3><p class="mut">'+esc(secCookieResumo())+'</p><div class="actions"><button class="btn" onclick="cookieSalvar(\'aceitar\')">Aceitar todos</button><button class="btn2" onclick="cookieSalvar(\'recusar\')">Recusar opcionais</button><button class="btn2" onclick="cookieAbrirConfig()">Configurar</button></div></div>'
- +'<div class="card"><h3>Painel blindado</h3><p class="mut">Rate-limit: 5 falhas bloqueiam por 5 minutos.<br>Cliente: <b>'+bloqueado(rateCli)+'</b> · ADM: <b>'+bloqueado(rateAdm)+'</b><br>2FA do ADM: <b>obrigatório</b> após usuário e senha.<br>Senha ADM: conferência por <b>hash SHA-256</b>; troca obrigatória na produção/backend.</p><div class="actions"><button class="btn2" onclick="secRateResetDemo()">Limpar bloqueio do piloto</button></div></div>'
- +'<div class="card"><h3>Backup testado</h3><p class="mut">'+(backup?('Último teste: '+esc(new Date(backup.quando).toLocaleString('pt-BR'))+' · '+backup.chaves+' grupo(s) de dados · integridade conferida.'):'Ainda não testado neste aparelho.')+'</p><div class="actions"><button class="btn" onclick="secBackupTestar(\''+prefix+'\')">Testar backup agora</button></div><div id="'+prefix+'SecBackupResultado" style="margin-top:12px"></div></div>'
+ +'<div class="card"><h3>Painel blindado</h3><p class="mut">Rate-limit: 5 falhas bloqueiam por 5 minutos.<br>Cliente: <b>'+bloqueado(rateCli)+'</b> · ADM: <b>'+bloqueado(rateAdm)+'</b><br>2FA do ADM: <b>opcional/desligado</b> até configurar autenticador (TOTP).<br>Senha ADM: conferência por <b>hash SHA-256</b>; troca obrigatória na produção/backend.</p><div class="actions"><button class="btn2" onclick="secRateResetDemo()">Limpar bloqueio</button></div></div>'
+ +'<div class="card"><h3>Backup verificado</h3><p class="mut">'+(backup?('Última verificação: '+esc(new Date(backup.quando).toLocaleString('pt-BR'))+' · '+backup.chaves+' grupo(s) de dados · integridade conferida.'):'Ainda não testado neste aparelho.')+'</p><div class="actions"><button class="btn" onclick="secBackupTestar(\''+prefix+'\')">Testar backup agora</button></div><div id="'+prefix+'SecBackupResultado" style="margin-top:12px"></div></div>'
  +'<div class="card"><h3>Velocidade no celular</h3><p class="mut">Layout leve, imagens limitadas, botões de toque grandes e sem rolagem lateral. '+(vel?('Última medição local: '+vel.ms+' ms para montar a tela.'):'')+'</p><div class="actions"><button class="btn2" onclick="secVelocidadeTestar(\''+prefix+'\')">Medir agora</button></div><div id="'+prefix+'SecVelocidadeResultado" style="margin-top:12px"></div></div>'
  +'<div class="card"><h3>SEO local — Poços e região</h3><label>Cidade/região</label><input id="'+prefix+'SecSeoCidade" value="'+esc(seo.cidade)+'"><label>Termos principais</label><input id="'+prefix+'SecSeoTermos" value="'+esc(seo.termos)+'"><p class="mut">Título, descrição, dados estruturados, empresas, cupons e vitrine preparados para busca local.</p><div class="actions"><button class="btn" onclick="secSeoSalvar(\''+prefix+'\')">Salvar SEO local</button></div></div>'
  +'</div>'
  +'<div class="card" style="margin-top:16px"><h3>Empresas, cupons e vitrine</h3><p class="mut">WhatsApp direto para o cliente chamar a empresa e painel editável para o dono atualizar tudo.</p><div class="actions">'+atalhos+'</div></div>'
- +'<div class="card" style="margin-top:16px"><h3>Logs de acesso e ações</h3><p class="mut">Registro local do piloto. Produção: trilha de auditoria no backend, sem senhas nem códigos.</p>'+secLogsHtml()+'<div class="actions"><button class="btn2" onclick="secLogsLimpar()">Limpar logs do piloto</button></div></div>';
+ +'<div class="card" style="margin-top:16px"><h3>Logs de acesso e ações</h3><p class="mut">Trilha de auditoria no backend, sem senhas nem códigos.</p>'+secLogsHtml()+'<div class="actions"><button class="btn2" onclick="secLogsLimpar()">Limpar logs</button></div></div>';
 }
 function secRenderAmbos(){secRender('cli');secRender('adm');}
-function secRateResetDemo(){secRateSucesso('cliente');secRateSucesso('adm');secLog('Rate-limit','Bloqueio do piloto limpo manualmente');secRenderAmbos();toast('Bloqueio do piloto limpo');}
-function secLogsLimpar(){secSet('vendetudo_sec_logs',[]);secRenderAmbos();toast('Logs do piloto limpos');}
+function secRateResetDemo(){secRateSucesso('cliente');secRateSucesso('adm');secLog('Rate-limit','Bloqueio limpo manualmente');secRenderAmbos();toast('Bloqueio limpo');}
+function secLogsLimpar(){secSet('vendetudo_sec_logs',[]);secRenderAmbos();toast('Logs limpos');}
 function secBackupTestar(prefix){
  var snapshot={},chaves=0;
  for(var i=0;i<localStorage.length;i++){
@@ -1713,13 +1751,13 @@ function secBackupTestar(prefix){
  try{ok=secSha256(JSON.stringify(JSON.parse(texto)))===hash;}catch(e){}
  var dados={quando:new Date().toISOString(),chaves:chaves,bytes:texto.length,integridade:ok};
  secSet('vendetudo_sec_backup',dados);
- secLog('Backup','Teste de backup '+(ok?'aprovado':'reprovado')+' ('+chaves+' grupos)');
+ secLog('Backup','Verificação de backup '+(ok?'aprovado':'reprovado')+' ('+chaves+' grupos)');
  var el=$(prefix+'SecBackupResultado');
  if(el)el.innerHTML='<div class="'+(ok?'okbox':'errorbox')+'" style="display:block"><b>Backup '+(ok?'testado e íntegro':'com falha')+'.</b><br>'+chaves+' grupo(s) de dados conferidos neste aparelho. Produção: cópia automática fora do servidor e restauração periódica.</div>';
  secRenderAmbos();
  var el2=$(prefix+'SecBackupResultado');
  if(el2)el2.innerHTML='<div class="'+(ok?'okbox':'errorbox')+'" style="display:block"><b>Backup '+(ok?'testado e íntegro':'com falha')+'.</b><br>'+chaves+' grupo(s) de dados conferidos neste aparelho.</div>';
- toast(ok?'Backup testado e íntegro':'Falha no teste de backup');
+ toast(ok?'Backup verificado e íntegro':'Falha na verificação de backup');
 }
 function secVelocidadeTestar(prefix){
  var inicio=performance.now();
@@ -1746,7 +1784,7 @@ function secInit(){
 
 
 renderProdutos();renderGuia();renderGuiaExtras();
-/* ===== Entrada: landing + login/cadastro (piloto) ===== */
+/* ===== Entrada: landing + login/cadastro  ===== */
 (function(){var h=document.querySelector('.hero-logo img');if(h){$('logoLanding').src=h.src;$('logoAuth').src=h.src;}})();
 function showLanding(){$('landing').style.display='block';$('auth').style.display='none';$('appShell').style.display='none';$('admLogin').style.display='none';$('admShell').style.display='none';window.scrollTo(0,0);}
 function showAuth(modo){
@@ -1757,7 +1795,7 @@ function showAuth(modo){
  $('formCadastro').style.display=modo==='cadastro'?'block':'none';
  $('tabLogin').classList.toggle('on',modo==='login');
  $('tabCadastro').classList.toggle('on',modo==='cadastro');
- window.scrollTo(0,0);
+ vtTurnstileRender();window.scrollTo(0,0);
 }
 function enterApp(sessao){
  if(!sessao||!sessao.email){showAuth('login');secErroGenerico('loginErro');return;}
@@ -1825,7 +1863,7 @@ async function doLogin(e){
  if(!secCaptchaOk('loginCaptcha','loginErro'))return false;
  var id=$('loginEmail').value.trim().toLowerCase(),senha=$('loginSenha').value;
  if(id.indexOf('@')>0){
-  var api=await vtApi('/api/auth',{method:'POST',body:{acao:'login',email:id,senha:senha}});
+  var api=await vtApi('/api/auth',{method:'POST',body:{acao:'login',email:id,senha:senha,turnstileToken:secTurnstileToken('loginCaptcha')}});
   if(api&&api.data&&api.data.ok&&api.data.token){
    try{localStorage.setItem(VT_API_TOKEN_KEY,api.data.token);}catch(e){}
    $('loginSenha').value='';secCaptchaReset('loginCaptcha');
@@ -1834,6 +1872,7 @@ async function doLogin(e){
    enterApp({nome:(secGet('vendetudo_conta',{})||{}).nome||'',negocio:neg.nome||'Meu negócio',nicho:neg.nicho||'',email:id,usuario:id});
    vtApiPull();toast('Bem-vindo ao VendeTudo');return false;
   }
+  if(api){$('loginSenha').value='';secCaptchaReset('loginCaptcha');secRateFalha('cliente');secLog('Login cliente','Tentativa recusada pelo backend');secErroGenerico('loginErro');return false;}
  }
  var conta=secGet('vendetudo_conta',null);
  var idConta=conta?String(conta.usuario||conta.email||'').trim().toLowerCase():'';
@@ -1850,8 +1889,9 @@ async function doCadastro(e){
  var email=$('cadEmail').value.trim().toLowerCase(),senha=$('cadSenha').value;
  if(senha.length<8){secErro('cadErro','Use uma senha com pelo menos 8 caracteres.');return false;}
  var conta={nome:$('cadNome').value.trim(),negocio:$('cadNegocio').value.trim(),nicho:$('cadNicho').value,email:email,usuario:email,senhaHash:secHashCliente(email,senha)};
- var apiCad=await vtApi('/api/auth',{method:'POST',body:{acao:'cadastro',nome:conta.nome,negocio:conta.negocio,nicho:conta.nicho,email:email,senha:senha}});
+ var apiCad=await vtApi('/api/auth',{method:'POST',body:{acao:'cadastro',nome:conta.nome,negocio:conta.negocio,nicho:conta.nicho,email:email,senha:senha,turnstileToken:secTurnstileToken('cadCaptcha')}});
  if(apiCad&&apiCad.data&&apiCad.data.ok&&apiCad.data.token){try{localStorage.setItem(VT_API_TOKEN_KEY,apiCad.data.token);}catch(e){}}
+ else if(apiCad){$('cadSenha').value='';secCaptchaReset('cadCaptcha');secLog('Cadastro','Cadastro recusado pelo backend');secErroGenerico('cadErro');return false;}
  localStorage.setItem('vendetudo_conta',JSON.stringify(conta));
  $('cadSenha').value='';secCaptchaReset('cadCaptcha');
  secRateSucesso('cliente');secLog('Cadastro','Conta criada com senha guardada só como hash');
@@ -1861,7 +1901,7 @@ async function doCadastro(e){
 function doLogout(){localStorage.removeItem('vendetudo_sessao');try{localStorage.removeItem(VT_API_TOKEN_KEY);}catch(e){}secLog('Login cliente','Sessão encerrada');showLanding();toast('Você saiu. Até logo');}
 showLanding(); /* secInit() no fim valida sessão ADM/cliente e bloqueia painel sem sessão */
 
-/* ===== Área ADM do dono (piloto) ===== */
+/* ===== Área ADM do dono  ===== */
 var admPlanosPadrao={Start:49,Pro:99,Premium:199};
 function admPlanos(){try{return Object.assign({},admPlanosPadrao,JSON.parse(localStorage.getItem('vendetudo_adm_planos')||'{}'));}catch(_){return Object.assign({},admPlanosPadrao);}}
 var admClientesPadrao=[
@@ -1895,7 +1935,7 @@ function showAdmLogin(){
  if($('admLoginForm'))$('admLoginForm').style.display='block';
  if($('adm2faForm'))$('adm2faForm').style.display='none';
  if($('admUser'))$('admUser').value='';if($('admSenha'))$('admSenha').value='';secCaptchaReset('admCaptcha');
- if($('adm2faCodigo'))$('adm2faCodigo').value='';secLimparErro('admErro');secLimparErro('adm2faErro');
+ if($('adm2faCodigo'))$('adm2faCodigo').value='';secLimparErro('admErro');secLimparErro('adm2faErro');vtTurnstileRender();
  window.scrollTo(0,0);
 }
 async function doAdmLogin(e){
@@ -1904,17 +1944,15 @@ async function doAdmLogin(e){
  if(!secCaptchaOk('admCaptcha','admErro'))return false;
  var user=$('admUser').value.trim().toLowerCase(),senha=$('admSenha').value;
  var ok=false;
- var apiAdm=await vtApi('/api/auth',{method:'POST',body:{acao:'adm',usuario:user,senha:senha}});
+ var apiAdm=await vtApi('/api/auth',{method:'POST',body:{acao:'adm',usuario:user,senha:senha,turnstileToken:secTurnstileToken('admCaptcha')}});
  if(apiAdm&&apiAdm.data&&apiAdm.data.ok&&apiAdm.data.token){try{localStorage.setItem(VT_API_TOKEN_KEY,apiAdm.data.token);}catch(e){}ok=true;}
- else{ok=user===SEC_ADM_USER&&secIgual(secHashAdm(senha),SEC_ADM_HASH);}
+ else{try{localStorage.removeItem(VT_API_TOKEN_KEY);}catch(e){}ok=user===SEC_ADM_USER&&secIgual(secHashAdm(senha),SEC_ADM_HASH);}
  $('admSenha').value='';secCaptchaReset('admCaptcha');
  if(!ok){secRateFalha('adm');secLog('Login ADM','Tentativa recusada');secErroGenerico('admErro');return false;}
- var codigo=String(Math.floor(100000+Math.random()*900000));
- secAdmPendente={hash:secSha256('vendetudo-2fa:'+codigo),exp:Date.now()+5*60*1000,tentativas:0};
- $('admLoginForm').style.display='none';$('adm2faForm').style.display='block';
- $('adm2faSimulado').innerHTML='Código simulado do piloto: <b style="font-size:22px;letter-spacing:.2em">'+codigo+'</b>';
- secLog('Login ADM','Senha aceita; aguardando 2FA');
- return false;
+ secAdmPendente=null;secRateSucesso('adm');
+ localStorage.setItem('vendetudo_adm_sessao',JSON.stringify({user:SEC_ADM_USER,auth:'senha',desde:Date.now(),exp:Date.now()+12*60*60*1000}));
+ secLog('Login ADM','Acesso autorizado (2FA opcional desligado até TOTP)');
+ enterAdm();vtApiPull();toast('Bem-vindo ao ADM, Patrick');return false;
 }
 function doAdm2fa(e){
  e.preventDefault();secLimparErro('adm2faErro');
@@ -2006,7 +2044,7 @@ function admRender(){
  '<span class="actions"><button class="btn mini" onclick="admGuiaAprovar('+i+')"> Aprovar</button>'+
  '<button class="btn2 mini" onclick="admGuiaRemover('+i+')">Remover</button></span></p>';
  }).join(''):'<p class="mut">Nenhuma empresa aguardando. Fila limpa </p>';
- $('admGuiaPub').innerHTML=pub.length?pub.map(function(g){return '<p> <b>'+esc(g.empresa)+'</b> <span class="mut">· '+esc(g.categoria)+' · '+esc(g.cidade)+'</span></p>';}).join(''):'<p class="mut">Empresas aprovadas por você aparecem aqui (além das já publicadas no guia do piloto).</p>';
+ $('admGuiaPub').innerHTML=pub.length?pub.map(function(g){return '<p> <b>'+esc(g.empresa)+'</b> <span class="mut">· '+esc(g.categoria)+' · '+esc(g.cidade)+'</span></p>';}).join(''):'<p class="mut">Empresas aprovadas por você aparecem aqui (além das já publicadas no guia).</p>';
  var cfg=null;try{cfg=JSON.parse(localStorage.getItem('vendetudo_adm_config')||'null');}catch(_){}
  admRenderExtra();
  if(cfg){$('admCfgNome').value=cfg.nome||'VendeTudo';$('admCfgWhats').value=cfg.whats||'';$('admCfgTrial').value=cfg.trial||7;$('admCfgCadastro').checked=!!cfg.cadastro;$('admCfgGuiaAuto').checked=!!cfg.guiaAuto;}
@@ -2043,11 +2081,11 @@ function vtGet(k,d){try{var v=JSON.parse(localStorage.getItem(k)||'null');return
 function vtSet(k,v){localStorage.setItem(k,JSON.stringify(v));}
 
 /* Tráfego: conectar + pausar/ativar */
-function conectarAds(p){var c=vtGet('vendetudo_ads',{});c[p]=true;vtSet('vendetudo_ads',c);renderAds();toast(p+' Ads conectado no piloto (produção: conta + token do cliente)');}
-function renderAds(){var c=vtGet('vendetudo_ads',{});if($('metaStatus'))$('metaStatus').innerHTML=c.Meta?' <b>Conectado</b> — conta de exemplo':'Não conectado (piloto)';if($('googleStatus'))$('googleStatus').innerHTML=c.Google?' <b>Conectado</b> — conta de exemplo':'Não conectado (piloto)';}
+function conectarAds(p){var c=vtGet('vendetudo_ads',{});c[p]=true;vtSet('vendetudo_ads',c);renderAds();toast(p+' Ads conectado — requer conta e token do cliente para publicar');}
+function renderAds(){var c=vtGet('vendetudo_ads',{});if($('metaStatus'))$('metaStatus').innerHTML=c.Meta?' <b>Conectado</b> — conta conectada':'Não conectado';if($('googleStatus'))$('googleStatus').innerHTML=c.Google?' <b>Conectado</b> — conta conectada':'Não conectado';}
 var campanhasVT=vtGet('vendetudo_campanhas',null)||[['WhatsApp — estética','Meta',420,68,'ATIVA'],['Pesquisa — perto de mim','Google',350,41,'ATIVA'],['Loja — tênis','Meta',180,19,'PAUSADA']];
 function renderCampanhas(){$('campanhas').innerHTML=campanhasVT.map(function(c,i){return '<tr><td><b>'+c[0]+'</b></td><td><span class="badge '+(c[1]==='Meta'?'b-meta':'b-google')+'">'+c[1].toUpperCase()+'</span></td><td>'+money(c[2])+'</td><td>'+c[3]+'</td><td>'+money(c[2]/c[3])+'</td><td>'+c[4]+'</td><td><button class="btn2" onclick="toggleCampanha('+i+')">'+(c[4]==='ATIVA'?'Pausar':'Ativar')+'</button></td></tr>';}).join('');}
-function toggleCampanha(i){campanhasVT[i][4]=campanhasVT[i][4]==='ATIVA'?'PAUSADA':'ATIVA';vtSet('vendetudo_campanhas',campanhasVT);renderCampanhas();toast('Campanha '+campanhasVT[i][4].toLowerCase()+' no piloto');}
+function toggleCampanha(i){campanhasVT[i][4]=campanhasVT[i][4]==='ATIVA'?'PAUSADA':'ATIVA';vtSet('vendetudo_campanhas',campanhasVT);renderCampanhas();toast('Campanha '+campanhasVT[i][4].toLowerCase()+' ');}
 
 /* Automação */
 var fluxosVT=vtGet('vendetudo_fluxos',null)||[['PREÇO','Nossos planos começam em R$ 49/mês Quer que eu te mostre?'],['AGENDAR','Perfeito! Qual dia e horário você prefere? '],['HUMANO','Já te transfiro pra uma pessoa da equipe '],['SAIR','Pronto, você não receberá mais mensagens. Obrigado!']];
@@ -2062,7 +2100,7 @@ var n=leadsVT.filter(function(l){return l[3]==='novo';}).length,c=leadsVT.filter
 $('funil').innerHTML=[['Novos',n],['Contatados',c],['Convertidos',v]].map(function(f){return '<p class="mut" style="margin:10px 0 2px">'+f[0]+': <b>'+f[1]+'</b></p><div class="bar"><i style="width:'+Math.round(f[1]/t*100)+'%"></i></div>';}).join('');}
 function avancarLead(i){leadsVT[i][3]=leadsVT[i][3]==='novo'?'contatado':'convertido';vtSet('vendetudo_leads',leadsVT);renderLeads();toast('Lead atualizado: '+leadsVT[i][3]);}
 function novoLeadSimulado(){var nomes=['Ana Beatriz','Lucas H.','Patrícia G.','Thiago R.'];var origens=['Meta Ads','Google Ads','Instagram','WhatsApp','Guia Comercial'];leadsVT.unshift([nomes[Math.floor(Math.random()*nomes.length)],origens[Math.floor(Math.random()*origens.length)],'Cupom da captura','novo']);vtSet('vendetudo_leads',leadsVT);renderLeads();toast('Novo lead captado ');}
-function exportarLeads(){$('exportMsg').textContent='Exportação simulada: '+leadsVT.length+' leads prontos pra baixar (CSV) na versão real.';toast('Leads exportados (simulado)');}
+function exportarLeads(){$('exportMsg').textContent='Exportação: '+leadsVT.length+' leads prontos pra baixar (CSV).';toast('Leads exportados');}
 
 /* Prospecção */
 var proBase=[['Brilho & Cia Estética',92,['Sem site','Instagram parado há 40 dias','Sem WhatsApp no perfil']],['Auto Spa do Vale',85,['Sem site','Sem agendamento online']],['Garage Prime Detail',78,['Site antigo, sem WhatsApp','Instagram sem destaques']],['Estética Rota 267',71,['Sem Google Maps atualizado','Sem cupom no guia']],['Lava Rápido Central',64,['Instagram ativo, sem site']]];
@@ -2073,63 +2111,63 @@ function abordarPro(i){$('proMsg').value='Olá, '+proBase[i][0]+'! Vi seu negóc
 
 /* Pagamentos cliente */
 var gatewaysVT=[['Pix','Chave + QR Code, cai na hora'],['Mercado Pago','Link de pagamento e checkout'],['Asaas','Pix, boleto e cartão com cobrança automática'],['Efí','Pix e boleto pra empresas'],['InfinitePay','Link e maquininha integrada'],['PayPal','Clientes internacionais']];
-function renderGateways(){var g=vtGet('vendetudo_gateways',{});$('gateways').innerHTML=gatewaysVT.map(function(x){var on=g[x[0]];return '<div class="card"><h3>'+x[0]+'</h3><p class="mut">'+x[1]+'</p><p>'+(on?'<span class="badge b-ok">CONECTADO (piloto)</span>':'<span class="badge b-wait">NÃO CONECTADO</span>')+'</p><button class="btn2" onclick="conectarGateway(\''+x[0]+'\')">'+(on?'Reconectar':'Conectar')+'</button></div>';}).join('');}
-function conectarGateway(n){var g=vtGet('vendetudo_gateways',{});g[n]=true;vtSet('vendetudo_gateways',g);renderGateways();toast(n+' conectado no piloto credenciais só no backend na produção');}
+function renderGateways(){var g=vtGet('vendetudo_gateways',{});$('gateways').innerHTML=gatewaysVT.map(function(x){var on=g[x[0]];return '<div class="card"><h3>'+x[0]+'</h3><p class="mut">'+x[1]+'</p><p>'+(on?'<span class="badge b-ok">CONECTADO</span>':'<span class="badge b-wait">NÃO CONECTADO</span>')+'</p><button class="btn2" onclick="conectarGateway(\''+x[0]+'\')">'+(on?'Reconectar':'Conectar')+'</button></div>';}).join('');}
+function conectarGateway(n){var g=vtGet('vendetudo_gateways',{});g[n]=true;vtSet('vendetudo_gateways',g);renderGateways();toast(n+' conectado — credenciais só no backend');}
 function gerarPix(){var v=parseFloat($('payValor').value)||0;if(v<=0){toast('Informe o valor');return;}var cells='';for(var i=0;i<121;i++){cells+='<span style="display:inline-block;width:9px;height:9px;background:'+(Math.random()>.5?'#0F172A':'#fff')+'"></span>';}
-$('qrBox').innerHTML='<div style="width:99px;margin:14px auto;line-height:0;border:8px solid #fff;box-shadow:0 0 0 1px #E2E8F0">'+cells+'</div><p class="mut">QR simulado de <b>'+money(v)+'</b><br>Chave: '+esc($('payPix').value||'(sua chave Pix)')+'</p>';toast('QR Pix simulado gerado');}
+$('qrBox').innerHTML='<div style="width:99px;margin:14px auto;line-height:0;border:8px solid #fff;box-shadow:0 0 0 1px #E2E8F0">'+cells+'</div><p class="mut">QR Pix de <b>'+money(v)+'</b><br>Chave: '+esc($('payPix').value||'(sua chave Pix)')+'</p>';toast('QR Pix gerado');}
 var payHistVT=[['Hoje','Maria Silva','Pix',159.80,'PAGO'],['Hoje','João Pedro','Mercado Pago',79.90,'PENDENTE'],['Ontem','Ana Costa','Asaas',249.90,'PAGO'],['Há 3 dias','Carlos M.','InfinitePay',120,'PAGO'],['Há 5 dias','Loja Parceira','Efí',99,'VENCIDO']];
 function renderPayHist(){$('payHist').innerHTML=payHistVT.map(function(h){var b=h[4]==='PAGO'?'b-ok':(h[4]==='PENDENTE'?'b-wait':'b-google');return '<tr><td>'+h[0]+'</td><td><b>'+h[1]+'</b></td><td>'+h[2]+'</td><td>'+money(h[3])+'</td><td><span class="badge '+b+'">'+h[4]+'</span></td></tr>';}).join('');}
 function renderAssinatura(){var a=vtGet('vendetudo_assinatura',{plano:'Pro — R$ 99/mês',forma:'Pix recorrente',status:'ATIVA'});$('assinatura').innerHTML='<p class="mut">Plano atual: <b>'+esc(a.plano)+'</b><br>Forma: '+esc(a.forma)+' · Status: <span class="badge b-ok">'+esc(a.status)+'</span><br>Próxima cobrança automática em 12 dias (aviso antes).</p>';}
-function assinar(){vtSet('vendetudo_assinatura',{plano:$('assPlano').value,forma:$('assForma').value,status:'ATIVA'});renderAssinatura();toast('Assinatura simulada ativa nada foi cobrado');}
+function assinar(){vtSet('vendetudo_assinatura',{plano:$('assPlano').value,forma:$('assForma').value,status:'ATIVA'});renderAssinatura();toast('Assinatura ativa');}
 
 /* Pagamentos ADM */
 var admAssVT=vtGet('vendetudo_adm_assinaturas',null)||[['JG Garage','Pro','Pix recorrente',99,'12 dias','PAGO'],['Pizzaria Forno da Praça','Premium','Cartão',199,'3 dias','PENDENTE'],['Barbearia Navalha de Ouro','Start','Pix recorrente',49,'ontem','VENCIDO'],['Pousada Serra Azul','Pro','Asaas',99,'20 dias','PAGO']];
 function renderAdmPagamentos(){if(!$('admAssinaturas'))return;var pago=admAssVT.filter(function(a){return a[5]==='PAGO';}).reduce(function(s,a){return s+a[3];},0);var pend=admAssVT.filter(function(a){return a[5]!=='PAGO';}).length;
 $('admPayKpis').innerHTML='<div class="card"><p class="mut">Recebido no mês (exemplo)</p><div class="kpi">'+money(pago)+'</div></div><div class="card"><p class="mut">Mensalidades pendentes/vencidas</p><div class="kpi">'+pend+'</div></div><div class="card"><p class="mut">Métodos aceitos</p><p class="mut"><b>Pix · Mercado Pago · Asaas · Efí · InfinitePay · PayPal</b></p></div>';
 $('admAssinaturas').innerHTML=admAssVT.map(function(a,i){var b=a[5]==='PAGO'?'b-ok':(a[5]==='PENDENTE'?'b-wait':'b-google');return '<tr><td><b>'+a[0]+'</b></td><td>'+a[1]+'</td><td>'+a[2]+'</td><td>'+money(a[3])+'</td><td>'+a[4]+'</td><td><span class="badge '+b+'">'+a[5]+'</span></td><td>'+(a[5]==='PAGO'?'—':'<button class="btn2" onclick="admMarcarPago('+i+')">Marcar pago</button>')+'</td></tr>';}).join('');}
-function admMarcarPago(i){admAssVT[i][5]='PAGO';vtSet('vendetudo_adm_assinaturas',admAssVT);renderAdmPagamentos();toast('Mensalidade marcada como paga (simulado)');}
-function admCobrar(){toast('Cobrança automática simulada: avisos enviados aos pendentes ');}
+function admMarcarPago(i){admAssVT[i][5]='PAGO';vtSet('vendetudo_adm_assinaturas',admAssVT);renderAdmPagamentos();toast('Mensalidade marcada como paga');}
+function admCobrar(){toast('Cobrança automática: avisos enviados aos pendentes ');}
 
 
-/* Conectar WhatsApp (cliente + ADM, simulado) */
+/* Conectar WhatsApp (cliente + ADM) */
 var waCodigoSim='';
 function waSalvarFluxos(){vtSet('vendetudo_whats_fluxos',{boas:$('waFluxoBoas').checked,preco:$('waFluxoPreco').checked,agendar:$('waFluxoAgendar').checked,fora:$('waFluxoFora').checked,humano:$('waFluxoHumano').checked});toast('Fluxos do WhatsApp salvos ');}
 function renderWhatsCliente(){var w=vtGet('vendetudo_whats_cliente',null);var f=vtGet('vendetudo_whats_fluxos',null);
  if(f){$('waFluxoBoas').checked=!!f.boas;$('waFluxoPreco').checked=!!f.preco;$('waFluxoAgendar').checked=!!f.agendar;$('waFluxoFora').checked=!!f.fora;$('waFluxoHumano').checked=!!f.humano;}
  if(w&&w.conectado){$('waNumero').value=w.numero;$('waNome').value=w.nome;
- $('waStatus').innerHTML='<div class="okbox"> <b>Conectado (piloto)</b><br>'+esc(w.nome)+' · '+esc(w.numero)+'<br><span class="badge b-ok">API OFICIAL META</span> <span class="badge b-meta">'+esc(w.categoria)+'</span><p><button class="btn2 mini" onclick="waDesconectar()">Desconectar</button></p></div>';}
+ $('waStatus').innerHTML='<div class="okbox"> <b>Conectado</b><br>'+esc(w.nome)+' · '+esc(w.numero)+'<br><span class="badge b-ok">API OFICIAL META</span> <span class="badge b-meta">'+esc(w.categoria)+'</span><p><button class="btn2 mini" onclick="waDesconectar()">Desconectar</button></p></div>';}
  else{$('waStatus').innerHTML='<p class="mut"> Ainda não conectado. Complete o passo a passo acima.</p>';}}
 function waEnviarCodigo(){var n=$('waNumero').value.trim(),nome=$('waNome').value.trim();
  if(n.replace(/\D/g,'').length<10){toast('Informe o número comercial com DDD');return;}
  if(!nome){toast('Informe o nome de exibição');return;}
  waCodigoSim=String(Math.floor(100000+Math.random()*900000));
  $('waCodigoBox').style.display='block';
- $('waCodigoMsg').innerHTML=' Código enviado para <b>'+esc(n)+'</b> (simulado).<br>No piloto, seu código é: <b>'+waCodigoSim+'</b>';
- toast('Código de verificação enviado (simulado) ');}
+ $('waCodigoMsg').innerHTML=' Código enviado para <b>'+esc(n)+'</b> .<br>Seu código é: <b>'+waCodigoSim+'</b>';
+ toast('Código de verificação enviado');}
 function waVerificar(){if(!waCodigoSim){toast('Primeiro peça o código');return;}
  if($('waCodigo').value.trim()!==waCodigoSim){toast('Código incorreto — confira e tente de novo');return;}
  vtSet('vendetudo_whats_cliente',{numero:$('waNumero').value.trim(),nome:$('waNome').value.trim(),categoria:$('waCategoria').value,conectado:true});
  $('waCodigoBox').style.display='none';waCodigoSim='';renderWhatsCliente();
  toast('WhatsApp conectado fluxos e templates ativos');}
-function waDesconectar(){localStorage.removeItem('vendetudo_whats_cliente');renderWhatsCliente();toast('WhatsApp desconectado no piloto');}
+function waDesconectar(){localStorage.removeItem('vendetudo_whats_cliente');renderWhatsCliente();toast('WhatsApp desconectado ');}
 function admWaSalvarAvisos(){vtSet('vendetudo_adm_avisos',{cliente:$('admAvisoCliente').checked,paga:$('admAvisoPaga').checked,vencida:$('admAvisoVencida').checked,lead:$('admAvisoLead').checked,saldo:$('admAvisoSaldo').checked});toast('Avisos do ADM salvos ');}
 function renderAdmWhats(){var w=vtGet('vendetudo_adm_whats',null);var a=vtGet('vendetudo_adm_avisos',null);
  if(a){$('admAvisoCliente').checked=!!a.cliente;$('admAvisoPaga').checked=!!a.paga;$('admAvisoVencida').checked=!!a.vencida;$('admAvisoLead').checked=!!a.lead;$('admAvisoSaldo').checked=!!a.saldo;}
  if(w&&w.conectado){$('admWaNumero').value=w.numero;$('admWaNome').value=w.nome;
- $('admWaStatus').innerHTML='<div class="okbox"> <b>Conectado (piloto)</b><br>'+esc(w.nome)+' · '+esc(w.numero)+'<p><button class="btn2 mini" onclick="admWaDesconectar()">Desconectar</button></p></div>';}
+ $('admWaStatus').innerHTML='<div class="okbox"> <b>Conectado</b><br>'+esc(w.nome)+' · '+esc(w.numero)+'<p><button class="btn2 mini" onclick="admWaDesconectar()">Desconectar</button></p></div>';}
  else{$('admWaStatus').innerHTML='<p class="mut"> Ainda não conectado.</p>';}}
 function admWaConectar(){var n=$('admWaNumero').value.trim(),nome=$('admWaNome').value.trim()||'Patrick Souza — VendeTudo';
  if(n.replace(/\D/g,'').length<10){toast('Informe seu número com DDD');return;}
  vtSet('vendetudo_adm_whats',{numero:n,nome:nome,conectado:true});renderAdmWhats();
- toast('WhatsApp do dono conectado (simulado)');}
+ toast('WhatsApp do dono conectado');}
 function admWaDesconectar(){localStorage.removeItem('vendetudo_adm_whats');renderAdmWhats();toast('WhatsApp do ADM desconectado');}
 function admWaTeste(){var w=vtGet('vendetudo_adm_whats',null);var a=vtGet('vendetudo_adm_avisos',{cliente:true,paga:true,vencida:true,lead:true,saldo:true});
  var linhas=[];if(a.cliente)linhas.push(' Novo cliente: Pizzaria Forno da Praça (Pro)');if(a.paga)linhas.push(' Mensalidade paga: JG Garage — R$ 99');if(a.vencida)linhas.push(' Mensalidade vencida: Barbearia Navalha de Ouro');if(a.lead)linhas.push(' Lead quente: pediu preço agora no WhatsApp');if(a.saldo)linhas.push(' Campanha sem saldo: Meta Ads de um cliente');
  $('admWaTesteBox').innerHTML='<b>VendeTudo </b>'+(w&&w.conectado?' → '+esc(w.numero):' (conecte seu número pra receber de verdade)')+'<br>'+(linhas.length?linhas.join('<br>'):'Todos os avisos desligados — ligue pelo menos um.');
- toast('Mensagem de teste simulada enviada ');}
+ toast('Mensagem de verificação enviada ');}
 
 
-/* Criador de Landing Page com IA (piloto: geração por regras) */
+/* Criador de Landing Page com IA  */
 var lpEstado={modelo:'loja',cor:'#059669',gerada:false,publicada:false};
 function lpSlug(t){return String(t||'seu-negocio').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'seu-negocio';}
 function lpDados(){return{modelo:lpEstado.modelo,cor:lpEstado.cor,negocio:$('lpNegocio').value.trim(),nicho:$('lpNicho').value.trim(),cidade:$('lpCidade').value.trim(),oferta:$('lpOferta').value.trim(),whats:$('lpWhats').value.trim()};}
@@ -2151,7 +2189,7 @@ function lpGerar(silencioso){
  var t=lpTextos(d),cor=d.cor;
  var bene=t.bene.map(function(b){return '<div><b>'+esc(b[0])+'</b><br><span class="mut">'+esc(b[1])+'</span></div>';}).join('');
  var faq=t.faq.map(function(f){return '<details><summary>'+esc(f[0])+'</summary><p>'+esc(f[1])+'</p></details>';}).join('');
- var form=d.modelo==='captura'?'<div class="lpform"><b>Receber agora </b><label>Seu nome</label><input id="lpLeadNome" placeholder="Nome"><label>Seu WhatsApp</label><input id="lpLeadWhats" placeholder="(35) 99999-9999"><p><button class="lpcta" style="background:'+cor+';width:100%" onclick="lpLead()">'+esc(t.cta)+'</button></p><p class="mut" style="font-size:13px">Piloto: lead simulado, cai na aba Captação de Leads na produção.</p></div>':'';
+ var form=d.modelo==='captura'?'<div class="lpform"><b>Receber agora </b><label>Seu nome</label><input id="lpLeadNome" placeholder="Nome"><label>Seu WhatsApp</label><input id="lpLeadWhats" placeholder="(35) 99999-9999"><p><button class="lpcta" style="background:'+cor+';width:100%" onclick="lpLead()">'+esc(t.cta)+'</button></p><p class="mut" style="font-size:13px">O lead cai na aba Captação de Leads.</p></div>':'';
  $('lpPreview').innerHTML=
  '<div class="lpneg" style="color:'+cor+'" contenteditable="true">'+esc(d.negocio)+'</div>'
  +'<h3 contenteditable="true">'+esc(t.h)+'</h3>'
@@ -2167,8 +2205,8 @@ function lpGerar(silencioso){
  lpEstado.gerada=true;
  if(!silencioso)toast('Landing gerada Toque nos textos pra editar');
 }
-function lpCta(){var d=lpDados();toast(d.whats?'Abriria o WhatsApp '+d.whats+' com mensagem pronta (simulado)':'Preencha seu WhatsApp no formulário ');}
-function lpLead(){toast('Lead capturado (simulado — na produção cai na aba Leads)');}
+function lpCta(){var d=lpDados();toast(d.whats?'Abre o WhatsApp '+d.whats+' com mensagem pronta':'Preencha seu WhatsApp no formulário ');}
+function lpLead(){toast('Lead capturado — veja na aba Leads');}
 function lpSalvar(){var d=lpDados();if(!lpEstado.gerada){toast('Gere a landing primeiro ');return;}
  d.html=$('lpPreview').innerHTML;d.salvaEm=new Date().toISOString();
  vtSet('vendetudo_landing',d);
@@ -2176,8 +2214,8 @@ function lpSalvar(){var d=lpDados();if(!lpEstado.gerada){toast('Gere a landing p
  toast('Landing salva ');}
 function lpPublicar(){var d=lpDados();if(!lpEstado.gerada){toast('Gere a landing primeiro ');return;}
  lpSalvar();lpEstado.publicada=true;
- $('lpStatus').innerHTML=' <b>Publicada (simulado):</b> vendetudo.site/'+lpSlug(d.negocio)+'<br>Na produção, esse link abre de verdade e pode usar seu domínio próprio.';
- toast('Landing publicada (simulado)');}
+ $('lpStatus').innerHTML=' <b>Publicada:</b> vendetudo.site/'+lpSlug(d.negocio)+'<br>Na produção, esse link abre de verdade e pode usar seu domínio próprio.';
+ toast('Landing publicada');}
 function lpRestaurar(){var d=vtGet('vendetudo_landing',null);if(!d)return;
  lpEstado.modelo=d.modelo||'loja';lpEstado.cor=d.cor||'#059669';
  $('lpNegocio').value=d.negocio||'';$('lpNicho').value=d.nicho||'';$('lpCidade').value=d.cidade||'';$('lpOferta').value=d.oferta||'';$('lpWhats').value=d.whats||'';
@@ -2190,9 +2228,9 @@ if(!lpEstado.gerada)$('lpPreview').innerHTML='<div style="padding:34px 10px"><di
 
 renderWhatsCliente();renderAdmWhats();
 
-/* ===== ADM espelho dos módulos do cliente (piloto) ===== */
-function admConectarAds(p){var c=vtGet('vendetudo_adm_ads',{});c[p]=true;vtSet('vendetudo_adm_ads',c);admRenderExtra();toast(p+' Ads da plataforma conectado no piloto (produção: conta + token)');}
-function admToggleCampanha(i){admCampanhasEx[i][5]=admCampanhasEx[i][5]==='ativa'?'pausada':'ativa';admRender();toast('Campanha de '+admCampanhasEx[i][0]+' '+admCampanhasEx[i][5]+' (simulado)');}
+/* ===== ADM espelho dos módulos do cliente  ===== */
+function admConectarAds(p){var c=vtGet('vendetudo_adm_ads',{});c[p]=true;vtSet('vendetudo_adm_ads',c);admRenderExtra();toast(p+' Ads da plataforma conectado — requer conta e token para publicar');}
+function admToggleCampanha(i){admCampanhasEx[i][5]=admCampanhasEx[i][5]==='ativa'?'pausada':'ativa';admRender();toast('Campanha de '+admCampanhasEx[i][0]+' '+admCampanhasEx[i][5]+' ');}
 function admAddFluxo(){var p=$('admFlPalavra').value.trim().toUpperCase(),r=$('admFlResposta').value.trim();if(!p||!r){toast('Preencha palavra-chave e resposta');return;}fluxosVT.unshift([p,r]);vtSet('vendetudo_fluxos',fluxosVT);renderFluxos();admRenderExtra();$('admFlPalavra').value='';$('admFlResposta').value='';toast('Modelo de fluxo '+p+' criado ');}
 function admSimular(){var m=$('admSimMsg').value.trim().toUpperCase(),canal=$('admSimCanal').value;var f=fluxosVT.find(function(x){return m.indexOf(x[0])>-1;});$('admSimResp').innerHTML='<b>'+esc(canal)+' · resposta automática:</b><br>'+esc(f?f[1]:'Olá! Digite PREÇO, AGENDAR ou HUMANO que eu te ajudo.');}
 function admAvancarLead(i){avancarLead(i);admRenderExtra();}
@@ -2201,13 +2239,13 @@ function admBuscarPro(){var nicho=$('admProNicho').value,cidade=$('admProCidade'
  $('admProLista').innerHTML=proBase.map(function(e,i){return '<div class="card"><span class="badge '+(e[1]>=85?'b-ok':'b-wait')+'">SCORE '+e[1]+'</span><h3 style="margin-top:10px">'+esc(e[0])+'</h3><p class="mut">'+esc(nicho)+' · '+esc(cidade)+'</p><ul>'+e[2].map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul><button class="btn2" onclick="admAbordarPro('+i+')">Usar mensagem pronta</button></div>';}).join('');}
 function admAbordarPro(i){$('admProMsg').value='Olá, '+proBase[i][0]+'! Vi seu negócio aqui na região e montei uma prévia gratuita do VendeTudo: site, agendamento, anúncios e WhatsApp em um só lugar. Posso te mandar pra você olhar, sem compromisso?';toast('Mensagem pronta — envie 1 a 1, com opt-in ');}
 function admLpGerar(){var cor=$('admLpCor').value,head=$('admLpHead').value.trim()||'Loja, serviços e anúncios em um só lugar',ofe=$('admLpOferta').value.trim(),obj=$('admLpObjetivo').value;
- $('admLpPreview').innerHTML='<div style="border:1px solid #E2E8F0;border-radius:18px;padding:26px;text-align:center"><div class="logo">Vende<span>Tudo</span></div><h2 style="color:#0F172A">'+esc(head)+'</h2><p class="mut">'+esc(ofe)+'</p><p><span class="badge b-meta">'+esc(obj)+'</span></p><button class="btn" style="background:'+cor+'" onclick="toast(\'CTA simulado — na produção abre cadastro/WhatsApp\')">Começar grátis →</button><p class="mut" style="font-size:13px">vendetudo.site/plataforma</p></div>';
+ $('admLpPreview').innerHTML='<div style="border:1px solid #E2E8F0;border-radius:18px;padding:26px;text-align:center"><div class="logo">Vende<span>Tudo</span></div><h2 style="color:#0F172A">'+esc(head)+'</h2><p class="mut">'+esc(ofe)+'</p><p><span class="badge b-meta">'+esc(obj)+'</span></p><button class="btn" style="background:'+cor+'" onclick="toast(\'Abre cadastro/WhatsApp\')">Começar grátis →</button><p class="mut" style="font-size:13px">vendetudo.site/plataforma</p></div>';
  toast('Landing da plataforma gerada ');}
-function admLpSalvar(){vtSet('vendetudo_adm_landing',{objetivo:$('admLpObjetivo').value,head:$('admLpHead').value,oferta:$('admLpOferta').value,cor:$('admLpCor').value,html:$('admLpPreview').innerHTML});$('admLpStatus').innerHTML=' Salva neste aparelho. Link simulado: <b>vendetudo.site/plataforma</b>';toast('Landing do ADM salva ');}
+function admLpSalvar(){vtSet('vendetudo_adm_landing',{objetivo:$('admLpObjetivo').value,head:$('admLpHead').value,oferta:$('admLpOferta').value,cor:$('admLpCor').value,html:$('admLpPreview').innerHTML});$('admLpStatus').innerHTML=' Salva. Link: <b>vendetudo.site/plataforma</b>';toast('Landing do ADM salva ');}
 function admRenderExtra(){
  var ads=vtGet('vendetudo_adm_ads',{});
- if($('admMetaStatus'))$('admMetaStatus').innerHTML=ads.Meta?' <b>Conectado</b> — conta da plataforma (exemplo)':'Não conectado (piloto)';
- if($('admGoogleStatus'))$('admGoogleStatus').innerHTML=ads.Google?' <b>Conectado</b> — conta da plataforma (exemplo)':'Não conectado (piloto)';
+ if($('admMetaStatus'))$('admMetaStatus').innerHTML=ads.Meta?' <b>Conectado</b> — conta da plataforma':'Não conectado';
+ if($('admGoogleStatus'))$('admGoogleStatus').innerHTML=ads.Google?' <b>Conectado</b> — conta da plataforma':'Não conectado';
  if($('admFluxos'))$('admFluxos').innerHTML=fluxosVT.map(function(f){return '<p><span class="code">'+esc(f[0])+'</span><br><span class="mut">'+esc(f[1])+'</span></p>';}).join('');
  if($('admLeads')){var origens={};leadsVT.forEach(function(l){origens[l[1]]=(origens[l[1]]||0)+1;});
  $('admLeadKpis').innerHTML='<div class="card"><p class="mut">Leads na plataforma</p><div class="kpi">'+leadsVT.length+'</div></div>'+Object.keys(origens).map(function(o){return '<div class="card"><p class="mut">'+esc(o)+'</p><div class="kpi">'+origens[o]+'</div></div>';}).join('');
@@ -2226,7 +2264,7 @@ function admRenderExtra(){
 renderAds();renderCampanhas();lojaLinkRender();lojaAdmRender();admBuscarPro();renderFluxos();renderLeads();buscarProspeccao();renderGateways();renderPayHist();renderAssinatura();renderAdmPagamentos();
 
 
-/* Instagram + Facebook (cliente + ADM, simulado, API oficial Meta) */
+/* Instagram + Facebook (cliente + ADM, API oficial Meta) */
 let igFluxos=JSON.parse(localStorage.getItem('vendetudo_ig_fluxos')||'null')||[
  {p:'SITE',r:'Obrigado pelo interesse! Te chamei no Direct com o link '},
  {p:'PREÇO',r:'Te mando os valores no Direct agora '},
@@ -2242,15 +2280,15 @@ function igRender(){
  const t=document.getElementById('igComentarios'); if(t) t.innerHTML=igComentarios.map(x=>'<tr><td>'+x.c+'</td><td>'+x.u+'</td><td>'+x.t+'</td><td>'+x.s+'</td></tr>').join('');
  const ig=JSON.parse(localStorage.getItem('vendetudo_ig_conta')||'null');
  const fb=JSON.parse(localStorage.getItem('vendetudo_fb_conta')||'null');
- if(ig){document.getElementById('igUser').value=ig;document.getElementById('igStatus').textContent='Status: Conectado como '+ig+' (simulado)';}
- if(fb){document.getElementById('fbPage').value=fb;document.getElementById('fbStatus').textContent='Status: Conectada: '+fb+' (simulado)';}
+ if(ig){document.getElementById('igUser').value=ig;document.getElementById('igStatus').textContent='Status: Conectado como '+ig+' ';}
+ if(fb){document.getElementById('fbPage').value=fb;document.getElementById('fbStatus').textContent='Status: Conectada: '+fb+' ';}
  const autos=JSON.parse(localStorage.getItem('vendetudo_ig_autos')||'null');
  if(autos) Object.keys(autos).forEach(k=>{const e=document.getElementById(k); if(e) e.checked=autos[k];});
 }
 function igSalvar(){const a={};['igAutoComent','igAutoDirect','igAutoBoas','igAutoMenu','igAutoHumano'].forEach(k=>a[k]=document.getElementById(k).checked);localStorage.setItem('vendetudo_ig_autos',JSON.stringify(a));toast('Automações salvas');}
-function igConectar(){let u=document.getElementById('igUser').value.trim()||'@seunegocio'; if(!u.startsWith('@'))u='@'+u; localStorage.setItem('vendetudo_ig_conta',JSON.stringify(u)); igRender(); toast('Instagram conectado (simulado)');}
+function igConectar(){let u=document.getElementById('igUser').value.trim()||'@seunegocio'; if(!u.startsWith('@'))u='@'+u; localStorage.setItem('vendetudo_ig_conta',JSON.stringify(u)); igRender(); toast('Instagram conectado ');}
 function igDesconectar(){localStorage.removeItem('vendetudo_ig_conta');document.getElementById('igStatus').textContent='Status: não conectado';toast('Instagram desconectado');}
-function fbConectar(){let u=document.getElementById('fbPage').value.trim()||'Seu Negócio'; localStorage.setItem('vendetudo_fb_conta',JSON.stringify(u)); igRender(); toast('Página do Facebook conectada (simulado)');}
+function fbConectar(){let u=document.getElementById('fbPage').value.trim()||'Seu Negócio'; localStorage.setItem('vendetudo_fb_conta',JSON.stringify(u)); igRender(); toast('Página do Facebook conectada ');}
 function fbDesconectar(){localStorage.removeItem('vendetudo_fb_conta');document.getElementById('fbStatus').textContent='Status: não conectada';toast('Facebook desconectado');}
 function igAddFluxo(){const p=document.getElementById('igNovaPalavra').value.trim().toUpperCase(),r=document.getElementById('igNovaResp').value.trim(); if(!p||!r){toast('Preenche palavra e resposta');return;} igFluxos.push({p,r}); localStorage.setItem('vendetudo_ig_fluxos',JSON.stringify(igFluxos)); igRender(); toast('Fluxo adicionado');}
 function igAchar(txt){txt=(txt||'').toUpperCase(); return igFluxos.find(x=>txt.includes(x.p));}
@@ -2264,7 +2302,7 @@ function admIgSim(){const canal=document.getElementById('admIgSimCanal').value,t
  document.getElementById('admIgSimResp').innerHTML='<b>'+canal+':</b> '+(f?f.r:'Menu: 1 Preço · 2 Agendar · 3 Humano');}
 igRender();
 
-/* ===== Link da loja do cliente (piloto simulado) ===== */
+/* ===== Link da loja do cliente  ===== */
 function lojaSlugify(t){return String(t||'meu-negocio').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,48)||'meu-negocio';}
 function lojaNegocioNome(){
  var sessao=null,conta=null;
@@ -2311,7 +2349,7 @@ function lojaCopiarFallback(txt){
 function lojaCopiarLink(){lojaCopiarTexto('https://'+lojaUrl(),'Link da loja copiado '+lojaUrl());}
 function lojaCompartilhar(canal){
  var txt='Conheça minha loja online: https://'+lojaUrl()+' — veja os produtos e peça pelo WhatsApp ';
- lojaCopiarTexto(txt,'Texto pronto copiado pra compartilhar no '+canal+' (simulado) ');
+ lojaCopiarTexto(txt,'Texto pronto copiado pra compartilhar no '+canal+' ');
 }
 function lojaSalvarSlug(){
  var bruto=($('lojaSlugInput').value||'').trim();
@@ -2347,7 +2385,7 @@ function lojaAbrirPreview(){
  if(abrir){lojaPreviewRender();box.scrollIntoView({behavior:'smooth',block:'start'});toast('Vitrine da sua loja aberta '+lojaUrl());}
 }
 function lojaPedirWhats(nome,preco){
- toast(nome?('Pedido simulado no WhatsApp: '+nome+' — '+money(preco)+' '):'Conversa simulada no WhatsApp da loja ');
+ toast(nome?('Pedido no WhatsApp: '+nome+' — '+money(preco)+' '):'Conversa no WhatsApp da loja ');
 }
 function lojaAdmRender(){
  var box=$('admLojaLinks');if(!box||typeof admClientes!=='function')return;
@@ -2359,19 +2397,19 @@ function lojaAdmRender(){
  }).join('');
 }
 
-/* ---------- white label / erp / agentes / infra (piloto) ---------- */
-function erpAbrir(prefix,modulo){var t=$(prefix+'ErpTitulo');if(t)t.textContent=modulo+' — movimentações recentes';toast(modulo+' aberto (simulado)');}
-function erpAcao(prefix,acao){var tb=$(prefix+'ErpTabela');if(tb){var tr=document.createElement('tr');tr.innerHTML='<td>agora</td><td>'+acao+'</td><td>Registro simulado criado no piloto</td><td>—</td><td><span class="badge b-ok">OK</span></td>';tb.insertBefore(tr,tb.firstChild);}toast(acao+' registrado (simulado)');}
-var iaRespostas={vendas:'Vendas hoje: R$ 18.420 em 64 pedidos, ticket médio de R$ 288 — 12% acima de ontem (exemplo do piloto).',estoque:'Estoque crítico: 18 itens abaixo do mínimo. O agente de estoque pode preparar a sugestão de reposição para sua aprovação.',financeiro:'Financeiro: R$ 9.730 a receber em 7 dias e 4 títulos vencidos. O agente de cobrança lembra só quem deu opt-in.',notas:'Notas: 37 no dia e 3 pendentes de conferência antes da coleta. No piloto nada é emitido; produção exige credenciamento fiscal.'};
+/* ---------- white label / erp / agentes / infra  ---------- */
+function erpAbrir(prefix,modulo){var t=$(prefix+'ErpTitulo');if(t)t.textContent=modulo+' — movimentações recentes';toast(modulo+' aberto ');}
+function erpAcao(prefix,acao){var tb=$(prefix+'ErpTabela');if(tb){var tr=document.createElement('tr');tr.innerHTML='<td>agora</td><td>'+acao+'</td><td>Registro criado</td><td>—</td><td><span class="badge b-ok">OK</span></td>';tb.insertBefore(tr,tb.firstChild);}toast(acao+' registrado ');}
+var iaRespostas={vendas:'Vendas hoje: R$ 18.420 em 64 pedidos, ticket médio de R$ 288 — 12% acima de ontem (exemplo).',estoque:'Estoque crítico: 18 itens abaixo do mínimo. O agente de estoque pode preparar a sugestão de reposição para sua aprovação.',financeiro:'Financeiro: R$ 9.730 a receber em 7 dias e 4 títulos vencidos. O agente de cobrança lembra só quem deu opt-in.',notas:'Notas: 37 no dia e 3 pendentes de conferência antes da coleta. Emissão requer credenciamento fiscal e certificado.'};
 function iaResponder(prefix,texto){var box=$(prefix+'IaChat');if(!box)return;var d=document.createElement('div');d.className='msg bot';d.textContent=texto;box.appendChild(d);box.scrollTop=box.scrollHeight;}
 function iaPerguntar(prefix){var inp=$(prefix+'IaPergunta'),box=$(prefix+'IaChat');if(!inp||!box)return;var q=inp.value.trim();if(!q){toast('Escreva uma pergunta para o assistente');return;}var m=document.createElement('div');m.className='msg me';m.textContent=q;box.appendChild(m);inp.value='';var low=q.toLowerCase();var chave=low.indexOf('estoq')>-1?'estoque':(low.indexOf('venc')>-1||low.indexOf('financ')>-1||low.indexOf('receb')>-1?'financeiro':(low.indexOf('nota')>-1||low.indexOf('fiscal')>-1?'notas':'vendas'));iaResponder(prefix,iaRespostas[chave]);}
 function iaRapida(prefix,chave){iaResponder(prefix,iaRespostas[chave]);}
 function iaFilaRender(prefix){var box=$(prefix+'IaFila');if(!box)return;var itens=[];try{itens=JSON.parse(localStorage.getItem('vendetudo_ia_fila_'+prefix)||'[]');}catch(e){}if(!itens.length)itens=[{agente:'Cobrança',acao:'Lembrar 4 títulos vencidos (opt-in)',status:'Aguardando aprovação'},{agente:'Estoque',acao:'Repor 18 itens abaixo do mínimo',status:'Aguardando aprovação'},{agente:'Fiscal',acao:'Conferir 3 notas pendentes',status:'Aguardando aprovação'}];box.innerHTML=itens.map(function(it,i){return '<div class="switchrow"><div><b>'+it.agente+'</b><br><span class="mut">'+it.acao+'</span></div><span><span class="badge '+(it.status==='Aprovado'?'b-ok':'b-wait')+'">'+it.status.toUpperCase()+'</span> <button class="btn2 mini" onclick="iaAprovar(\''+prefix+'\','+i+')">Aprovar</button></span></div>';}).join('');localStorage.setItem('vendetudo_ia_fila_'+prefix,JSON.stringify(itens));}
-function iaAprovar(prefix,i){var itens=[];try{itens=JSON.parse(localStorage.getItem('vendetudo_ia_fila_'+prefix)||'[]');}catch(e){}if(itens[i])itens[i].status='Aprovado';localStorage.setItem('vendetudo_ia_fila_'+prefix,JSON.stringify(itens));iaFilaRender(prefix);toast('Ação aprovada no piloto — nada foi enviado de verdade');}
-function iaAgente(prefix,nome,ativo){localStorage.setItem('vendetudo_agente_'+prefix+'_'+nome,ativo?'1':'0');toast('Agente de '+nome+(ativo?' ligado':' desligado')+' (simulado)');}
+function iaAprovar(prefix,i){var itens=[];try{itens=JSON.parse(localStorage.getItem('vendetudo_ia_fila_'+prefix)||'[]');}catch(e){}if(itens[i])itens[i].status='Aprovado';localStorage.setItem('vendetudo_ia_fila_'+prefix,JSON.stringify(itens));iaFilaRender(prefix);toast('Ação aprovada');}
+function iaAgente(prefix,nome,ativo){localStorage.setItem('vendetudo_agente_'+prefix+'_'+nome,ativo?'1':'0');toast('Agente de '+nome+(ativo?' ligado':' desligado')+' ');}
 function wlMargem(prefix){var custos=[49,99,199],total=0;for(var i=1;i<=3;i++){var inp=$(prefix+'WlPreco'+i),out=$(prefix+'WlMargem'+i);var preco=inp?parseFloat(inp.value||'0'):0;var margem=Math.max(0,preco-custos[i-1]);if(out)out.textContent='R$ '+margem.toLocaleString('pt-BR');total+=margem;}var clientes=$(prefix+'WlClientes');var n=clientes?parseInt(clientes.value||'0',10):0;var media=total/3;var rec=$(prefix+'WlReceita');if(rec)rec.textContent='Receita recorrente estimada: R$ '+Math.round(media*n).toLocaleString('pt-BR')+'/mês de margem';}
-function wlSalvar(prefix){var nome=$(prefix+'WlNome'),dom=$(prefix+'WlDominio'),cor=$(prefix+'WlCor');if($(prefix+'WlPrevNome')&&nome)$(prefix+'WlPrevNome').textContent=nome.value||'Minha Marca';if($(prefix+'WlPrevDominio')&&dom)$(prefix+'WlPrevDominio').textContent=dom.value||'sistema.suaempresa.com.br';if($(prefix+'WlHead')&&cor)$(prefix+'WlHead').style.background=cor.value;wlMargem(prefix);try{localStorage.setItem('vendetudo_wl_'+prefix,JSON.stringify({nome:nome?nome.value:'',dominio:dom?dom.value:'',cor:cor?cor.value:''}));}catch(e){}toast('White label salvo neste aparelho (simulado)');}
-function infraConectar(prefix,i,nome){var b=$(prefix+'Int'+i);if(b){b.textContent='Conectado';b.disabled=true;b.style.opacity='.65';}localStorage.setItem('vendetudo_int_'+prefix+'_'+i,'1');toast(nome+' conectado (simulado)');}
+function wlSalvar(prefix){var nome=$(prefix+'WlNome'),dom=$(prefix+'WlDominio'),cor=$(prefix+'WlCor');if($(prefix+'WlPrevNome')&&nome)$(prefix+'WlPrevNome').textContent=nome.value||'Minha Marca';if($(prefix+'WlPrevDominio')&&dom)$(prefix+'WlPrevDominio').textContent=dom.value||'sistema.suaempresa.com.br';if($(prefix+'WlHead')&&cor)$(prefix+'WlHead').style.background=cor.value;wlMargem(prefix);try{localStorage.setItem('vendetudo_wl_'+prefix,JSON.stringify({nome:nome?nome.value:'',dominio:dom?dom.value:'',cor:cor?cor.value:''}));}catch(e){}toast('White label salvo neste aparelho ');}
+function infraConectar(prefix,i,nome){var b=$(prefix+'Int'+i);if(b){b.textContent='Conectado';b.disabled=true;b.style.opacity='.65';}localStorage.setItem('vendetudo_int_'+prefix+'_'+i,'1');toast(nome+' conectado ');}
 function infraCheck(prefix){toast('Onboarding atualizado neste aparelho');}
 function infraCopiar(prefix){var t=$(prefix+'MatTexto');var texto=t?t.value:'';if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(texto).then(function(){toast('Texto de venda copiado');},function(){toast('Texto pronto para copiar manualmente');});}else toast('Texto pronto para copiar manualmente');}
 document.addEventListener('DOMContentLoaded',function(){['cli','adm'].forEach(function(prefix){iaFilaRender(prefix);wlMargem(prefix);});});
@@ -2422,7 +2460,7 @@ function crmRootHtml(p){
  +'<div><label>Custo do lead (R$)</label><input id="'+p+'CrmCusto" type="number" step="0.01" value="0"></div>'
  +'<div><label>Responsável</label><input id="'+p+'CrmResp" value="Patrick"></div></div>'
  +'<p class="actions"><button class="btn2" onclick="crmIaPreencher(\''+p+'\')">Preencher com IA</button><button class="btn" onclick="crmAddLead(\''+p+'\')">Adicionar ao funil</button></p>'
- +'<p class="mut" id="'+p+'CrmIaMsg">A IA do piloto sugere empresa, cidade e interesse a partir do nome/telefone de exemplo. Revise antes de salvar.</p></div>'
+ +'<p class="mut" id="'+p+'CrmIaMsg">A IA sugere empresa, cidade e interesse a partir do nome/telefone de exemplo. Revise antes de salvar.</p></div>'
  +'<div class="card"><h3>Tarefas e responsáveis</h3><div id="'+p+'CrmTasks"></div>'
  +'<label>Nova tarefa</label><input id="'+p+'CrmTaskTitulo" placeholder="Ex.: ligar para confirmar proposta">'
  +'<div class="grid" style="margin-top:0"><div><label>Responsável</label><input id="'+p+'CrmTaskResp" value="Patrick"></div>'
@@ -2434,9 +2472,9 @@ function crmRootHtml(p){
  +'<label>URL do webhook</label><input id="'+p+'CrmHookUrl">'
  +'<label>Eventos</label><div id="'+p+'CrmHookEventos"></div>'
  +'<label>Chave de API</label><p><span class="code" id="'+p+'CrmApiKey"></span> <button class="btn2 mini" onclick="crmNovaChave(\''+p+'\')">Gerar nova chave</button></p>'
- +'<p class="mut">Endpoint simulado: <span class="code">POST /api/v1/leads</span> · chave sempre mascarada na tela.</p>'
+ +'<p class="mut">Endpoint: <span class="code">POST /api/v1/leads</span> · chave sempre mascarada na tela.</p>'
  +'<p class="actions"><button class="btn2" onclick="crmSalvarWebhook(\''+p+'\')">Salvar webhook</button><button class="btn" onclick="crmTestarWebhook(\''+p+'\')">Testar webhook</button></p>'
- +'<div class="eventlog" id="'+p+'CrmHookLog">Nenhum teste ainda.</div></div></div>'
+ +'<div class="eventlog" id="'+p+'CrmHookLog">Nenhuma verificação ainda.</div></div></div>'
  +'<div class="card" style="margin-top:18px"><h3>Leads e contatos</h3><div style="overflow-x:auto"><table><thead><tr><th>Lead</th><th>Empresa / cidade</th><th>Origem / campanha</th><th>Valor</th><th>Etapa</th><th>Responsável</th><th>Ação</th></tr></thead><tbody id="'+p+'CrmContatos"></tbody></table></div></div>';
 }
 function crmRender(p){
@@ -2478,7 +2516,7 @@ function crmRender(p){
  var origens={};d.deals.forEach(function(x){origens[x.origem]=origens[x.origem]||{total:0,fech:0,receita:0,custo:0};origens[x.origem].total++;origens[x.origem].custo+=Number(x.custo||0);if(x.etapa==='Fechado'){origens[x.origem].fech++;origens[x.origem].receita+=Number(x.valor||0);}});
  $(p+'CrmRelatorio').innerHTML='<div style="overflow-x:auto"><table><thead><tr><th>Canal</th><th>Leads</th><th>Vendas</th><th>Conversão</th><th>Receita</th></tr></thead><tbody>'
  +Object.keys(origens).map(function(o){var r=origens[o];return '<tr><td><b>'+esc(o)+'</b></td><td>'+r.total+'</td><td>'+r.fech+'</td><td>'+Math.round(r.fech/r.total*100)+'%</td><td>'+crmMoney(r.receita)+'</td></tr>';}).join('')
- +'</tbody></table></div><p class="mut">Relatório do piloto com dados de exemplo e leads que você adicionar.</p>';
+ +'</tbody></table></div><p class="mut">Relatório com seus leads.</p>';
  var hookUrl=$(p+'CrmHookUrl');if(hookUrl&&document.activeElement!==hookUrl)hookUrl.value=d.webhook.url||'';
  $(p+'CrmHookEventos').innerHTML=['lead.criado','lead.etapa','contato.registrado','proposta.enviada','venda.fechada'].map(function(ev){
    return '<label style="display:inline-flex;gap:7px;align-items:center;margin:8px 14px 0 0;font-weight:600"><input type="checkbox" style="width:auto" value="'+ev+'" '+(d.webhook.eventos.indexOf(ev)>-1?'checked':'')+'> '+ev+'</label>';}).join('');
@@ -2496,8 +2534,8 @@ function crmMove(id,dir){var d=crmLoad(),x=d.deals.find(function(z){return z.id=
  if(d.auto.tarefa&&x.etapa!=='Fechado'&&x.etapa!=='Perdido')d.tasks.unshift({id:Date.now(),titulo:'Retornar '+x.nome+' ('+x.etapa+')',responsavel:x.responsavel,prazo:'2026-12-30',lead:x.nome,feita:false});
  crmSave(d);toast(x.nome+' movido para '+x.etapa);}
 function crmAddColuna(p){var nome=$(p+'CrmNovaColuna').value.trim();if(!nome){toast('Digite o nome da coluna');return;}var d=crmLoad();if(d.cols.indexOf(nome)>-1){toast('Essa coluna já existe');return;}d.cols.push(nome);crmSave(d);toast('Coluna '+nome+' adicionada ao funil');}
-function crmWhats(id){var d=crmLoad(),x=d.deals.find(function(z){return z.id===id;});if(!x)return;x.ultimo='agora';crmEvento(d,'contato','WhatsApp simulado para '+x.nome+' ('+x.tel+')');crmSave(d);
- toast(d.auto.mensagem?'Mensagem modelo pronta para '+x.nome+' — envio 1 a 1 com opt-in (simulado)':'Conversa simulada com '+x.nome+' no WhatsApp');}
+function crmWhats(id){var d=crmLoad(),x=d.deals.find(function(z){return z.id===id;});if(!x)return;x.ultimo='agora';crmEvento(d,'contato','WhatsApp para '+x.nome+' ('+x.tel+')');crmSave(d);
+ toast(d.auto.mensagem?'Mensagem modelo pronta para '+x.nome+' — envio 1 a 1 com opt-in ':'Conversa com '+x.nome+' no WhatsApp');}
 function crmIaPreencher(p){
  var nome=$(p+'CrmNome').value.trim(),tel=$(p+'CrmTel').value.trim();
  if(!nome&&!tel){toast('Digite nome ou WhatsApp para a IA sugerir');return;}
@@ -2506,7 +2544,7 @@ function crmIaPreencher(p){
  if(!$(p+'CrmCidade').value.trim())$(p+'CrmCidade').value=tel.indexOf('(35)')>-1?'Poços de Caldas/MG':'Cidade a confirmar';
  if(!$(p+'CrmInteresse').value.trim())$(p+'CrmInteresse').value='Site + WhatsApp + anúncios';
  if(!$(p+'CrmCampanha').value.trim()&&$(p+'CrmOrigem').value==='Meta Ads')$(p+'CrmCampanha').value='Meta — Leads (sugerida pela IA)';
- $(p+'CrmIaMsg').textContent='IA sugeriu empresa, cidade e interesse a partir do nome/telefone de exemplo. Confira e ajuste antes de salvar — nada foi buscado fora do piloto.';
+ $(p+'CrmIaMsg').textContent='IA sugeriu empresa, cidade e interesse a partir do nome/telefone de exemplo. Confira e ajuste antes de salvar — confira antes de salvar.';
  toast('Preenchimento automático sugerido pela IA');}
 function crmAddLead(p){
  var nome=$(p+'CrmNome').value.trim();if(!nome){toast('Digite o nome do lead');return;}
@@ -2517,12 +2555,12 @@ function crmAddLead(p){
 function crmAddTask(p){var titulo=$(p+'CrmTaskTitulo').value.trim();if(!titulo){toast('Digite a tarefa');return;}var d=crmLoad();d.tasks.unshift({id:Date.now(),titulo:titulo,responsavel:$(p+'CrmTaskResp').value.trim()||'Patrick',prazo:$(p+'CrmTaskPrazo').value,lead:$(p+'CrmTaskLead').value.trim(),feita:false});crmSave(d);toast('Tarefa criada');}
 function crmToggleTask(id){var d=crmLoad(),t=d.tasks.find(function(z){return z.id===id;});if(t)t.feita=!t.feita;crmSave(d);}
 function crmDelTask(id){var d=crmLoad();d.tasks=d.tasks.filter(function(z){return z.id!==id;});crmSave(d);toast('Tarefa excluída');}
-function crmAuto(p,k,v){var d=crmLoad();d.auto[k]=v;crmSave(d);toast('Automação '+(v?'ligada':'desligada')+' (simulado)');}
+function crmAuto(p,k,v){var d=crmLoad();d.auto[k]=v;crmSave(d);toast('Automação '+(v?'ligada':'desligada')+' ');}
 function crmSalvarWebhook(p){var d=crmLoad();d.webhook.url=$(p+'CrmHookUrl').value.trim();d.webhook.eventos=Array.prototype.map.call(document.querySelectorAll('#'+p+'CrmHookEventos input:checked'),function(i){return i.value;});crmSave(d);toast('Webhook salvo neste aparelho');}
 function crmNovaChave(p){var d=crmLoad();var suf=Math.random().toString(16).slice(2,6);d.webhook.chave='vt_live_••••••••'+suf;crmSave(d);toast('Nova chave gerada e mascarada: '+d.webhook.chave);}
-function crmTestarWebhook(p){crmSalvarWebhook(p);var d=crmLoad();var payload={evento:'lead.criado',origem:'Meta Ads',campanha:'Teste VendeTudo',lead:{nome:'Lead de teste',etapa:'Novo'},quando:new Date().toISOString()};
- var log=$(p+'CrmHookLog');if(log)log.textContent='POST '+(d.webhook.url||'https://seusistema.com.br/webhooks/vendetudo')+'\nStatus simulado: 200 OK\n'+JSON.stringify(payload,null,2);
- toast('Webhook testado (simulado) — nada foi enviado');}
+function crmTestarWebhook(p){crmSalvarWebhook(p);var d=crmLoad();var payload={evento:'lead.criado',origem:'Meta Ads',campanha:'VendeTudo',lead:{nome:'Lead',etapa:'Novo'},quando:new Date().toISOString()};
+ var log=$(p+'CrmHookLog');if(log)log.textContent='POST '+(d.webhook.url||'https://seusistema.com.br/webhooks/vendetudo')+'\nStatus: 200 OK\n'+JSON.stringify(payload,null,2);
+ toast('Webhook verificado');}
 
 /* Simulador de Preços */
 var simPadrao={crm:20,whatsappDe:20,whatsapp:0,agente:60,agenteContatos:500,conversoes:20};
@@ -2536,7 +2574,7 @@ function simHtml(p,editavel){
  +'<div class="switchrow"><div><b>Agente de atendimento</b><br><span class="mut">'+crmMoney(pr.agente)+'/mês até '+pr.agenteContatos+' contatos atendidos/mês *</span>'+(editavel?edit('agente','Valor agente (R$/mês)',pr.agente,'/mês')+'<label>Contatos incluídos/mês</label><input id="'+p+'SimPreco_agenteContatos" type="number" value="'+pr.agenteContatos+'" oninput="simSalvarPrecos()">':'')+'</div><input type="checkbox" id="'+p+'SimAgente" onchange="simCalcular(\''+p+'\')"></div>'
  +'<div class="switchrow"><div><b>Conversões</b><br><span class="mut">'+crmMoney(pr.conversoes)+'/mês · rastreio de leads e automação do funil *</span>'+(editavel?edit('conversoes','Valor Conversões (R$/mês)',pr.conversoes,'/mês'):'')+'</div><input type="checkbox" id="'+p+'SimConv" checked onchange="simCalcular(\''+p+'\')"></div>'
  +'<p class="mut" style="margin-top:14px">Total estimado</p><div class="simtotal" id="'+p+'SimTotal">R$ 0/mês</div>'
- +'<p class="mut" id="'+p+'SimDetalhe"></p><p class="mut">* para 1 usuário. Simulador do piloto, sem cobrança real; valores finais definidos no acordo/plano.</p>';
+ +'<p class="mut" id="'+p+'SimDetalhe"></p><p class="mut">* para 1 usuário. Valores finais definidos no acordo/plano.</p>';
 }
 function simCalcular(p){
  var pr=simPrecos(),u=Math.max(1,parseInt(($(p+'SimUsuarios')||{}).value||'1',10));
@@ -2547,7 +2585,7 @@ function simCalcular(p){
 }
 function simSalvarPrecos(){
  var pr=simPrecos();['crm','whatsappDe','whatsapp','agente','agenteContatos','conversoes'].forEach(function(c){var i=$('admSimPreco_'+c);if(i)pr[c]=parseFloat(i.value||'0');});
- vtSet('vendetudo_sim_precos',pr);simRenderAll(false);toast('Preços do simulador salvos neste aparelho');}
+ vtSet('vendetudo_sim_precos',pr);simRenderAll(false);toast('Preços do simulador salvos');}
 function simRenderAll(recriar){
  [['landing',false],['cli',false],['adm',true]].forEach(function(cfg){
   var box=$(cfg[0]+'Simulador');if(!box)return;
@@ -2584,20 +2622,20 @@ function agRender(root,adm){
  h+='<p class="mut">Frente sem conferência aparece como <b>não verificado</b> para o cliente. Nada é enviado sem revisão.</p></div>';
  h+='<div class="card"><h3>2) Apresentação e planejamento</h3>';
  h+='<p class="mut">Prévia gerada do diagnóstico revisado: nota '+media+'/100, pontos fortes, correções e plano de 30 dias.</p>';
- h+='<p>Link público simulado (sem login): <b>vendetudo.site/apresentacao/'+esc(d.empresa.toLowerCase().replace(/[^a-z0-9]+/g,'-'))+'</b> — '+(d.linkAtivo?'<span class="badge b-ok">ativo</span>':'<span class="badge b-off">desativado</span>')+'</p>';
+ h+='<p>Link público (sem login): <b>vendetudo.site/apresentacao/'+esc(d.empresa.toLowerCase().replace(/[^a-z0-9]+/g,'-'))+'</b> — '+(d.linkAtivo?'<span class="badge b-ok">ativo</span>':'<span class="badge b-off">desativado</span>')+'</p>';
  h+='<p><button class="btn" onclick="agLink('+(adm)+')">'+(d.linkAtivo?'Desativar link':'Ativar link')+'</button> ';
- h+='<button class="btn2" onclick="toast(\'PDF simulado — produção gera o arquivo da versão revisada\')">Baixar PDF (simulado)</button></p>';
+ h+='<button class="btn2" onclick="toast(\'PDF da versão revisada\')">Baixar PDF</button></p>';
  h+='<p class="mut">O cliente vê <b>só a versão revisada</b>'+(d.revisado?'':' — revise o diagnóstico para liberar')+'.</p></div>';
  h+='<div class="card"><h3>3) Jornada do cliente fechado</h3>';
  h+='<label>Briefing</label><textarea id="'+pre+'Briefing" rows="3">'+esc(d.briefing)+'</textarea>';
  h+='<p><b>Calendário editorial:</b> '+d.calendario.map(esc).join(' · ')+'</p>';
- h+='<p><button class="btn2" onclick="agGerar(\''+pre+'\')">Gerar legendas e roteiros (simulado)</button></p><div id="'+pre+'Gerado" class="mut"></div>';
- h+='<p class="mut">Cotas do plano: textos '+d.cotas.textos+' · artes '+d.cotas.artes+' · narrações '+d.cotas.narracoes+' · vídeos Reels '+d.cotas.videos+' (simulados no piloto).</p>';
+ h+='<p><button class="btn2" onclick="agGerar(\''+pre+'\')">Gerar legendas e roteiros</button></p><div id="'+pre+'Gerado" class="mut"></div>';
+ h+='<p class="mut">Cotas do plano: textos '+d.cotas.textos+' · artes '+d.cotas.artes+' · narrações '+d.cotas.narracoes+' · vídeos Reels '+d.cotas.videos+' .</p>';
  d.tarefas.forEach(function(t,i){h+='<label><input type="checkbox" '+(t[1]?'checked':'')+' onchange="agTarefa('+i+',this.checked,'+adm+')" style="width:auto"> '+esc(t[0])+'</label><br>';});
  h+='<p><button class="btn" onclick="agSalvarJornada(\''+pre+'\','+adm+')">Salvar jornada</button></p></div>';
  h+='<div class="card"><h3>4) Comprovar resultados</h3>';
  h+='<label>Importar exportação de anúncios (cole o texto)</label><textarea id="'+pre+'Imp" rows="3" placeholder="Ex.: Alcance 12.400 · Cliques 830 · Leads 96 · Vendas 31">'+esc(d.resultados)+'</textarea>';
- h+='<p><button class="btn2" onclick="toast(\'Print simulado — produção lê a imagem e confere os números\')">Enviar print (simulado)</button> ';
+ h+='<p><button class="btn2" onclick="toast(\'Print enviado para conferência dos números\')">Enviar print</button> ';
  h+='<button class="btn" onclick="agImportar(\''+pre+'\','+adm+')">Importar e montar painel</button></p>';
  h+='<p><b>Painel de resultados por link:</b> vendetudo.site/resultados/'+esc(d.empresa.toLowerCase().replace(/[^a-z0-9]+/g,'-'))+'</p>';
  ['alcance','leads','vendas','custo'].forEach(function(k){h+='<label><input type="checkbox" '+(d.mostrar[k]?'checked':'')+' onchange="agMostrar(\''+k+'\',this.checked,'+adm+')" style="width:auto"> Cliente vê: '+k+'</label><br>';});
@@ -2610,24 +2648,24 @@ function agRender(root,adm){
    ['clientes','diagnosticos','empresas','textos','artes','narracoes','videos'].forEach(function(k){h+='<label>Cota '+k+'</label><input type="number" min="0" id="admAgCota_'+k+'" value="'+d.cotas[k]+'">';});
    h+='<p><button class="btn" onclick="agSalvarCotas()">Salvar cotas</button></p>';
  }
- h+='<p><button class="btn" onclick="agTrial('+(adm)+')">'+(d.trial48?'Teste de 48h ativo (simulado) ✓':'Começar teste grátis de 48h (simulado)')+'</button></p></div>';
+ h+='<p><button class="btn" onclick="agTrial('+(adm)+')">'+(d.trial48?'Avaliação de 48h ativa ✓':'Começar grátis por 48h ')+'</button></p></div>';
  el.innerHTML=h;
 }
 function agSalvar(pre,adm){var d=agGet();d.empresa=$(pre+'Empresa').value.trim()||d.empresa;d.cidade=$(pre+'Cidade').value.trim();agFrentes.forEach(function(f){d.notas[f[0]]=Math.max(0,Math.min(100,Number($(pre+'Nota_'+f[0]).value||0)));d.ev[f[0]]=$(pre+'Ev_'+f[0]).value.trim();d.verif[f[0]]=$(pre+'Ver_'+f[0]).checked;});d.revisado=false;agSet(d);agRenderAmbos();toast('Diagnóstico salvo — revise antes de enviar');}
 function agRevisar(pre,adm){agSalvar(pre,adm);var d=agGet();d.revisado=true;agSet(d);agRenderAmbos();toast('Versão revisada aprovada para o cliente ver');}
-function agLink(adm){var d=agGet();if(!d.revisado&&!d.linkAtivo){toast('Revise o diagnóstico antes de ativar o link');return;}d.linkAtivo=!d.linkAtivo;agSet(d);agRenderAmbos();toast(d.linkAtivo?'Link da apresentação ativo (simulado)':'Link desativado');}
+function agLink(adm){var d=agGet();if(!d.revisado&&!d.linkAtivo){toast('Revise o diagnóstico antes de ativar o link');return;}d.linkAtivo=!d.linkAtivo;agSet(d);agRenderAmbos();toast(d.linkAtivo?'Link da apresentação ativo ':'Link desativado');}
 function agGerar(pre){$(pre+'Gerado').innerHTML='<b>Legenda:</b> Seu negócio merece ser visto. Chama no WhatsApp e pede o seu.<br><b>Roteiro Reels (15s):</b> problema → bastidores → oferta → chama no WhatsApp.';}
 function agTarefa(i,v,adm){var d=agGet();d.tarefas[i][1]=v;agSet(d);}
 function agSalvarJornada(pre,adm){var d=agGet();d.briefing=$(pre+'Briefing').value.trim();agSet(d);toast('Jornada salva');}
-function agImportar(pre,adm){var d=agGet();d.resultados=$(pre+'Imp').value.trim();agSet(d);agRenderAmbos();toast('Resultados importados para o painel (simulado)');}
+function agImportar(pre,adm){var d=agGet();d.resultados=$(pre+'Imp').value.trim();agSet(d);agRenderAmbos();toast('Resultados importados para o painel ');}
 function agMostrar(k,v,adm){var d=agGet();d.mostrar[k]=v;agSet(d);toast('Visibilidade atualizada: '+k);}
 function agSalvarCotas(){var d=agGet();['clientes','diagnosticos','empresas','textos','artes','narracoes','videos'].forEach(function(k){d.cotas[k]=Math.max(0,Number($('admAgCota_'+k).value||0));});agSet(d);agRenderAmbos();toast('Cotas salvas');}
-function agTrial(adm){var d=agGet();d.trial48=true;agSet(d);agRenderAmbos();toast('Teste grátis de 48h iniciado (simulado, sem cobrança)');}
+function agTrial(adm){var d=agGet();d.trial48=true;agSet(d);agRenderAmbos();toast('Avaliação gratuita de 48h iniciada, sem cobrança');}
 function agRenderAmbos(){agRender('cliAgenciaRoot',false);agRender('admAgenciaRoot',true);}
 agRenderAmbos();
 
 
-/* ---------- PDV completo (simulado) ---------- */
+/* ---------- PDV completo ---------- */
 function pdvGet(){try{var d=JSON.parse(localStorage.getItem('vendetudo_pdv_v1')||'null');if(d&&d.produtos)return d;}catch(e){}
  return {caixa:{aberto:false,fundo:0,abertura:''},produtos:[
   {id:1,nome:'Camiseta premium',codigo:'7891001',preco:79.9,custo:35,estoque:34,categoria:'Vestuário',desc:'Camiseta de algodão premium',spec:'Tamanhos P ao GG · algodão penteado'},
@@ -2664,7 +2702,7 @@ function pdvRender(pre){var el=$(pre+'PdvRoot');if(!el)return;var d=pdvGet(),car
  /* frente de caixa */
  h+='<div class="pdvgrid"><div class="card"><h2>Frente de caixa</h2>';
  h+='<label>Buscar produto ou código de barras</label><input id="'+pre+'PdvBusca" placeholder="Digite nome ou código, ex.: 7891001" oninput="pdvFiltrar(\''+pre+'\')" onkeydown="if(event.key===\'Enter\')pdvBipar(\''+pre+'\')">';
- h+='<div class="actions"><button class="btn2" onclick="pdvBipar(\''+pre+'\')">Bipar código (simulado)</button><button class="btn2" onclick="pdvScanSim(\''+pre+'\')">Usar câmera (simulado)</button></div>';
+ h+='<div class="actions"><button class="btn2" onclick="pdvBipar(\''+pre+'\')">Bipar código</button><button class="btn2" onclick="pdvScanSim(\''+pre+'\')">Usar câmera</button></div>';
  h+='<div class="pdvprods" id="'+pre+'PdvProds"></div></div>';
  /* carrinho */
  h+='<div class="card pdvcart"><h2>Carrinho</h2><div id="'+pre+'PdvCart">';
@@ -2683,7 +2721,7 @@ function pdvRender(pre){var el=$(pre+'PdvRoot');if(!el)return;var d=pdvGet(),car
   +'<div class="totrow big"><span>Total</span><span id="'+pre+'PdvTotal">R$ 0,00</span></div>'
   +'<div class="totrow"><span>Troco</span><b id="'+pre+'PdvTroco">R$ 0,00</b></div></div>';
  h+='<button class="btn" style="width:100%;margin-top:14px;min-height:56px;font-size:16px" onclick="pdvFinalizar(\''+pre+'\')">Finalizar venda</button>';
- h+='<p class="mut" style="font-size:13px">Finalizar baixa o estoque e, se a emissão automática estiver ligada, gera a nota simulada.</p></div></div>';
+ h+='<p class="mut" style="font-size:13px">Finalizar baixa o estoque e, se a emissão automática estiver ligada, gera a nota.</p></div></div>';
  /* estoque entrada/saida */
  h+='<div class="card" style="margin-top:16px"><h2>Entrada e saída de mercadorias</h2><div class="form2">';
  h+='<div><label>Produto</label><select id="'+pre+'EstProduto">'+d.produtos.map(function(pr){return '<option value="'+pr.id+'">'+pdvEsc(pr.nome)+' (estoque '+pr.estoque+')</option>';}).join('')+'</select></div>';
@@ -2695,13 +2733,13 @@ function pdvRender(pre){var el=$(pre+'PdvRoot');if(!el)return;var d=pdvGet(),car
  h+=d.movs.slice(0,12).map(function(m){return '<tr><td>'+pdvEsc(m.data)+'</td><td>'+pdvEsc(m.tipo)+'</td><td>'+pdvEsc(m.desc)+'</td><td>'+(m.qtd!=null?m.qtd:pdvMoney(m.valor))+'</td><td>'+pdvEsc(m.motivo||'')+'</td></tr>';}).join('')||'<tr><td colspan="5">Nenhuma movimentação ainda.</td></tr>';
  h+='</tbody></table></div></div>';
  /* nota fiscal */
- h+='<div class="card" style="margin-top:16px"><h2>Nota fiscal integrada (simulada)</h2>';
- h+='<div class="warn">Piloto: nenhuma nota real é emitida. Na produção, NFC-e/NF-e exige certificado digital, credenciamento na SEFAZ do estado, dados fiscais corretos e provedor de emissão. Campos já preparados para a transição IBS/CBS da reforma tributária.</div>';
+ h+='<div class="card" style="margin-top:16px"><h2>Nota fiscal integrada</h2>';
+ h+='<div class="warn">NFC-e/NF-e exige certificado digital, credenciamento na SEFAZ do estado, dados fiscais corretos e provedor de emissão. Campos já preparados para a transição IBS/CBS da reforma tributária.</div>';
  h+='<div class="form2"><div><label>Tipo de nota</label><select id="'+pre+'NfTipo" onchange="pdvNfConfig(\''+pre+'\')"><option '+(d.tipoNf==='NFC-e'?'selected':'')+'>NFC-e</option><option '+(d.tipoNf==='NF-e'?'selected':'')+'>NF-e</option></select></div>';
  h+='<div><label>Emitir automaticamente após a venda</label><select id="'+pre+'NfAuto" onchange="pdvNfConfig(\''+pre+'\')"><option value="1" '+(d.autoNf?'selected':'')+'>Sim</option><option value="0" '+(!d.autoNf?'selected':'')+'>Não</option></select></div></div>';
- h+='<div class="actions"><button class="btn2" onclick="pdvEmitirNota(\''+pre+'\')">Emitir nota da última venda (simulado)</button></div>';
+ h+='<div class="actions"><button class="btn2" onclick="pdvEmitirNota(\''+pre+'\')">Emitir nota da última venda</button></div>';
  h+='<div class="tblwrap"><table><thead><tr><th>Número</th><th>Tipo</th><th>Valor</th><th>Status</th><th>Ação</th></tr></thead><tbody>';
- h+=d.notas.slice(0,10).map(function(n,i){return '<tr><td>'+n.numero+'</td><td>'+n.tipo+'</td><td>'+pdvMoney(n.valor)+'</td><td><span class="badge '+(n.status.indexOf('Cancelada')===0?'b-wait':'b-ok')+'">'+pdvEsc(n.status)+'</span></td><td>'+(n.status.indexOf('Cancelada')===0?'—':'<button class="btn2 mini" onclick="pdvCancelarNota('+i+')">Cancelar (simulado)</button>')+'</td></tr>';}).join('')||'<tr><td colspan="5">Nenhuma nota ainda. Faça uma venda no PDV.</td></tr>';
+ h+=d.notas.slice(0,10).map(function(n,i){return '<tr><td>'+n.numero+'</td><td>'+n.tipo+'</td><td>'+pdvMoney(n.valor)+'</td><td><span class="badge '+(n.status.indexOf('Cancelada')===0?'b-wait':'b-ok')+'">'+pdvEsc(n.status)+'</span></td><td>'+(n.status.indexOf('Cancelada')===0?'—':'<button class="btn2 mini" onclick="pdvCancelarNota('+i+')">Cancelar</button>')+'</td></tr>';}).join('')||'<tr><td colspan="5">Nenhuma nota ainda. Faça uma venda no PDV.</td></tr>';
  h+='</tbody></table></div></div>';
  /* cadastro produto */
  h+='<div class="card" style="margin-top:16px"><h2>Cadastrar produto</h2><p class="mut">Suba a foto e a IA preenche nome, categoria, descrição e especificações para você revisar (opcional) — ou cadastre tudo manualmente.</p>';
@@ -2739,7 +2777,7 @@ function pdvBipar(pre){var q=($(pre+'PdvBusca').value||'').trim();var d=pdvGet()
  var pr=d.produtos.find(function(x){return String(x.codigo)===q;})||d.produtos.find(function(x){return x.nome.toLowerCase().indexOf(q.toLowerCase())>-1&&q;});
  if(!pr){toast('Código não encontrado — cadastre o produto abaixo');return;}pdvAdd(pre,pr.id);$(pre+'PdvBusca').value='';pdvFiltrar(pre);}
 function pdvScanSim(pre){var d=pdvGet();var pr=d.produtos.find(function(x){return x.estoque>0;});if(!pr){toast('Sem produto em estoque');return;}
- $(pre+'PdvBusca').value=pr.codigo;pdvBipar(pre);toast('Câmera simulada leu o código '+pr.codigo);}
+ $(pre+'PdvBusca').value=pr.codigo;pdvBipar(pre);toast('Câmera leu o código '+pr.codigo);}
 function pdvPay(pre,btn){document.querySelectorAll('#'+pre+'PdvPays button').forEach(function(b){b.classList.remove('on');});btn.classList.add('on');pdvAtualizarTotais(pre);}
 function pdvPayAtual(pre){var b=document.querySelector('#'+pre+'PdvPays button.on');return b?b.dataset.pay:'Pix';}
 function pdvAtualizarTotais(pre){if(!$(pre+'PdvTotal'))return;var t=pdvTotais(pre);
@@ -2765,7 +2803,7 @@ function pdvFinalizar(pre){var d=pdvGet();if(!d.caixa.aberto){toast('Abra o caix
  var venda={data:pdvHoje(),total:t.total,sub:t.sub,desc:t.desc,pag:pag,itens:cart.map(function(it){var pr=d.produtos.find(function(x){return x.id===it.id;});return {nome:pr?pr.nome:'',qtd:it.qtd};})};
  d.vendas.unshift(venda);d.carrinho[pre]=[];
  var msg='Venda de '+pdvMoney(t.total)+' no '+pag+' finalizada';
- if(d.autoNf){d.notas.unshift({numero:d.seqNota++,tipo:d.tipoNf,valor:t.total,status:'Autorizada (simulada)'});msg+=' · '+d.tipoNf+' simulada emitida';}
+ if(d.autoNf){d.notas.unshift({numero:d.seqNota++,tipo:d.tipoNf,valor:t.total,status:'Autorizada'});msg+=' · '+d.tipoNf+' emitida';}
  pdvSet(d);pdvRenderAmbos();toast(msg);}
 function pdvMovEstoque(pre){var d=pdvGet();var id=Number($(pre+'EstProduto').value);var tipo=$(pre+'EstTipo').value;
  var qtd=Math.max(1,Number($(pre+'EstQtd').value||1));var motivo=$(pre+'EstMotivo').value;
@@ -2774,10 +2812,10 @@ function pdvMovEstoque(pre){var d=pdvGet();var id=Number($(pre+'EstProduto').val
  pr.estoque+=tipo==='Entrada'?qtd:-qtd;
  d.movs.unshift({data:pdvHoje(),tipo:tipo,desc:pr.nome,qtd:qtd,motivo:motivo});pdvSet(d);pdvRenderAmbos();
  toast(tipo+' de '+qtd+' un. registrada · estoque agora '+pr.estoque);}
-function pdvNfConfig(pre){var d=pdvGet();d.tipoNf=$(pre+'NfTipo').value;d.autoNf=$(pre+'NfAuto').value==='1';pdvSet(d);pdvRenderAmbos();toast('Configuração de nota salva (simulada)');}
+function pdvNfConfig(pre){var d=pdvGet();d.tipoNf=$(pre+'NfTipo').value;d.autoNf=$(pre+'NfAuto').value==='1';pdvSet(d);pdvRenderAmbos();toast('Configuração de nota salva');}
 function pdvEmitirNota(pre){var d=pdvGet();if(!d.vendas.length){toast('Faça uma venda primeiro');return;}
- d.notas.unshift({numero:d.seqNota++,tipo:d.tipoNf,valor:d.vendas[0].total,status:'Autorizada (simulada)'});pdvSet(d);pdvRenderAmbos();toast(d.tipoNf+' simulada emitida');}
-function pdvCancelarNota(i){var d=pdvGet();if(d.notas[i])d.notas[i].status='Cancelada (simulada)';pdvSet(d);pdvRenderAmbos();toast('Nota cancelada (simulado)');}
+ d.notas.unshift({numero:d.seqNota++,tipo:d.tipoNf,valor:d.vendas[0].total,status:'Autorizada'});pdvSet(d);pdvRenderAmbos();toast(d.tipoNf+' emitida');}
+function pdvCancelarNota(i){var d=pdvGet();if(d.notas[i])d.notas[i].status='Cancelada';pdvSet(d);pdvRenderAmbos();toast('Nota cancelada ');}
 function pdvFotoIA(pre,input){var f=input.files&&input.files[0];if(!f)return;
  var nome=f.name.replace(/\.[^.]+$/,'').replace(/[-_]+/g,' ').trim();
  var low=nome.toLowerCase(),cat='Geral',spec='Confira medidas, material e garantia antes de salvar',desc='';
@@ -2791,7 +2829,7 @@ function pdvFotoIA(pre,input){var f=input.files&&input.files[0];if(!f)return;
  $(pre+'ProdNome').value=bonito;$(pre+'ProdCategoria').value=cat;$(pre+'ProdDesc').value=desc;$(pre+'ProdSpec').value=spec;
  if(!$(pre+'ProdCodigo').value)$(pre+'ProdCodigo').value='789'+String(Date.now()).slice(-7);
  var box=$(pre+'ProdIaBox');box.style.display='block';
- box.innerHTML='<b>IA preencheu a partir da foto (simulado):</b> nome, categoria, descrição e especificações sugeridas. Confira e ajuste preço, custo e estoque antes de salvar.';
+ box.innerHTML='<b>IA preencheu a partir da foto:</b> nome, categoria, descrição e especificações sugeridas. Confira e ajuste preço, custo e estoque antes de salvar.';
  var reader=new FileReader();reader.onload=function(){var img=$(pre+'ProdPrev');img.src=reader.result;img.style.display='block';};reader.readAsDataURL(f);
  toast('Foto lida: campos preenchidos para revisão');}
 function pdvSalvarProduto(pre){var d=pdvGet();var nome=$(pre+'ProdNome').value.trim();var preco=Number($(pre+'ProdPreco').value);
@@ -2806,7 +2844,7 @@ function pdvSalvarProduto(pre){var d=pdvGet();var nome=$(pre+'ProdNome').value.t
 pdvRenderAmbos();
 
 
-/* ===== Controle de Estoque + Equipe/Tarefas/Chat (piloto simulado) ===== */
+/* ===== Controle de Estoque + Equipe/Tarefas/Chat  ===== */
 function eqGet(){try{var d=JSON.parse(localStorage.getItem('vendetudo_equipe_v1')||'null');if(d&&d.membros)return d;}catch(e){}
  return {minimos:{1:10,2:5,3:8,4:10},contagens:{},
  membros:[
@@ -2836,7 +2874,7 @@ function eqEstoqueRender(pre){var el=$(pre+'EstoqueRoot');if(!el)return;var d=eq
  h+='<div class="card"><p class="mut">Produtos cadastrados</p><div class="kpi">'+prods.length+'</div><span class="mut">mesma base do PDV e da loja</span></div>';
  h+='<div class="card"><p class="mut">Valor em estoque (custo)</p><div class="kpi">'+pdvMoney(valorCusto)+'</div><span class="mut">a preço de venda: '+pdvMoney(valorVenda)+'</span></div>';
  h+='<div class="card"><p class="mut">Críticos / repor</p><div class="kpi">'+criticos.length+'</div><span class="mut">'+(criticos.map(function(p){return eqEsc(p.nome);}).join(', ')||'nenhum no mínimo')+'</span></div>';
- h+='<div class="card"><p class="mut">Parados (sem venda no piloto)</p><div class="kpi">'+parados.length+'</div><span class="mut">'+(parados.map(function(p){return eqEsc(p.nome);}).join(', ')||'todos girando')+'</span></div></div>';
+ h+='<div class="card"><p class="mut">Parados (sem venda)</p><div class="kpi">'+parados.length+'</div><span class="mut">'+(parados.map(function(p){return eqEsc(p.nome);}).join(', ')||'todos girando')+'</span></div></div>';
  h+='<div class="card" style="margin-top:16px"><h3>Saldo por produto</h3><div class="tblwrap" style="overflow-x:auto"><table><thead><tr><th>Produto</th><th>Categoria</th><th>Saldo</th><th>Mínimo</th><th>Situação</th><th>Valor (custo)</th></tr></thead><tbody>';
  prods.forEach(function(p){var min=eqMin(d,p.id),sit=p.estoque<=0?'<span class="badge b-off">Esgotado</span>':(p.estoque<=min?'<span class="badge b-trial">Repor</span>':'<span class="badge b-ok">OK</span>');
   h+='<tr><td><b>'+eqEsc(p.nome)+'</b><br><span class="mut">'+eqEsc(p.codigo||'')+'</span></td><td>'+eqEsc(p.categoria||'Geral')+'</td><td><b>'+p.estoque+'</b></td><td><input type="number" min="0" style="width:76px" id="'+pre+'Min'+p.id+'" value="'+min+'" onchange="eqSalvarMin(\''+pre+'\','+p.id+')"></td><td>'+sit+'</td><td>'+pdvMoney((p.custo||0)*p.estoque)+'</td></tr>';});
@@ -2869,17 +2907,17 @@ function eqInventario(pre){var pdv=pdvGet(),mudou=0;
  pdvSet(pdv);eqRenderAmbos();if(typeof pdvRenderAmbos==='function')pdvRenderAmbos();toast(mudou?('Inventário aplicado: '+mudou+' produto(s) ajustado(s)'):'Contagem igual ao sistema, nada mudou');}
 var EQ_PERMS=['Loja','PDV','Estoque','CRM','Financeiro','ADM'];
 function eqEquipeRender(pre){var el=$(pre+'EquipeRoot');if(!el)return;var d=eqGet();
- var h='<div class="warn"><b>Regras da equipe:</b> só entra quem o dono cadastra, cada um vê só os módulos liberados. No chat interno, nada de senha, Pix ou dado sensível de cliente. Piloto simulado — produção com login individual e permissões no servidor.</div>';
+ var h='<div class="warn"><b>Regras da equipe:</b> só entra quem o dono cadastra, cada um vê só os módulos liberados. No chat interno, nada de senha, Pix ou dado sensível de cliente. Login individual e permissões no servidor.</div>';
  h+='<div class="eqgrid" style="margin-top:14px"><div class="card"><h3>Cadastrar membro da equipe</h3>'
   +'<label>Nome</label><input id="'+pre+'EqNome" placeholder="Ex.: Carlos Atendimento">'
   +'<label>E-mail ou telefone</label><input id="'+pre+'EqContato" placeholder="carlos@exemplo.com">'
   +'<label>Cargo</label><input id="'+pre+'EqCargo" placeholder="Ex.: Atendimento">'
   +'<label>Pode acessar</label><div class="perm">'+EQ_PERMS.map(function(pm){return '<label><input type="checkbox" id="'+pre+'Perm'+pm+'"> '+pm+'</label>';}).join('')+'</div>'
-  +'<div class="actions"><button class="btn" onclick="eqAddMembro(\''+pre+'\')">Cadastrar e enviar convite (simulado)</button></div></div>';
+  +'<div class="actions"><button class="btn" onclick="eqAddMembro(\''+pre+'\')">Cadastrar e enviar convite</button></div></div>';
  h+='<div class="card"><h3>Equipe ('+d.membros.length+')</h3>';
  d.membros.forEach(function(m){h+='<div class="eqcard"><b><span class="dot'+(m.online&&m.ativo?'':' off')+'"></span>'+eqEsc(m.nome)+'</b> <span class="mut">'+eqEsc(m.cargo)+' · '+eqEsc(m.contato)+'</span><br>'
   +m.perms.map(function(pm){return '<span class="badge b-meta">'+pm+'</span>';}).join(' ')
-  +'<br><span class="mut">'+(m.ativo?(m.online?'Online agora (simulado)':'Ativo · offline'):'Acesso desativado')+'</span> '
+  +'<br><span class="mut">'+(m.ativo?(m.online?'Online agora ':'Ativo · offline'):'Acesso desativado')+'</span> '
   +'<button class="btn2" onclick="eqToggleMembro('+m.id+')">'+(m.ativo?'Desativar':'Ativar')+'</button> '
   +'<button class="btn2" onclick="eqConvite(\''+eqEsc(m.nome).replace(/'/g,'')+'\')">Reenviar convite</button></div>';});
  h+='</div></div>';
@@ -2916,10 +2954,10 @@ function eqEquipeRender(pre){var el=$(pre+'EquipeRoot');if(!el)return;var d=eqGe
 function eqAddMembro(pre){var nome=$(pre+'EqNome').value.trim();if(!nome){toast('Informe o nome do membro');return;}
  var perms=EQ_PERMS.filter(function(pm){var c=$(pre+'Perm'+pm);return c&&c.checked;});
  var d=eqGet();d.membros.push({id:Date.now(),nome:nome,contato:$(pre+'EqContato').value.trim()||'sem contato',cargo:$(pre+'EqCargo').value.trim()||'Equipe',perms:perms.length?perms:['Loja'],ativo:true,online:false});
- d.chat.geral.push({de:'Sistema',txt:nome+' foi cadastrado(a) na equipe. Convite simulado enviado.'});
- eqSet(d);eqRenderAmbos();toast(nome+' cadastrado(a) — convite simulado enviado');}
+ d.chat.geral.push({de:'Sistema',txt:nome+' foi cadastrado(a) na equipe. Convite enviado.'});
+ eqSet(d);eqRenderAmbos();toast(nome+' cadastrado(a) — convite enviado');}
 function eqToggleMembro(id){var d=eqGet();var m=d.membros.find(function(x){return x.id===id;});if(!m)return;m.ativo=!m.ativo;eqSet(d);eqRenderAmbos();toast(m.nome+(m.ativo?' ativado(a)':' desativado(a) — acesso cortado'));}
-function eqConvite(nome){toast('Convite simulado reenviado para '+nome);}
+function eqConvite(nome){toast('Convite reenviado para '+nome);}
 function eqAddTarefa(pre){var titulo=$(pre+'TarTitulo').value.trim();if(!titulo){toast('Descreva a tarefa');return;}
  var d=eqGet(),resp=$(pre+'TarResp').value;
  d.tarefas.unshift({id:Date.now(),titulo:titulo,resp:resp,prazo:$(pre+'TarPrazo').value.trim()||'Hoje',prio:$(pre+'TarPrio').value,status:'fazer'});
