@@ -547,8 +547,13 @@ select.mini{width:auto;margin:0;padding:8px}
   <button class="on" onclick="admGo('geral',this)">📊 Visão geral</button>
   <button onclick="admGo('clientes',this)">🏪 Clientes</button>
   <button onclick="admGo('planos',this)">💎 Planos e preços</button>
-  <button onclick="admGo('campanhas',this)">📣 Campanhas</button>
-  <button onclick="admGo('guia',this)">🏙️ Moderação do guia</button>
+  <button onclick="admGo('campanhas',this)">📣 Tráfego Pago</button>
+  <button onclick="admGo('automacao',this)">🤖 Automação</button>
+  <button onclick="admGo('leads',this)">🎯 Leads</button>
+  <button onclick="admGo('prospeccao',this)">🕵️ Prospecção</button>
+  <button onclick="admGo('landing',this)">✨ Landing IA</button>
+  <button onclick="admGo('guia',this)">🏙️ Guia Comercial</button>
+  <button onclick="admGo('lojaagenda',this)">🛍️ Loja/Agenda</button>
   <button onclick="admGo('pagamentos',this)">💳 Pagamentos</button>
   <button onclick="admGo('whatsapp',this)">💬 WhatsApp do dono</button>
   <button onclick="admGo('config',this)">⚙️ Plataforma</button>
@@ -580,7 +585,11 @@ select.mini{width:auto;margin:0;padding:8px}
  </section>
 
  <section class="admpage" id="adm-campanhas">
-  <div class="grid" id="admCampKpis"></div>
+  <div class="grid">
+   <div class="card"><h3>Meta Ads — plataforma</h3><p id="admMetaStatus" class="mut">Não conectado (piloto)</p><button class="btn2" onclick="admConectarAds('Meta')">Conectar conta Meta</button></div>
+   <div class="card"><h3>Google Ads — plataforma</h3><p id="admGoogleStatus" class="mut">Não conectado (piloto)</p><button class="btn2" onclick="admConectarAds('Google')">Conectar conta Google</button></div>
+  </div>
+  <div class="grid" id="admCampKpis" style="margin-top:18px"></div>
   <div class="card" style="margin-top:18px"><h3>Campanhas de todos os clientes</h3>
   <div style="overflow-x:auto"><table><thead><tr><th>Cliente</th><th>Canal</th><th>Objetivo</th><th>Investido</th><th>Leads</th><th>Custo/lead</th><th>Status</th><th>Ação</th></tr></thead>
   <tbody id="admCampanhas"></tbody></table></div>
@@ -591,9 +600,70 @@ select.mini{width:auto;margin:0;padding:8px}
   <div class="card"><h3>Empresas aguardando aprovação no guia</h3>
   <div id="admGuiaPend"></div></div>
   <div class="card" style="margin-top:18px"><h3>Empresas publicadas</h3><div id="admGuiaPub"></div></div>
+  <div class="card" style="margin-top:18px"><h3>Empresas do guia (todas)</h3><div id="admGuiaEmpresas"></div></div>
+  <div class="grid" style="margin-top:18px"><div class="card"><h3>🎟️ Cupons ativos</h3><div id="admGuiaCupons"></div></div>
+  <div class="card"><h3>🛍️ Vitrine</h3><div id="admGuiaVitrine"></div></div></div>
  </section>
 
  
+
+ <section class="admpage" id="adm-automacao">
+  <div class="warn"><b>Produção:</b> só API oficial da Meta, opt-in, SAIR cancela, HUMANO transfere. Sem QR não-oficial/blast. Modelos globais que os clientes podem ativar.</div>
+  <div class="grid">
+   <div class="card"><h3>🤖 Fluxos globais / modelos</h3><div id="admFluxos"></div>
+   <label>Palavra-chave</label><input id="admFlPalavra" placeholder="Ex.: PROMO">
+   <label>Resposta modelo</label><textarea id="admFlResposta" rows="2" placeholder="Texto que o cliente pode ativar"></textarea>
+   <p><button class="btn" onclick="admAddFluxo()">Criar modelo de fluxo</button></p></div>
+   <div class="card"><h3>🧪 Simular conversa</h3>
+   <label>Canal</label><select id="admSimCanal"><option>WhatsApp</option><option>Instagram Direct</option></select>
+   <label>Mensagem do cliente</label><input id="admSimMsg" placeholder="Ex.: qual o PREÇO?">
+   <p><button class="btn2" onclick="admSimular()">Simular resposta</button></p>
+   <div class="okbox" id="admSimResp">A resposta automática aparece aqui.</div></div>
+  </div>
+ </section>
+
+ <section class="admpage" id="adm-leads">
+  <div class="grid" id="admLeadKpis"></div>
+  <div class="card" style="margin-top:18px"><h3>Leads de toda a plataforma</h3>
+  <div style="overflow-x:auto"><table><thead><tr><th>Lead</th><th>Origem</th><th>Interesse</th><th>Status</th><th>Ação</th></tr></thead>
+  <tbody id="admLeads"></tbody></table></div>
+  <p class="mut">Mesma base simulada da área do cliente. Produção: leads por cliente, com dono e histórico.</p></div>
+ </section>
+
+ <section class="admpage" id="adm-prospeccao">
+  <div class="card"><h3>🕵️ Buscar empresas pra vender o VendeTudo</h3>
+  <div class="grid"><div><label>Nicho</label><select id="admProNicho"><option>Estética automotiva</option><option>Barbearia</option><option>Pizzaria / Delivery</option><option>Loja de roupas</option><option>Clínica / Saúde</option></select></div>
+  <div><label>Cidade</label><select id="admProCidade"><option>Poços de Caldas/MG</option><option>Caldas/MG</option><option>Laranjeiras de Caldas/MG</option><option>Andradas/MG</option></select></div></div>
+  <p><button class="btn" onclick="admBuscarPro()">Buscar oportunidades</button></p>
+  <p class="mut" id="admProResumo">Empresas fictícias de demonstração, ordenadas por score. Contato 1 a 1, com opt-in — sem spam em massa nem extração de dados pessoais.</p></div>
+  <div class="grid" id="admProLista" style="margin-top:18px"></div>
+  <div class="card" style="margin-top:18px"><h3>✉️ Mensagem pronta</h3>
+  <textarea id="admProMsg" rows="4">Olá! Vi seu negócio aqui na região e montei uma prévia gratuita do VendeTudo: site, agendamento, anúncios e WhatsApp em um só lugar. Posso te mandar pra você olhar, sem compromisso?</textarea>
+  <p><button class="btn2" onclick="toast('Mensagem pronta — envie 1 a 1, com opt-in ✉️')">Usar mensagem</button></p></div>
+ </section>
+
+ <section class="admpage" id="adm-landing">
+  <div class="grid">
+   <div class="card"><h3>✨ Landing da plataforma / campanha</h3>
+   <label>Objetivo</label><select id="admLpObjetivo"><option>Captar clientes pro VendeTudo</option><option>Promoção de plano</option><option>Lançamento de módulo</option><option>Guia comercial da cidade</option></select>
+   <label>Headline</label><input id="admLpHead" value="Loja, serviços e anúncios em um só lugar">
+   <label>Oferta</label><input id="admLpOferta" value="Teste grátis por 7 dias — planos a partir de R$ 49/mês">
+   <label>Cor</label><select id="admLpCor"><option value="#059669">Verde</option><option value="#0284C7">Azul</option><option value="#7C3AED">Roxo</option><option value="#EA580C">Laranja</option></select>
+   <p><button class="btn" onclick="admLpGerar()">✨ Gerar com IA</button> <button class="btn2" onclick="admLpSalvar()">💾 Salvar</button></p>
+   <p class="mut" id="admLpStatus">Piloto gera por modelo; produção com IA via API e link real.</p></div>
+   <div class="card"><h3>Prévia</h3><div id="admLpPreview"><p class="mut">Toque em Gerar com IA pra ver a prévia aqui.</p></div></div>
+  </div>
+ </section>
+
+ <section class="admpage" id="adm-lojaagenda">
+  <div class="grid" id="admLojaKpis"></div>
+  <div class="grid" style="margin-top:18px">
+   <div class="card"><h3>🛍️ Loja — visão geral</h3><div id="admLojaProdutos"></div></div>
+   <div class="card"><h3>📅 Agenda de hoje (clientes)</h3><div id="admAgenda"></div></div>
+  </div>
+  <p class="mut" style="margin-top:12px">Visão simulada consolidada. Produção: pedidos e agendamentos por cliente, em tempo real.</p>
+ </section>
+
  <section class="admpage" id="adm-pagamentos">
   <div class="grid" id="admPayKpis"></div>
   <div class="card" style="margin-top:18px"><h3>Assinaturas e mensalidades</h3>
@@ -937,8 +1007,8 @@ function admRender(){
   '<div class="card"><p class="mut">Campanhas</p><div class="kpi">'+admCampanhasEx.length+'</div><span class="mut">Meta + Google</span></div>'+
   '<div class="card"><p class="mut">Investido pelos clientes</p><div class="kpi">'+brl(inv)+'</div><span class="mut">verba deles, não sua</span></div>'+
   '<div class="card"><p class="mut">Leads gerados</p><div class="kpi">'+leads+'</div><span class="up">custo médio '+brl(leads?inv/leads:0)+'/lead</span></div>';
- $('admCampanhas').innerHTML=admCampanhasEx.map(function(c){
-   return '<tr><td><b>'+esc(c[0])+'</b></td><td><span class="badge '+(c[1]==='Meta'?'b-meta':'b-google')+'">'+c[1]+'</span></td><td>'+esc(c[2])+'</td><td>'+brl(c[3])+'</td><td>'+c[4]+'</td><td>'+brl(c[3]/c[4])+'</td><td>'+(c[5]==='ativa'?'<span class="badge b-ok">Ativa</span>':'<span class="badge b-off">Pausada</span>')+'</td></tr>';
+ $('admCampanhas').innerHTML=admCampanhasEx.map(function(c,i){
+   return '<tr><td><b>'+esc(c[0])+'</b></td><td><span class="badge '+(c[1]==='Meta'?'b-meta':'b-google')+'">'+c[1]+'</span></td><td>'+esc(c[2])+'</td><td>'+brl(c[3])+'</td><td>'+c[4]+'</td><td>'+brl(c[3]/c[4])+'</td><td>'+(c[5]==='ativa'?'<span class="badge b-ok">Ativa</span>':'<span class="badge b-off">Pausada</span>')+'</td><td><button class="btn2 mini" onclick="admToggleCampanha('+i+')">'+(c[5]==='ativa'?'Pausar':'Ativar')+'</button></td></tr>';
  }).join('');
  var pend=admGuiaPend(),pub=admGuiaPub();
  $('admGuiaPend').innerHTML=pend.length?pend.map(function(g,i){
@@ -948,6 +1018,7 @@ function admRender(){
  }).join(''):'<p class="mut">Nenhuma empresa aguardando. Fila limpa ✅</p>';
  $('admGuiaPub').innerHTML=pub.length?pub.map(function(g){return '<p>✅ <b>'+esc(g.empresa)+'</b> <span class="mut">· '+esc(g.categoria)+' · '+esc(g.cidade)+'</span></p>';}).join(''):'<p class="mut">Empresas aprovadas por você aparecem aqui (além das já publicadas no guia do piloto).</p>';
  var cfg=null;try{cfg=JSON.parse(localStorage.getItem('vendetudo_adm_config')||'null');}catch(_){}
+ admRenderExtra();
  if(cfg){$('admCfgNome').value=cfg.nome||'VendeTudo';$('admCfgWhats').value=cfg.whats||'';$('admCfgTrial').value=cfg.trial||7;$('admCfgCadastro').checked=!!cfg.cadastro;$('admCfgGuiaAuto').checked=!!cfg.guiaAuto;}
 }
 function admClienteStatus(i,st){var c=admClientes();c[i].status=st;admSalvarClientes(c);admRender();toast(c[i].empresa+' agora está '+(st==='ativo'?'ativa ✅':'pausada ⏸️'));}
@@ -1128,6 +1199,40 @@ lpRestaurar();
 if(!lpEstado.gerada)$('lpPreview').innerHTML='<div style="padding:34px 10px"><div style="font-size:52px">✨</div><h3>Sua página nasce aqui</h3><p class="lpsub">Escolha o modelo, conte do seu negócio ao lado e toque em <b>Gerar com IA</b>.</p></div>';
 
 renderWhatsCliente();renderAdmWhats();
-renderAds();renderCampanhas();renderFluxos();renderLeads();buscarProspeccao();renderGateways();renderPayHist();renderAssinatura();renderAdmPagamentos();
+
+/* ===== ADM espelho dos módulos do cliente (piloto) ===== */
+function admConectarAds(p){var c=vtGet('vendetudo_adm_ads',{});c[p]=true;vtSet('vendetudo_adm_ads',c);admRenderExtra();toast(p+' Ads da plataforma conectado no piloto ✅ (produção: conta + token)');}
+function admToggleCampanha(i){admCampanhasEx[i][5]=admCampanhasEx[i][5]==='ativa'?'pausada':'ativa';admRender();toast('Campanha de '+admCampanhasEx[i][0]+' '+admCampanhasEx[i][5]+' (simulado)');}
+function admAddFluxo(){var p=$('admFlPalavra').value.trim().toUpperCase(),r=$('admFlResposta').value.trim();if(!p||!r){toast('Preencha palavra-chave e resposta');return;}fluxosVT.unshift([p,r]);vtSet('vendetudo_fluxos',fluxosVT);renderFluxos();admRenderExtra();$('admFlPalavra').value='';$('admFlResposta').value='';toast('Modelo de fluxo '+p+' criado ✅');}
+function admSimular(){var m=$('admSimMsg').value.trim().toUpperCase(),canal=$('admSimCanal').value;var f=fluxosVT.find(function(x){return m.indexOf(x[0])>-1;});$('admSimResp').innerHTML='<b>'+esc(canal)+' · resposta automática:</b><br>'+esc(f?f[1]:'Olá! 👋 Digite PREÇO, AGENDAR ou HUMANO que eu te ajudo.');}
+function admAvancarLead(i){avancarLead(i);admRenderExtra();}
+function admBuscarPro(){var nicho=$('admProNicho').value,cidade=$('admProCidade').value;
+ $('admProResumo').textContent=proBase.length+' oportunidades fictícias de '+nicho+' em '+cidade+' pra vender o VendeTudo — ordenadas por score.';
+ $('admProLista').innerHTML=proBase.map(function(e,i){return '<div class="card"><span class="badge '+(e[1]>=85?'b-ok':'b-wait')+'">SCORE '+e[1]+'</span><h3 style="margin-top:10px">'+esc(e[0])+'</h3><p class="mut">'+esc(nicho)+' · '+esc(cidade)+'</p><ul>'+e[2].map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul><button class="btn2" onclick="admAbordarPro('+i+')">Usar mensagem pronta</button></div>';}).join('');}
+function admAbordarPro(i){$('admProMsg').value='Olá, '+proBase[i][0]+'! Vi seu negócio aqui na região e montei uma prévia gratuita do VendeTudo: site, agendamento, anúncios e WhatsApp em um só lugar. Posso te mandar pra você olhar, sem compromisso?';toast('Mensagem pronta — envie 1 a 1, com opt-in ✉️');}
+function admLpGerar(){var cor=$('admLpCor').value,head=$('admLpHead').value.trim()||'Loja, serviços e anúncios em um só lugar',ofe=$('admLpOferta').value.trim(),obj=$('admLpObjetivo').value;
+ $('admLpPreview').innerHTML='<div style="border:1px solid #E2E8F0;border-radius:18px;padding:26px;text-align:center"><div class="logo">Vende<span>Tudo</span></div><h2 style="color:#0F172A">'+esc(head)+'</h2><p class="mut">'+esc(ofe)+'</p><p><span class="badge b-meta">'+esc(obj)+'</span></p><button class="btn" style="background:'+cor+'" onclick="toast(\'CTA simulado — na produção abre cadastro/WhatsApp\')">Começar grátis →</button><p class="mut" style="font-size:13px">vendetudo.site/plataforma</p></div>';
+ toast('Landing da plataforma gerada ✨');}
+function admLpSalvar(){vtSet('vendetudo_adm_landing',{objetivo:$('admLpObjetivo').value,head:$('admLpHead').value,oferta:$('admLpOferta').value,cor:$('admLpCor').value,html:$('admLpPreview').innerHTML});$('admLpStatus').innerHTML='💾 Salva neste aparelho. Link simulado: <b>vendetudo.site/plataforma</b>';toast('Landing do ADM salva ✅');}
+function admRenderExtra(){
+ var ads=vtGet('vendetudo_adm_ads',{});
+ if($('admMetaStatus'))$('admMetaStatus').innerHTML=ads.Meta?'🟢 <b>Conectado</b> — conta da plataforma (exemplo)':'Não conectado (piloto)';
+ if($('admGoogleStatus'))$('admGoogleStatus').innerHTML=ads.Google?'🟢 <b>Conectado</b> — conta da plataforma (exemplo)':'Não conectado (piloto)';
+ if($('admFluxos'))$('admFluxos').innerHTML=fluxosVT.map(function(f){return '<p><span class="code">'+esc(f[0])+'</span><br><span class="mut">'+esc(f[1])+'</span></p>';}).join('');
+ if($('admLeads')){var origens={};leadsVT.forEach(function(l){origens[l[1]]=(origens[l[1]]||0)+1;});
+  $('admLeadKpis').innerHTML='<div class="card"><p class="mut">Leads na plataforma</p><div class="kpi">'+leadsVT.length+'</div></div>'+Object.keys(origens).map(function(o){return '<div class="card"><p class="mut">'+esc(o)+'</p><div class="kpi">'+origens[o]+'</div></div>';}).join('');
+  $('admLeads').innerHTML=leadsVT.map(function(l,i){var b=l[3]==='convertido'?'b-ok':(l[3]==='novo'?'b-wait':'b-meta');return '<tr><td><b>'+esc(l[0])+'</b></td><td>'+esc(l[1])+'</td><td>'+esc(l[2])+'</td><td><span class="badge '+b+'">'+l[3].toUpperCase()+'</span></td><td><button class="btn2 mini" onclick="admAvancarLead('+i+')">Avançar</button></td></tr>';}).join('');}
+ if($('admGuiaEmpresas')){$('admGuiaEmpresas').innerHTML=empresasGuia().map(function(e){return '<p style="border-bottom:1px solid var(--line);padding:10px 0">'+esc(e.icon||'🏪')+' <b>'+esc(e.nome)+'</b> <span class="mut">· '+esc(e.categoria)+' · '+esc(e.cidade)+' · ⭐ '+esc(e.nota)+'</span></p>';}).join('');
+  $('admGuiaCupons').innerHTML=guiaCupons.map(function(c){return '<p><b>'+esc(c[0])+'</b> — '+esc(c[1])+'<br><span class="code">'+esc(c[3])+'</span></p>';}).join('');
+  $('admGuiaVitrine').innerHTML=guiaVitrine.map(function(v){return '<p>'+v[0]+' <b>'+esc(v[1])+'</b> <span class="mut">· '+esc(v[2])+' · '+money(v[3])+'</span></p>';}).join('');}
+ if($('admLojaKpis')){var sem=state.produtos.filter(function(p){return p.estoque<=0;}).length;
+  $('admLojaKpis').innerHTML='<div class="card"><p class="mut">Produtos nas lojas</p><div class="kpi">'+state.produtos.length+'</div></div><div class="card"><p class="mut">Sem estoque</p><div class="kpi">'+sem+'</div></div><div class="card"><p class="mut">Agendamentos hoje</p><div class="kpi">3</div><span class="mut">exemplo consolidado</span></div>';
+  $('admLojaProdutos').innerHTML=state.produtos.map(function(p){return '<p><b>'+esc(p.nome)+'</b> <span class="mut">· '+money(p.preco)+' · estoque '+p.estoque+'</span> '+(p.estoque>0?'<span class="badge b-ok">ATIVO</span>':'<span class="badge b-wait">SEM ESTOQUE</span>')+'</p>';}).join('');
+  $('admAgenda').innerHTML=[['09:00','Carlos M.','Lavagem Premium — JG Garage'],['10:30','Fernanda L.','Higienização Interna — JG Garage'],['14:00','Roberto S.','Coating Cerâmico — JG Garage']].map(function(a){return '<p><b>'+a[0]+'</b> · '+esc(a[1])+'<br><span class="mut">'+esc(a[2])+'</span></p>';}).join('');}
+ var lp=vtGet('vendetudo_adm_landing',null);
+ if(lp&&$('admLpPreview')&&lp.html){$('admLpObjetivo').value=lp.objetivo||$('admLpObjetivo').value;$('admLpHead').value=lp.head||'';$('admLpOferta').value=lp.oferta||'';$('admLpCor').value=lp.cor||'#059669';$('admLpPreview').innerHTML=lp.html;$('admLpStatus').innerHTML='💾 Landing salva carregada: <b>vendetudo.site/plataforma</b>';}
+}
+
+renderAds();renderCampanhas();admBuscarPro();renderFluxos();renderLeads();buscarProspeccao();renderGateways();renderPayHist();renderAssinatura();renderAdmPagamentos();
 
 </script></body></html>
