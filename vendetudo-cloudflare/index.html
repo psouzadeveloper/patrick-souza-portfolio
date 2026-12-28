@@ -957,7 +957,7 @@ img,video{max-width:100%}
  <div class="turnstile-wrap" id="admCaptchaTurnstile" data-captcha="admCaptcha"></div>
  <label class="captcha captcha-fallback" id="admCaptchaFallback" for="admCaptcha"><input type="checkbox" id="admCaptcha" onchange="secCaptchaToggle(this)"><span>Não sou um robô<small>Toque na caixinha para confirmar · Cloudflare anti-bot · HTTPS</small><span class="captcha-status" id="admCaptchaStatus">☐ Toque para confirmar</span></span></label>
  <div class="errorbox" id="admErro" role="alert"></div>
- <button class="btn" type="submit">Continuar →</button>
+ <button class="btn" type="submit" id="admEntrarBtn">Continuar →</button>
  <p style="text-align:center"><button type="button" class="linkbtn" onclick="secRecuperarAbrir('adm')">Esqueci minha senha</button></p>
  </form>
  <form id="adm2faForm" onsubmit="return doAdm2fa(event)" style="display:none" autocomplete="off">
@@ -1558,21 +1558,29 @@ function secCaptchaToggle(c){
  if(c.checked){secLimparErro('loginErro');secLimparErro('cadErro');secLimparErro('admErro');}
 }
 var VT_TURNSTILE_SITEKEY='0x4AAAAAAHGRK8R1hBj78qOE';
-var vtTurnstileWidgets={},vtTurnstileTokens={},vtTurnstileFalha=false;
-function vtTurnstileRender(){
+var vtTurnstileWidgets={},vtTurnstileTokens={},vtTurnstileFalha=false,vtTurnstileTimers={};
+function vtTurnstileVisivel(el){return !!(el&&el.getClientRects&&el.getClientRects().length);}
+function vtTurnstileRender(cid){
  if(vtTurnstileFalha||!window.turnstile||!turnstile.render)return;
- ['loginCaptcha','cadCaptcha','admCaptcha'].forEach(function(cid){
-  var el=$(cid+'Turnstile');if(!el||vtTurnstileWidgets[cid]!=null)return;
+ (cid?[cid]:['loginCaptcha','cadCaptcha','admCaptcha']).forEach(function(cid){
+  var el=$(cid+'Turnstile');if(!el||vtTurnstileWidgets[cid]!=null||!vtTurnstileVisivel(el))return;
   try{vtTurnstileWidgets[cid]=turnstile.render(el,{sitekey:VT_TURNSTILE_SITEKEY,theme:'light',language:'pt-BR',
-   callback:function(token){vtTurnstileTokens[cid]=token;secLimparErro('loginErro');secLimparErro('cadErro');secLimparErro('admErro');},
-   'expired-callback':function(){delete vtTurnstileTokens[cid];},
-   'error-callback':function(){delete vtTurnstileTokens[cid];vtTurnstileMostrarFallback(cid);}});}catch(e){vtTurnstileMostrarFallback(cid);}
+   callback:function(token){vtTurnstileTokens[cid]=token;clearTimeout(vtTurnstileTimers[cid]);var f=$(cid+'Fallback');if(f)f.style.display='none';secLimparErro('loginErro');secLimparErro('cadErro');secLimparErro('admErro');},
+   'expired-callback':function(){delete vtTurnstileTokens[cid];try{turnstile.reset(vtTurnstileWidgets[cid]);}catch(e){}vtTurnstileWatchdog(cid);},
+   'error-callback':function(){delete vtTurnstileTokens[cid];vtTurnstileMostrarFallback(cid);}});}catch(e){vtTurnstileMostrarFallback(cid);return;}
+  vtTurnstileWatchdog(cid);
  });
 }
-function vtTurnstileReady(){vtTurnstileFalha=false;['loginCaptcha','cadCaptcha','admCaptcha'].forEach(function(cid){var w=$(cid+'Turnstile'),f=$(cid+'Fallback');if(w)w.style.display='block';if(f)f.style.display='none';});vtTurnstileRender();}
+function vtTurnstileWatchdog(cid){
+ clearTimeout(vtTurnstileTimers[cid]);
+ vtTurnstileTimers[cid]=setTimeout(function(){
+  if(!vtTurnstileTokens[cid]&&vtTurnstileVisivel($(cid+'Turnstile')))vtTurnstileMostrarFallback(cid);
+ },10000);
+}
+function vtTurnstileReady(){vtTurnstileFalha=false;vtTurnstileRender();}
 function vtTurnstileMostrarFallback(cid){
- var w=$(cid+'Turnstile'),f=$(cid+'Fallback');
- if(w)w.style.display='none';if(f)f.style.display='flex';
+ var f=$(cid+'Fallback');
+ if(f)f.style.display='flex';
 }
 function vtTurnstileFalhou(){
  vtTurnstileFalha=true;
@@ -1587,15 +1595,25 @@ function secTurnstileToken(captchaId){
 function secCaptchaReset(captchaId){
  var c=$(captchaId);if(c){c.checked=false;secCaptchaToggle(c);}
  delete vtTurnstileTokens[captchaId];
- try{if(window.turnstile&&vtTurnstileWidgets[captchaId]!=null)turnstile.reset(vtTurnstileWidgets[captchaId]);}catch(e){}
- vtTurnstileRender();
+ var f=$(captchaId+'Fallback');if(f&&!vtTurnstileFalha)f.style.display='none';
+ /* Recria o widget já visível: widget criado escondido pode ficar carregando sem gerar token. */
+ try{if(window.turnstile&&vtTurnstileWidgets[captchaId]!=null&&turnstile.remove)turnstile.remove(vtTurnstileWidgets[captchaId]);}catch(e){}
+ delete vtTurnstileWidgets[captchaId];
+ var el=$(captchaId+'Turnstile');if(el)el.innerHTML='';
+ if(window.requestAnimationFrame)requestAnimationFrame(function(){vtTurnstileRender(captchaId);});
+ else vtTurnstileRender(captchaId);
+}
+function secCaptchaFallbackOk(captchaId){
+ var c=$(captchaId),f=$(captchaId+'Fallback');
+ return !!((vtTurnstileFalha||(f&&f.style.display==='flex'))&&c&&c.checked);
 }
 function secCaptchaOk(captchaId,erroId){
  if(secTurnstileToken(captchaId)){secLimparErro(erroId);return true;}
+ if(secCaptchaFallbackOk(captchaId)){secLimparErro(erroId);return true;}
  var c=$(captchaId),f=$(captchaId+'Fallback');
  var fallbackVisivel=vtTurnstileFalha||(f&&f.style.display==='flex');
- if(fallbackVisivel&&c&&c.checked){secLimparErro(erroId);return true;}
- secErro(erroId,fallbackVisivel?'Marque a caixinha “Não sou um robô” para continuar.':'Confirme a verificação de segurança para continuar.');
+ if(!fallbackVisivel)vtTurnstileWatchdog(captchaId);
+ secErro(erroId,fallbackVisivel?'Marque a caixinha “Não sou um robô” para continuar.':'A verificação de segurança ainda está carregando. Aguarde alguns segundos e toque em Entrar novamente. Se não carregar, marque a caixinha que vai aparecer.');
  secLog('Anti-bot','Verificação humana não confirmada');
  var alvo=fallbackVisivel?c:$(captchaId+'Turnstile');
  if(alvo&&alvo.scrollIntoView)try{alvo.scrollIntoView({block:'center'});}catch(e){}
@@ -1827,7 +1845,7 @@ function showAuth(modo){
  $('formCadastro').style.display=modo==='cadastro'?'block':'none';
  $('tabLogin').classList.toggle('on',modo==='login');
  $('tabCadastro').classList.toggle('on',modo==='cadastro');
- vtTurnstileRender();window.scrollTo(0,0);
+ vtTurnstileRender(modo==='cadastro'?'cadCaptcha':'loginCaptcha');window.scrollTo(0,0);
 }
 function enterApp(sessao){
  if(!sessao||!sessao.email){showAuth('login');secErroGenerico('loginErro');return;}
@@ -1981,30 +1999,47 @@ function showAdmLogin(){
  if($('adm2faCodigo'))$('adm2faCodigo').value='';secLimparErro('admErro');secLimparErro('adm2faErro');vtTurnstileRender();
  window.scrollTo(0,0);
 }
+var vtAdmEntrando=false;
 async function doAdmLogin(e){
- e.preventDefault();secLimparErro('admErro');
+ e.preventDefault();if(vtAdmEntrando)return false;
+ secLimparErro('admErro');
  if(!secRateLiberado('adm','admErro'))return false;
  if(!secCaptchaOk('admCaptcha','admErro'))return false;
  var user=$('admUser').value.trim().toLowerCase(),senha=$('admSenha').value;
- var ok=false;
- var apiAdm=await vtApi('/api/auth',{method:'POST',body:{acao:'adm',usuario:user,senha:senha,turnstileToken:secTurnstileToken('admCaptcha')}});
- if(apiAdm&&apiAdm.data&&apiAdm.data.precisa2fa&&apiAdm.data.desafio){
-  secAdmPendente={desafio:apiAdm.data.desafio,exp:Date.now()+5*60*1000,tentativas:0};
+ var btn=$('admEntrarBtn'),btnTxt=btn?btn.textContent:'';
+ vtAdmEntrando=true;if(btn){btn.disabled=true;btn.textContent='Entrando…';}
+ try{
+  var ok=false;
+  var apiAdm=await vtApi('/api/auth',{method:'POST',body:{acao:'adm',usuario:user,senha:senha,turnstileToken:secTurnstileToken('admCaptcha'),turnstileFallback:secCaptchaFallbackOk('admCaptcha')}});
+  if(apiAdm&&apiAdm.data&&apiAdm.data.precisa2fa&&apiAdm.data.desafio){
+   secAdmPendente={desafio:apiAdm.data.desafio,exp:Date.now()+5*60*1000,tentativas:0};
+   $('admSenha').value='';secCaptchaReset('admCaptcha');
+   if($('admLoginForm'))$('admLoginForm').style.display='none';
+   if($('adm2faForm'))$('adm2faForm').style.display='block';
+   if($('adm2faCodigo'))$('adm2faCodigo').focus();
+   return false;
+  }
+  if(apiAdm&&apiAdm.data&&apiAdm.data.ok&&apiAdm.data.token){try{localStorage.setItem(VT_API_TOKEN_KEY,apiAdm.data.token);}catch(e){}ok=true;}
+  else if(apiAdm){ok=false;}
+  else{try{localStorage.removeItem(VT_API_TOKEN_KEY);}catch(e){}ok=user===SEC_ADM_USER&&secIgual(secHashAdm(senha),SEC_ADM_HASH);}
   $('admSenha').value='';secCaptchaReset('admCaptcha');
-  if($('admLoginForm'))$('admLoginForm').style.display='none';
-  if($('adm2faForm'))$('adm2faForm').style.display='block';
-  if($('adm2faCodigo'))$('adm2faCodigo').focus();
-  return false;
+  if(!ok){
+   secRateFalha('adm');secLog('Login ADM','Tentativa recusada');
+   if(apiAdm&&apiAdm.data&&apiAdm.data.erro)secErro('admErro',apiAdm.data.erro);
+   else if(apiAdm&&apiAdm.status===429)secErro('admErro','Muitas tentativas. Aguarde alguns minutos e tente novamente.');
+   else secErroGenerico('admErro');
+   return false;
+  }
+  secAdmPendente=null;secRateSucesso('adm');
+  localStorage.setItem('vendetudo_adm_sessao',JSON.stringify({user:SEC_ADM_USER,auth:'senha',desde:Date.now(),exp:Date.now()+12*60*60*1000}));
+  secLog('Login ADM','Acesso autorizado');
+  enterAdm();vtApiPull();toast('Bem-vindo ao ADM, Patrick');return false;
+ }catch(err){
+  secErro('admErro','Não foi possível entrar agora. Confira a conexão e toque em Entrar novamente.');
+  secCaptchaReset('admCaptcha');return false;
+ }finally{
+  vtAdmEntrando=false;if(btn){btn.disabled=false;btn.textContent=btnTxt||'Continuar →';}
  }
- if(apiAdm&&apiAdm.data&&apiAdm.data.ok&&apiAdm.data.token){try{localStorage.setItem(VT_API_TOKEN_KEY,apiAdm.data.token);}catch(e){}ok=true;}
- else if(apiAdm){ok=false;}
- else{try{localStorage.removeItem(VT_API_TOKEN_KEY);}catch(e){}ok=user===SEC_ADM_USER&&secIgual(secHashAdm(senha),SEC_ADM_HASH);}
- $('admSenha').value='';secCaptchaReset('admCaptcha');
- if(!ok){secRateFalha('adm');secLog('Login ADM','Tentativa recusada');secErroGenerico('admErro');return false;}
- secAdmPendente=null;secRateSucesso('adm');
- localStorage.setItem('vendetudo_adm_sessao',JSON.stringify({user:SEC_ADM_USER,auth:'senha',desde:Date.now(),exp:Date.now()+12*60*60*1000}));
- secLog('Login ADM','Acesso autorizado');
- enterAdm();vtApiPull();toast('Bem-vindo ao ADM, Patrick');return false;
 }
 async function doAdm2fa(e){
  e.preventDefault();secLimparErro('adm2faErro');
