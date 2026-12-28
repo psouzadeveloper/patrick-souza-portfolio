@@ -16,7 +16,7 @@ aside{background:var(--surface);border-right:1px solid var(--line);padding:26px 
 .logo{font-size:24px;font-weight:800;letter-spacing:-.6px;color:var(--ink)}.logo span{color:var(--acc)}
 .tag{color:var(--mut);font-size:13px;margin:6px 0 24px;line-height:1.6}
 nav{display:grid;gap:2px}
-nav button{position:relative;text-align:left;background:transparent;border:0;color:var(--ink2);padding:10px 12px 10px 16px;border-radius:9px;cursor:pointer;font-weight:600;font-size:14px;transition:background .15s,color .15s}
+nav button{touch-action:manipulation;-webkit-tap-highlight-color:transparent;position:relative;text-align:left;background:transparent;border:0;color:var(--ink2);padding:10px 12px 10px 16px;border-radius:9px;cursor:pointer;font-weight:600;font-size:14px;transition:background .15s,color .15s}
 nav button:hover{background:#F1F5F9;color:var(--ink)}
 nav button.on{background:var(--acc-bg);color:var(--acc-d)}
 nav button.on::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:3px;background:linear-gradient(180deg,var(--acc),var(--blue))}
@@ -76,7 +76,7 @@ ul{line-height:1.85;color:var(--ink2);padding-left:20px;margin:10px 0}
 .icon{font-size:26px;line-height:1}
 .sessionbox{background:var(--acc-bg);border:1px solid #A7F3D0;border-radius:12px;padding:14px 16px;margin-bottom:20px;font-size:14px}
 .sessionbox b{color:#065F46}.sessionbox .btn2{margin-top:10px;padding:8px 14px;font-size:13px}
-#toast,.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(90px);background:var(--ink);color:#fff;padding:14px 22px;border-radius:12px;font-weight:600;font-size:14px;box-shadow:0 16px 40px rgba(15,23,42,.3);transition:transform .3s ease;z-index:99;max-width:92vw;text-align:center}
+#toast,.toast{pointer-events:none;position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(90px);background:var(--ink);color:#fff;padding:14px 22px;border-radius:12px;font-weight:600;font-size:14px;box-shadow:0 16px 40px rgba(15,23,42,.3);transition:transform .3s ease;z-index:99;max-width:92vw;text-align:center}
 #toast.show,.toast.show{transform:translateX(-50%)}
 /* ---------- landing ---------- */
 .landing{max-width:1140px;margin:auto;padding:0 24px 72px}
@@ -107,7 +107,7 @@ ul{line-height:1.85;color:var(--ink2);padding-left:20px;margin:10px 0}
 .admwrap{max-width:1140px;margin:auto;padding:28px 24px 64px}
 .admhead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .admtabs{display:flex;gap:2px;flex-wrap:wrap;margin:24px 0 8px;border-bottom:1px solid var(--line);overflow-x:auto}
-.admtabs button{background:transparent;border:0;border-bottom:2px solid transparent;padding:11px 14px;font-weight:600;font-size:14px;cursor:pointer;color:var(--mut);white-space:nowrap;transition:color .15s,border-color .15s;margin-bottom:-1px}
+.admtabs button{touch-action:manipulation;-webkit-tap-highlight-color:transparent;background:transparent;border:0;border-bottom:2px solid transparent;padding:11px 14px;font-weight:600;font-size:14px;cursor:pointer;color:var(--mut);white-space:nowrap;transition:color .15s,border-color .15s;margin-bottom:-1px}
 .admtabs button:hover{color:var(--ink)}
 .admtabs button.on{color:var(--acc-d);border-bottom-color:var(--acc)}
 .admpage{display:none}.admpage.on{display:block;animation:fade .3s ease}
@@ -1236,17 +1236,22 @@ let state=JSON.parse(localStorage.getItem('tudoemum')||'null')||{
  pix:'', aviso:'', horario:'', config:{}
 };
 if(!Array.isArray(state.guiaEmpresas))state.guiaEmpresas=[];
+if(!Array.isArray(state.produtos))state.produtos=[];if(!state.config)state.config={};if(!state.nicho)state.nicho='loja';
 function save(){localStorage.setItem('tudoemum',JSON.stringify(state));}
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',3200);}
-const titulos={dashboard:['Dashboard','Visão geral do seu negócio hoje.'],loja:['Loja','Produtos, pedidos, estoque e Pix.'],pdv:['PDV / Caixa','Frente de caixa, estoque, nota fiscal e cadastro com IA.'],servicos:['Serviços / Agenda','Hora marcada sem bagunça.'],clientes:['Clientes','Quem compra, agenda e volta.'],guia:['Guia Comercial Local','Empresas, cupons, vitrine e delivery da cidade.'],marketing:['Tráfego Pago','Meta Ads + Google Ads no mesmo painel.'],automacao:['Automação Direct/WhatsApp','Resposta automática com opt-in, sem spam.'],whatsapp:['Conectar WhatsApp','Número comercial oficial, fluxos e templates.'],instagram:['Instagram + Facebook','Bot nos comentários, Direct e Messenger — API oficial Meta.'],leads:['Captação de Leads','Formulário, origem e funil em um lugar só.'],crm:['CRM de Vendas Inteligente','Leads, Kanban, conversões, tarefas e automação do funil.'],prospeccao:['Prospecção por Nicho','Oportunidades locais com abordagem 1 a 1.'],pagamentos:['Pagamentos','Pix, links, gateways e assinatura do plano.'],landing:['Landing Page com IA','Modelo + IA geram sua página de vendas.'],site:['Site editável','Edite e publique em segundos.'],planos:['Planos','Assinatura mensal, sem fidelidade.'],erp:['ERP Completo','Vendas, estoque, financeiro, notas e operação.'],agentes:['Agentes de IA','Assistente de números e agentes automáticos.'],whitelabel:['White Label / Revenda','Sua marca, seu domínio e sua margem.'],infra:['Infraestrutura e Suporte','Servidor, backup, integrações e treinamento.'],estoque:['Controle de Estoque','Saldo, mínimo, inventário e reposição.'],equipe:['Equipe, Tarefas e Chat','Acessos, divisão de tarefas e comunicação interna.'],config:['Configurações','Dados do negócio e conexões.']};
+const titulos={dashboard:['Dashboard','Visão geral do seu negócio hoje.'],loja:['Loja','Produtos, pedidos, estoque e Pix.'],pdv:['PDV / Caixa','Frente de caixa, estoque, nota fiscal e cadastro com IA.'],servicos:['Serviços / Agenda','Hora marcada sem bagunça.'],clientes:['Clientes','Quem compra, agenda e volta.'],guia:['Guia Comercial Local','Empresas, cupons, vitrine e delivery da cidade.'],marketing:['Tráfego Pago','Meta Ads + Google Ads no mesmo painel.'],automacao:['Automação Direct/WhatsApp','Resposta automática com opt-in, sem spam.'],whatsapp:['Conectar WhatsApp','Número comercial oficial, fluxos e templates.'],instagram:['Instagram + Facebook','Bot nos comentários, Direct e Messenger — API oficial Meta.'],leads:['Captação de Leads','Formulário, origem e funil em um lugar só.'],crm:['CRM de Vendas Inteligente','Leads, Kanban, conversões, tarefas e automação do funil.'],prospeccao:['Prospecção por Nicho','Oportunidades locais com abordagem 1 a 1.'],pagamentos:['Pagamentos','Pix, links, gateways e assinatura do plano.'],landing:['Landing Page com IA','Modelo + IA geram sua página de vendas.'],site:['Site editável','Edite e publique em segundos.'],planos:['Planos','Assinatura mensal, sem fidelidade.'],erp:['ERP Completo','Vendas, estoque, financeiro, notas e operação.'],agentes:['Agentes de IA','Assistente de números e agentes automáticos.'],whitelabel:['White Label / Revenda','Sua marca, seu domínio e sua margem.'],infra:['Infraestrutura e Suporte','Servidor, backup, integrações e treinamento.'],estoque:['Controle de Estoque','Saldo, mínimo, inventário e reposição.'],equipe:['Equipe, Tarefas e Chat','Acessos, divisão de tarefas e comunicação interna.'],agencia:['Diagnóstico e Entrega','Diagnóstico com evidência, apresentação e resultados.'],config:['Configurações','Dados do negócio e conexões.']};
 function go(p,btn){
+ var alvo=$('page-'+p);if(!alvo)return;
  document.querySelectorAll('.page').forEach(x=>x.classList.remove('on'));
- $('page-'+p).classList.add('on');
+ alvo.classList.add('on');
  document.querySelectorAll('#menu button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));
- $('titulo').textContent=titulos[p][0];$('subtitulo').textContent=titulos[p][1];
- if(p==='loja'&&typeof lojaLinkRender==='function')lojaLinkRender();
- if((p==='estoque'||p==='equipe')&&typeof eqRenderAmbos==='function')eqRenderAmbos();
- window.scrollTo({top:0,behavior:'smooth'});
+ var t=titulos[p]||[p,''];$('titulo').textContent=t[0];$('subtitulo').textContent=t[1];
+ try{if(p==='loja'&&typeof lojaLinkRender==='function')lojaLinkRender();}catch(e){}
+ try{if((p==='estoque'||p==='equipe')&&typeof eqRenderAmbos==='function')eqRenderAmbos();}catch(e){}
+ try{if(p==='pdv'&&typeof pdvRenderAmbos==='function')pdvRenderAmbos();}catch(e){}
+ try{if(p==='crm'&&typeof crmRenderAll==='function')crmRenderAll();}catch(e){}
+ try{if(p==='agencia'&&typeof agRenderAmbos==='function')agRenderAmbos();}catch(e){}
+ window.scrollTo(0,0);
 }
 const nichos={
  loja:'Módulos em destaque: Loja, Pix, Marketing de vendas.',
@@ -1482,12 +1487,16 @@ function enterAdm(){
 }
 function doAdmLogout(){localStorage.removeItem('vendetudo_adm_sessao');showLanding();toast('Você saiu do ADM. Até logo ');}
 function admGo(pagina,btn){
- if(typeof lojaAdmRender==='function')lojaAdmRender();
- if((pagina==='estoque'||pagina==='equipe')&&typeof eqRenderAmbos==='function')eqRenderAmbos();
+ var alvo=$('adm-'+pagina);if(!alvo)return;
  document.querySelectorAll('.admpage').forEach(function(el){el.classList.remove('on');});
- $('adm-'+pagina).classList.add('on');
+ alvo.classList.add('on');
  document.querySelectorAll('#admTabs button').forEach(function(b){b.classList.remove('on');});
  if(btn)btn.classList.add('on');
+ try{if(typeof lojaAdmRender==='function')lojaAdmRender();}catch(e){}
+ try{if((pagina==='estoque'||pagina==='equipe')&&typeof eqRenderAmbos==='function')eqRenderAmbos();}catch(e){}
+ try{if(pagina==='pdv'&&typeof pdvRenderAmbos==='function')pdvRenderAmbos();}catch(e){}
+ try{if(pagina==='crm'&&typeof crmRenderAll==='function')crmRenderAll();}catch(e){}
+ try{if(pagina==='agencia'&&typeof agRenderAmbos==='function')agRenderAmbos();}catch(e){}
  window.scrollTo(0,0);
 }
 function admStatusBadge(st){
@@ -2297,7 +2306,7 @@ function pdvFinalizar(pre){var d=pdvGet();if(!d.caixa.aberto){toast('Abra o caix
  if(pag==='Dinheiro'){var rec=Number($(pre+'PdvRecebido').value||0);if(rec>0&&rec<t.total){toast('Valor recebido menor que o total');return;}}
  cart.forEach(function(it){var pr=d.produtos.find(function(x){return x.id===it.id;});pr.estoque-=it.qtd;
   d.movs.unshift({data:pdvHoje(),tipo:'Saída',desc:pr.nome,qtd:it.qtd,motivo:'Venda no PDV'});});
- var venda={data:pdvHoje(),total:t.total,sub:t.sub,desc:t.desc,pag:pag,itens:cart.length};
+ var venda={data:pdvHoje(),total:t.total,sub:t.sub,desc:t.desc,pag:pag,itens:cart.map(function(it){var pr=d.produtos.find(function(x){return x.id===it.id;});return {nome:pr?pr.nome:'',qtd:it.qtd};})};
  d.vendas.unshift(venda);d.carrinho[pre]=[];
  var msg='Venda de '+pdvMoney(t.total)+' no '+pag+' finalizada';
  if(d.autoNf){d.notas.unshift({numero:d.seqNota++,tipo:d.tipoNf,valor:t.total,status:'Autorizada (simulada)'});msg+=' · '+d.tipoNf+' simulada emitida';}
@@ -2365,7 +2374,7 @@ function eqEstoqueRender(pre){var el=$(pre+'EstoqueRoot');if(!el)return;var d=eq
  var valorCusto=prods.reduce(function(a,p){return a+(p.custo||0)*p.estoque;},0);
  var valorVenda=prods.reduce(function(a,p){return a+p.preco*p.estoque;},0);
  var criticos=prods.filter(function(p){return p.estoque<=eqMin(d,p.id);});
- var vendidos={};pdv.vendas.forEach(function(v){(v.itens||[]).forEach(function(it){vendidos[it.nome]=1;});});
+ var vendidos={};pdv.vendas.forEach(function(v){(Array.isArray(v.itens)?v.itens:[]).forEach(function(it){vendidos[it.nome]=1;});});
  var parados=prods.filter(function(p){return !vendidos[p.nome]&&p.estoque>0;});
  var h='<div class="eqgrid">';
  h+='<div class="card"><p class="mut">Produtos cadastrados</p><div class="kpi">'+prods.length+'</div><span class="mut">mesma base do PDV e da loja</span></div>';
@@ -2467,5 +2476,13 @@ function eqCanal(pre,cn){var d=eqGet();d.canal[pre]=cn;eqSet(d);eqRenderAmbos();
 function eqEnviarChat(pre){var inp=$(pre+'ChatTxt'),txt=inp.value.trim();if(!txt)return;var d=eqGet(),canal=d.canal[pre]||'geral';
  d.chat[canal].push({de:'Patrick (dono)',txt:txt});eqSet(d);eqRenderAmbos();}
 eqRenderAmbos();
+
+/* Navegação reserva por delegação + inicialização protegida */
+document.addEventListener('click',function(ev){
+ var b=ev.target&&ev.target.closest?ev.target.closest('#menu button,#admTabs button'):null;
+ if(!b)return;
+ if(b.closest('#menu')){if(b.dataset.p)go(b.dataset.p,b);}
+ else{var m=(b.getAttribute('onclick')||'').match(/admGo\('([^']+)'/);if(m)admGo(m[1],b);}
+});
 
 </script></body></html>
