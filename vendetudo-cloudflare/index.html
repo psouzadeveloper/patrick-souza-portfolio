@@ -1040,6 +1040,17 @@ img,video{max-width:100%}
  <div class="card"><h3>Meta Ads — plataforma</h3><p id="admMetaStatus" class="mut">Verificando conexão…</p><button class="btn2" onclick="vtAbrirMetaForm()">Conectar conta Meta</button></div>
  <div class="card"><h3>Google Ads — plataforma</h3><p id="admGoogleStatus" class="mut">Verificando conexão…</p><button class="btn2" onclick="vtAbrirGoogleForm()">Conectar conta Google</button></div>
  </div>
+ <div class="card" style="margin-top:18px"><h3>✨ Gerar campanha com IA (pra quem tá começando)</h3>
+  <p class="mut">Conta o que você vende e a IA preenche plataforma, objetivo, orçamento, público, textos e palavras-chave. Você revisa e edita tudo antes de criar — a campanha nasce <b>PAUSADA</b>, sem gastar.</p>
+  <div class="grid">
+   <div><label>O que você vende / oferta</label><input id="vtAdsIaOferta" placeholder="Ex.: sistema completo pra loja com PDV e estoque"></div>
+   <div><label>Cidade / região do público</label><input id="vtAdsIaLocal" placeholder="Ex.: Caldas/MG e região"></div>
+   <div><label>Verba que cabe no mês (R$, opcional)</label><input id="vtAdsIaVerba" type="number" min="0" step="10" placeholder="Ex.: 600"></div>
+   <div><label>Plataforma preferida</label><select id="vtAdsIaPlataforma"><option value="">IA escolhe pra mim</option><option value="meta">Meta Ads</option><option value="google">Google Ads</option></select></div>
+  </div>
+  <p><button class="btn" id="vtAdsIaBtn" onclick="vtAdsGerarIA()">✨ Gerar campanha com IA</button></p>
+  <div id="vtAdsIaResultado"></div>
+ </div>
  <div class="card" style="margin-top:18px"><h3>Criar campanha (pausada)</h3>
   <div class="grid">
    <div><label>Plataforma</label><select id="vtAdsPlataforma" onchange="vtAdsPlataformaMudou()"><option value="meta">Meta Ads</option><option value="google">Google Ads</option></select></div>
@@ -1052,6 +1063,7 @@ img,video{max-width:100%}
    <div><label>Idade máxima</label><input id="vtAdsIdadeMax" type="number" min="13" max="65" value="65"></div>
    <div><label>Palavras-chave (Google, separadas por vírgula)</label><input id="vtAdsPalavras" placeholder="Ex.: sistema para loja, PDV, controle de estoque"></div>
    <div><label>URL de destino</label><input id="vtAdsUrl" placeholder="https://vendetudo-bi8.pages.dev/"></div>
+   <div><label>Texto do anúncio (criativo — revise)</label><textarea id="vtAdsTexto" rows="3" placeholder="A IA preenche aqui; edite antes de criar"></textarea></div>
   </div>
   <p class="mut" id="vtAdsDica">Meta: cria campanha + conjunto de público pausados. Leads/vendas podem exigir Página/pixel no conjunto — se a Meta recusar, avisamos aqui sem gastar.</p>
   <p><button class="btn" id="vtAdsCriarBtn" onclick="vtAdsCriar()">Criar campanha PAUSADA</button></p>
@@ -3294,13 +3306,79 @@ function vtAdsPlataformaMudou(){var p=document.getElementById('vtAdsPlataforma')
  document.getElementById('vtAdsDica').textContent=p==='meta'
  ?'Meta: cria campanha + conjunto de público pausados. Leads/vendas podem exigir Página/pixel no conjunto — se a Meta recusar, avisamos aqui sem gastar.'
  :'Google: cria campanha de Pesquisa + grupo pausados, com as palavras-chave informadas. Falta o anúncio antes de ativar.';}
+
+function vtAdsIaFallback(oferta,local,verba,plataforma){
+ var diario=verba>0?Math.max(5,Math.round(verba/30)):20;
+ var plat=plataforma||'meta';
+ return {plataforma:plat,nome:(oferta.slice(0,60)||'Campanha')+' — '+(local||'Brasil'),
+  objetivo:plat==='google'?'trafego':'leads',orcamento_diario:diario,
+  publico:'Pessoas interessadas em '+oferta+(local?' em '+local:''),local:local||'Brasil',
+  idade_min:18,idade_max:54,
+  palavras_chave:oferta+', '+oferta+' perto de mim, '+(local?oferta+' '+local:'comprar '+oferta),
+  url_destino:'https://vendetudo-bi8.pages.dev/',
+  texto_anuncio:oferta+' — conheça e peça uma demonstração. Fale com a gente e tire suas dúvidas!',
+  titulos:[oferta.slice(0,30),'Peça uma demonstração','Fale no WhatsApp'],
+  descricao:'Atendimento rápido e sem compromisso. Saiba mais.',
+  dica_iniciante:'Comece pausada, revise texto e orçamento, ative com verba baixa por 3-5 dias e só aumente se vier contato.'};
+}
+async function vtAdsGerarIA(){
+ var oferta=document.getElementById('vtAdsIaOferta').value.trim();
+ var local=document.getElementById('vtAdsIaLocal').value.trim();
+ var verba=parseFloat(document.getElementById('vtAdsIaVerba').value)||0;
+ var plataforma=document.getElementById('vtAdsIaPlataforma').value;
+ var box=document.getElementById('vtAdsIaResultado');
+ if(oferta.length<3){toast('Conta o que você vende pra IA montar a campanha');return;}
+ var btn=document.getElementById('vtAdsIaBtn');btn.disabled=true;btn.textContent='IA montando sua campanha…';
+ box.innerHTML='<p class="mut">IA escolhendo objetivo, orçamento, público, textos e palavras-chave…</p>';
+ var prompt='Monte uma campanha de anúncios para iniciante no Brasil. Oferta: '+oferta+'. Cidade/região: '+(local||'Brasil')+
+  '. Verba mensal: '+(verba>0?('R$ '+verba):'não informada, sugira orçamento diário baixo de teste')+
+  '. Plataforma: '+(plataforma||'escolha meta ou google e explique na dica')+
+  '. URL de destino padrão: https://vendetudo-bi8.pages.dev/. Sem promessas de resultado.';
+ var txt=null;
+ try{txt=await vtIa('ads',prompt,'VendeTudo Tráfego Pago ADM');}catch(e){}
+ var c=null;
+ try{var m=String(txt||'').match(/\{[\s\S]*\}/);if(m)c=JSON.parse(m[0]);}catch(e){}
+ var fonte='IA';
+ if(!c||!c.nome){c=vtAdsIaFallback(oferta,local,verba,plataforma);fonte='modelo local (IA não respondeu agora)';}
+ // sanitiza
+ c.plataforma=(c.plataforma==='google'?'google':'meta');
+ if(plataforma)c.plataforma=plataforma;
+ var objetivos=['cadastros','leads','trafego','vendas','engajamento','reconhecimento'];
+ if(objetivos.indexOf(c.objetivo)<0)c.objetivo=c.plataforma==='google'?'trafego':'leads';
+ c.orcamento_diario=Math.min(1000,Math.max(1,Math.round(Number(c.orcamento_diario)||20)));
+ c.idade_min=Math.min(65,Math.max(13,parseInt(c.idade_min,10)||18));
+ c.idade_max=Math.min(65,Math.max(c.idade_min,parseInt(c.idade_max,10)||54));
+ if(Array.isArray(c.palavras_chave))c.palavras_chave=c.palavras_chave.join(', ');
+ var titulos=Array.isArray(c.titulos)?c.titulos.filter(Boolean).slice(0,5):[];
+ var texto=[titulos.join(' | '),c.texto_anuncio||'',c.descricao||''].filter(Boolean).join('\n');
+ // preenche formulário (revisável)
+ document.getElementById('vtAdsPlataforma').value=c.plataforma;
+ document.getElementById('vtAdsNome').value=String(c.nome||'').slice(0,120);
+ document.getElementById('vtAdsObjetivo').value=c.objetivo;
+ document.getElementById('vtAdsOrcamento').value=c.orcamento_diario;
+ document.getElementById('vtAdsPublico').value=String(c.publico||'').slice(0,300);
+ document.getElementById('vtAdsLocal').value=String(c.local||local||'').slice(0,160);
+ document.getElementById('vtAdsIdadeMin').value=c.idade_min;
+ document.getElementById('vtAdsIdadeMax').value=c.idade_max;
+ document.getElementById('vtAdsPalavras').value=String(c.palavras_chave||'').slice(0,500);
+ document.getElementById('vtAdsUrl').value=String(c.url_destino||'https://vendetudo-bi8.pages.dev/').slice(0,300);
+ document.getElementById('vtAdsTexto').value=texto.slice(0,600);
+ vtAdsPlataformaMudou();
+ btn.disabled=false;btn.textContent='✨ Gerar campanha com IA';
+ box.innerHTML='<div class="okbox"><b>✅ Campanha montada pela '+esc(fonte)+' — revise abaixo antes de criar</b><br>'
+  +(c.plataforma==='meta'?'Meta Ads':'Google Ads')+' · '+esc(c.objetivo)+' · '+brl(c.orcamento_diario)+'/dia · '+esc(c.publico||'')
+  +(c.dica_iniciante?'<br>💡 '+esc(c.dica_iniciante):'')
+  +'<br>Nada foi criado nem gasto. Edite o que quiser e aperte <b>Criar campanha PAUSADA</b>.</div>';
+ document.getElementById('vtAdsNome').scrollIntoView({behavior:'smooth',block:'center'});
+ toast('Campanha gerada — revise e crie pausada ✨');
+}
 function vtAdsCriar(){
  var dados={acao:'ads_criar',plataforma:document.getElementById('vtAdsPlataforma').value,
   nome:document.getElementById('vtAdsNome').value.trim(),objetivo:document.getElementById('vtAdsObjetivo').value,
   orcamento_diario:parseFloat(document.getElementById('vtAdsOrcamento').value),
   publico:document.getElementById('vtAdsPublico').value.trim(),local:document.getElementById('vtAdsLocal').value.trim(),
   idade_min:parseInt(document.getElementById('vtAdsIdadeMin').value,10),idade_max:parseInt(document.getElementById('vtAdsIdadeMax').value,10),
-  palavras_chave:document.getElementById('vtAdsPalavras').value.trim(),url_destino:document.getElementById('vtAdsUrl').value.trim()};
+  palavras_chave:document.getElementById('vtAdsPalavras').value.trim(),url_destino:document.getElementById('vtAdsUrl').value.trim(),texto_anuncio:(document.getElementById('vtAdsTexto')||{}).value?document.getElementById('vtAdsTexto').value.trim():''};
  if(dados.nome.length<3){toast('Informe o nome da campanha');return;}
  if(!(dados.orcamento_diario>=1)){toast('Informe o orçamento diário (mínimo R$ 1)');return;}
  if(!confirm('Criar campanha PAUSADA no '+(dados.plataforma==='meta'?'Meta':'Google')+' Ads?\n\n'+dados.nome+
