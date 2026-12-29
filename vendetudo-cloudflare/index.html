@@ -3105,10 +3105,11 @@ function vtGoogleForm(alvo){
  +'<p class="mut">Sem colar token manual (ele expira em ~1 hora). Você autoriza uma vez no Google e o sistema renova o acesso sozinho. Developer token não é mais exigido.</p>'
  +'<label>Customer ID (10 dígitos, no topo da conta Google Ads)</label><input id="connConta_google_ads" inputmode="numeric" placeholder="Ex.: 123-456-7890" oninput="vtFmtCustomer(this)">'
  +'<label>ID da conta administradora / MCC (só se a conta fica dentro de uma MCC)</label><input id="connLogin_google_ads" inputmode="numeric" placeholder="Opcional — XXX-XXX-XXXX" oninput="vtFmtCustomer(this)">'
- +'<label>Client ID (Google Cloud → Credenciais → OAuth Aplicativo da Web)</label><input id="connClientId_google_ads" autocomplete="off" placeholder="....apps.googleusercontent.com">'
- +'<label>Client Secret (salvo cifrado no backend, nunca exibido)</label><input type="password" id="connClientSecret_google_ads" autocomplete="off" placeholder="Cole aqui — deixe vazio para manter o salvo">'
+ +'<label>Client ID (Google Cloud → Credenciais → OAuth Aplicativo da Web)</label><input id="connClientId_google_ads" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="....apps.googleusercontent.com">'
+ +'<label>Client Secret (salvo cifrado no backend, nunca exibido)</label><input type="password" id="connClientSecret_google_ads" autocomplete="new-password" autocapitalize="none" spellcheck="false" placeholder="Cole o secret de verdade (GOCSPX-...)">'
+ +'<p class="mut" id="vtGoogleCredHint">ID e Secret têm que ser do <b>mesmo cliente</b> no Google Cloud. Trocou o Client ID? Cole o Secret novo junto — secret antigo de outro cliente dá invalid_client. Não cole secret mascarado (••••).</p>'
  +'<div class="warn" style="margin-top:10px"><b>Antes de conectar:</b> no Google Cloud, ative a <b>Google Ads API</b> e cadastre esta URI de redirecionamento autorizada no cliente OAuth:<br><span class="code" id="vtGoogleRedirect">'+esc(redirect)+'</span> <button class="btn2 mini" onclick="vtCopiarRedirect()">Copiar URI</button><br><a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Abrir Google Cloud → Credenciais</a></div>'
- +'<p><button class="btn" onclick="vtGoogleConectar()">Conectar com Google</button> <button class="btn2" onclick="vtGoogleTestar()">Testar conexão</button> <button class="btn2" onclick="vtConnDesconectar(\'google_ads\')">Desconectar</button></p>'
+ +'<p><button class="btn" onclick="vtGoogleConectar()">Conectar com Google</button> <button class="btn2" onclick="vtGoogleTestar()">Testar conexão</button> <button class="btn2" onclick="vtGoogleLimpar()">Limpar credencial salva</button></p>'
  +'<details><summary class="mut">Avançado: já tenho refresh token</summary>'
  +'<label>Refresh token (salvo cifrado, nunca exibido)</label><input type="password" id="connRefresh_google_ads" autocomplete="off" placeholder="Cole aqui">'
  +'<p><button class="btn2" onclick="vtGoogleSalvarRefresh()">Salvar e testar conexão</button></p></details>'
@@ -3117,19 +3118,24 @@ function vtGoogleForm(alvo){
 }
 function vtFmtCustomer(inp){var d=inp.value.replace(/\D/g,'').slice(0,10);inp.value=d.length>6?d.slice(0,3)+'-'+d.slice(3,6)+'-'+d.slice(6):d.length>3?d.slice(0,3)+'-'+d.slice(3):d;}
 function vtCopiarRedirect(){var t=document.getElementById('vtGoogleRedirect').textContent;if(navigator.clipboard)navigator.clipboard.writeText(t).then(function(){toast('URI copiada ✅');});else toast(t);}
-function vtGoogleDados(){return{customer_id:document.getElementById('connConta_google_ads').value,login_customer_id:document.getElementById('connLogin_google_ads').value,client_id:document.getElementById('connClientId_google_ads').value.trim(),client_secret:document.getElementById('connClientSecret_google_ads').value.trim()};}
+function vtLimparCred(v){var t=String(v||'').replace(/[\u200B-\u200D\uFEFF]/g,'').trim();for(var i=0;i<3&&t.length>=2;i++){var a=t[0],b=t[t.length-1];if((a=='"'&&b=='"')||(a=="'"&&b=="'")||(a=='`'&&b=='`'))t=t.slice(1,-1).trim();else break;}return t.replace(/\s+/g,'');}
+function vtGoogleDados(){return{customer_id:document.getElementById('connConta_google_ads').value,login_customer_id:document.getElementById('connLogin_google_ads').value,client_id:vtLimparCred(document.getElementById('connClientId_google_ads').value),client_secret:vtLimparCred(document.getElementById('connClientSecret_google_ads').value),_secret_bruto:document.getElementById('connClientSecret_google_ads').value};}
 function vtGoogleValida(d,exigeClient){
  var cid=d.customer_id.replace(/\D/g,'');
  if(cid&&cid.length!==10){toast('Customer ID inválido: são 10 dígitos (XXX-XXX-XXXX).');return false;}
  var lid=d.login_customer_id.replace(/\D/g,'');
  if(lid&&lid.length!==10){toast('ID da MCC inválido: são 10 dígitos (XXX-XXX-XXXX).');return false;}
  if(exigeClient&&d.client_id&&!/\.apps\.googleusercontent\.com$/.test(d.client_id)){toast('Client ID inválido: termina com .apps.googleusercontent.com');return false;}
+ if(d._secret_bruto&&/[•●*…]/.test(d._secret_bruto)){toast('Secret mascarado (••••) não vale: revele/copie o secret de verdade (GOCSPX-...) no Google Cloud.');return false;}
+ var salvoId=(document.getElementById('connClientId_google_ads')||{}).dataset?document.getElementById('connClientId_google_ads').dataset.salvoId||'':'';
+ if(exigeClient&&d.client_id&&d.client_id!==salvoId&&!d.client_secret){toast('Client ID novo exige o Client Secret novo do mesmo cliente. Cole os dois juntos.');return false;}
+ if(exigeClient&&!d.client_id&&d.client_secret){toast('Cole também o Client ID do mesmo cliente do secret.');return false;}
  return true;
 }
 function vtGoogleConectar(){
  var d=vtGoogleDados();if(!vtGoogleValida(d,true))return;
  toast('Abrindo autorização do Google…');
- vtConnApi('POST',Object.assign({acao:'google_oauth_url'},d)).then(function(r){
+ delete d._secret_bruto;vtConnApi('POST',Object.assign({acao:'google_oauth_url'},d)).then(function(r){
   if(r.ok&&r.auth_url){location.href=r.auth_url;}
   else toast('Não conectou: '+(r.erro||'confira Client ID/Secret'));
  });
@@ -3137,15 +3143,15 @@ function vtGoogleConectar(){
 function vtGoogleTestar(){
  var d=vtGoogleDados();if(!vtGoogleValida(d,false))return;
  toast('Testando conexão…');
- vtConnApi('POST',Object.assign({acao:'google_testar'},d)).then(function(r){
+ delete d._secret_bruto;vtConnApi('POST',Object.assign({acao:'google_testar'},d)).then(function(r){
   toast(r.ok?'Google Ads conectado e testado ✅':('Não conectou: '+(r.erro||'confira os dados')));vtConnStatus();});
 }
 function vtGoogleSalvarRefresh(){
  var d=vtGoogleDados();if(!vtGoogleValida(d,true))return;
- var rt=document.getElementById('connRefresh_google_ads').value.trim();
+ var rt=document.getElementById('connRefresh_google_ads').value;if(/[•●*…]/.test(rt)){toast('Refresh token mascarado não vale.');return;}rt=vtLimparCred(rt);
  if(!rt){toast('Cole o refresh token ou use Conectar com Google.');return;}
  toast('Salvando e testando…');
- vtConnApi('POST',Object.assign({acao:'google_salvar',refresh_token:rt},d)).then(function(r){
+ delete d._secret_bruto;vtConnApi('POST',Object.assign({acao:'google_salvar',refresh_token:vtLimparCred(rt)},d)).then(function(r){
   toast(r.ok?'Google Ads conectado e testado ✅':('Não conectou: '+(r.erro||'confira os dados')));vtConnStatus();});
 }
 function vtGoogleBanner(estado,msg){
@@ -3232,7 +3238,7 @@ function vtConnStatus(){vtConnApi('GET').then(function(d){
   var gs=document.getElementById('admGoogleStatus');if(gs)gs.innerHTML=window._vtGoogleStatusHtml;
   return;}
  (d.conexoes||[]).forEach(function(c){
- if(c.servico==='google_ads'){var ci=document.getElementById('connConta_google_ads');if(ci&&!ci.value&&c.customer_id)ci.value=c.customer_id;var li=document.getElementById('connLogin_google_ads');if(li&&!li.value&&c.login_customer_id)li.value=c.login_customer_id;}var quando=c.testado_em?(' · testado em '+esc(new Date(c.testado_em).toLocaleString('pt-BR'))):'';
+ if(c.servico==='google_ads'){var ci=document.getElementById('connConta_google_ads');if(ci&&!ci.value&&c.customer_id)ci.value=c.customer_id;var li=document.getElementById('connLogin_google_ads');if(li&&!li.value&&c.login_customer_id)li.value=c.login_customer_id;var ii=document.getElementById('connClientId_google_ads');if(ii){ii.dataset.salvoId=c.client_id||'';if(c.client_id&&(!ii.value||ii.value===ii.dataset.ultimoSalvo))ii.value=c.client_id;ii.dataset.ultimoSalvo=c.client_id||'';}var hint=document.getElementById('vtGoogleCredHint');if(hint)hint.innerHTML=c.tem_client_secret?('Secret salvo no backend ('+(c.client_secret_len||'?')+' caracteres'+(c.client_secret_gocspx?', formato GOCSPX-':', <b>sem formato GOCSPX-</b>')+'). Deixe vazio só se o Client ID for o mesmo; ID novo exige secret novo junto. Não cole secret mascarado (••••).'):'ID e Secret têm que ser do <b>mesmo cliente</b> no Google Cloud. Cole os dois juntos. Não cole secret mascarado (••••).';}var quando=c.testado_em?(' · testado em '+esc(new Date(c.testado_em).toLocaleString('pt-BR'))):'';
  var html=c.conectado?'<b style="color:#059669">✅ CONECTADO e testado</b>'+(c.conta?' — conta '+esc(c.conta):'')+quando
   :c.configurado?'<b style="color:#92400E">Autorizado/configurado, teste falhou:</b> '+esc(c.erro||'clique em Testar conexão')+quando
   :'Não conectado';
@@ -3247,6 +3253,7 @@ function vtConnSalvar(servico){
  toast('Testando conexão…');
  vtConnApi('POST',body).then(function(d){toast(d.ok?'Conectado e testado ✅':('Não conectou: '+(d.erro||'confira a credencial')));vtConnStatus();});
 }
+function vtGoogleLimpar(){if(!confirm('Limpar a credencial Google salva (Client ID, Secret e autorização)? Depois é só colar ID+Secret novos e conectar.'))return;vtConnApi('POST',{acao:'google_limpar',servico:'google_ads'}).then(function(r){try{localStorage.removeItem('vendetudo_google_status');sessionStorage.removeItem('vendetudo_google_retorno');}catch(e){}window._vtGoogleStatusHtml='Não conectado';var gs=document.getElementById('admGoogleStatus');if(gs)gs.innerHTML='Não conectado';var b=document.getElementById('vtGoogleRetornoBanner');if(b)b.style.display='none';['connClientId_google_ads','connClientSecret_google_ads','connRefresh_google_ads'].forEach(function(id){var el=document.getElementById(id);if(el){el.value='';if(el.dataset){el.dataset.salvoId='';el.dataset.ultimoSalvo='';}}});var hint=document.getElementById('vtGoogleCredHint');if(hint)hint.innerHTML='Credencial limpa. Cole Client ID e Secret novos, do mesmo cliente, e clique em Conectar com Google.';toast(r.ok?'Credencial Google limpa ✅ Cole ID+Secret novos.':'Não limpou: '+(r.erro||'tente de novo'));vtConnStatus();});}
 function vtConnDesconectar(servico){vtConnApi('POST',{acao:'desconectar',servico:servico}).then(function(){
  if(servico==='google_ads'){try{localStorage.removeItem('vendetudo_google_status');sessionStorage.removeItem('vendetudo_google_retorno');}catch(e){}
   window._vtGoogleStatusHtml='Não conectado';var gs=document.getElementById('admGoogleStatus');if(gs)gs.innerHTML='Não conectado';
