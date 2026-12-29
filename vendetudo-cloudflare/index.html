@@ -360,7 +360,7 @@ img,video{max-width:100%}
  </div><p class="mut" style="text-align:center;margin-top:16px">Verba de anúncio (Meta/Google) é separada e paga pelo cliente na conta dele.</p></div>
 
 
- <div class="sec" id="seguranca"><h2>Segurança para vender sem dor de cabeça</h2><p class="sub">Proteções aplicadas ao nosso sistema: acesso blindado, privacidade LGPD, backup testado e desempenho no celular.</p>
+ <div class="sec" id="seguranca"><h2>Segurança para vender sem dor de cabeça</h2><p class="sub">Proteções aplicadas ao nosso sistema: acesso blindado, privacidade LGPD, backup via Telegram e desempenho no celular.</p>
  <div class="secstatus">
  <div class="secitem"><span class="badge b-ok">ATIVO</span><h3 style="margin-top:10px">Cloudflare anti-bot</h3><p>Camada anti-bot e proteção contra abuso na borda, com verificação humana quando necessário.</p></div>
  <div class="secitem"><span class="badge b-ok">HTTPS</span><h3 style="margin-top:10px">Login protegido</h3><p>HTTPS, Cloudflare Turnstile no login/cadastro, painel sem sessão bloqueado e erro genérico, sem versão exposta.</p></div>
@@ -913,7 +913,7 @@ img,video{max-width:100%}
 <p><span class="statusdot"></span><b>Atualizações</b> — versão atual, próxima janela programada</p>
 <p><span class="statusdot"></span><b>Backup</b> — último backup hoje, retenção de 30 dias</p>
 <p><span class="statusdot"></span><b>Fiscal</b> — regras acompanhadas pela plataforma; emissão real só na produção credenciada</p>
-<p><button class="btn2" onclick="toast('Backup iniciado no servidor')">Testar backup</button>
+<p><button class="btn2" onclick="secBackupTestar('cli')">Testar backup agora</button>
 <button class="btn2" onclick="toast('Nenhuma atualização pendente')">Verificar atualizações</button></p></div>
 <div class="card"><h3>Onboarding e treinamento</h3>
 <label class="checkrow"><input type="checkbox" checked onchange="infraCheck('cli')"> <span><b>Configuração inicial</b> — marca, domínio e planos</span></label>
@@ -1257,7 +1257,7 @@ img,video{max-width:100%}
 <p><span class="statusdot"></span><b>Atualizações</b> — versão atual, próxima janela programada</p>
 <p><span class="statusdot"></span><b>Backup</b> — último backup hoje, retenção de 30 dias</p>
 <p><span class="statusdot"></span><b>Fiscal</b> — regras acompanhadas pela plataforma; emissão real só na produção credenciada</p>
-<p><button class="btn2" onclick="toast('Backup iniciado no servidor')">Testar backup</button>
+<p><button class="btn2" onclick="secBackupTestar('adm')">Testar backup agora</button>
 <button class="btn2" onclick="toast('Nenhuma atualização pendente')">Verificar atualizações</button></p></div>
 <div class="card"><h3>Onboarding e treinamento</h3>
 <label class="checkrow"><input type="checkbox" checked onchange="infraCheck('adm')"> <span><b>Configuração inicial</b> — marca, domínio e planos</span></label>
@@ -1748,7 +1748,7 @@ function secRender(prefix){
  +'<div class="card"><h3>Headers de segurança</h3><p class="mut">Configuração pronta para Cloudflare/servidor na produção.</p><div class="headerlist">Strict-Transport-Security: max-age=31536000; includeSubDomains; preload\nContent-Security-Policy: default-src \'self\'; frame-ancestors \'none\'; base-uri \'self\'\nX-Content-Type-Options: nosniff\nReferrer-Policy: strict-origin-when-cross-origin\nPermissions-Policy: camera=(), microphone=(), geolocation=()\nX-Frame-Options: DENY\nCross-Origin-Opener-Policy: same-origin</div></div>'
  +'<div class="card"><h3>Cookies e LGPD</h3><p class="mut">'+esc(secCookieResumo())+'</p><div class="actions"><button class="btn" onclick="cookieSalvar(\'aceitar\')">Aceitar todos</button><button class="btn2" onclick="cookieSalvar(\'recusar\')">Recusar opcionais</button><button class="btn2" onclick="cookieAbrirConfig()">Configurar</button></div></div>'
  +'<div class="card"><h3>Painel blindado</h3><p class="mut" id="'+prefix+'SecRateStatus">Rate-limit no servidor: 8 falhas por IP bloqueiam por 15 minutos.</p>'+(adm?'<div id="admTotpBox"><p class="mut">2FA (autenticador): <b id="admTotpStatus">carregando…</b></p><div class="actions"><button class="btn2" onclick="secTotpGerar()">Gerar segredo</button></div><div id="admTotpGerado" style="margin-top:12px"></div><label>Código do autenticador</label><input id="admTotpCodigo" class="codeinput" inputmode="numeric" maxlength="6" autocomplete="one-time-code"><div class="actions"><button class="btn" onclick="secTotpAtivar()">Ativar 2FA</button><button class="btn2" onclick="secTotpDesativar()">Desativar 2FA</button></div></div>':'')+'</div>'
- +'<div class="card"><h3>Backup verificado</h3><p class="mut">'+(backup?('Última verificação: '+esc(new Date(backup.quando).toLocaleString('pt-BR'))+' · '+backup.chaves+' grupo(s) de dados · integridade conferida.'):'Ainda não testado neste aparelho.')+'</p><div class="actions"><button class="btn" onclick="secBackupTestar(\''+prefix+'\')">Testar backup agora</button></div><div id="'+prefix+'SecBackupResultado" style="margin-top:12px"></div></div>'
+ +'<div class="card"><h3>Backup</h3><p class="mut">'+(backup&&backup.enviado_telegram?('Último envio real no Telegram: '+esc(new Date(backup.quando).toLocaleString('pt-BR'))+' · '+backup.chaves+' grupo(s) de dados.'):'Ainda não enviado. Conecte o Telegram (ADM → Infraestrutura) ou baixe o arquivo.')+'</p><div class="actions"><button class="btn" onclick="secBackupTestar(\''+prefix+'\')">Testar backup agora</button></div><div id="'+prefix+'SecBackupResultado" style="margin-top:12px"></div></div>'
  +'<div class="card"><h3>Velocidade no celular</h3><p class="mut">Layout leve, imagens limitadas, botões de toque grandes e sem rolagem lateral. '+(vel?('Última medição local: '+vel.ms+' ms para montar a tela.'):'')+'</p><div class="actions"><button class="btn2" onclick="secVelocidadeTestar(\''+prefix+'\')">Medir agora</button></div><div id="'+prefix+'SecVelocidadeResultado" style="margin-top:12px"></div></div>'
  +'<div class="card"><h3>SEO local — Poços e região</h3><label>Cidade/região</label><input id="'+prefix+'SecSeoCidade" value="'+esc(seo.cidade)+'"><label>Termos principais</label><input id="'+prefix+'SecSeoTermos" value="'+esc(seo.termos)+'"><p class="mut">Título, descrição, dados estruturados, empresas, cupons e vitrine preparados para busca local.</p><div class="actions"><button class="btn" onclick="secSeoSalvar(\''+prefix+'\')">Salvar SEO local</button></div></div>'
  +'</div>'
@@ -1791,23 +1791,35 @@ async function secTotpDesativar(){
 function secRenderAmbos(){secRender('cli');secRender('adm');}
 function secRateResetDemo(){secRateSucesso('cliente');secRateSucesso('adm');secLog('Rate-limit','Bloqueio limpo manualmente');secRenderAmbos();toast('Bloqueio limpo');}
 function secLogsLimpar(){secSet('vendetudo_sec_logs',[]);secRenderAmbos();toast('Logs limpos');}
-function secBackupTestar(prefix){
+function secBackupSnapshot(){
  var snapshot={},chaves=0;
- for(var i=0;i<localStorage.length;i++){
-  var k=localStorage.key(i);
-  if(k&&k.indexOf('vendetudo')===0||k==='tudoemum'){snapshot[k]=localStorage.getItem(k);chaves++;}
+ for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);
+  if(!k||!(k.indexOf('vendetudo')===0||k==='tudoemum'))continue;
+  if(/token|senha|secret|password/i.test(k))continue;
+  snapshot[k]=localStorage.getItem(k);chaves++;}
+ return {snapshot:snapshot,chaves:chaves,texto:JSON.stringify({gerado_em:new Date().toISOString(),origem:'VendeTudo',dados:snapshot},null,2)};
+}
+function secBackupBaixar(){
+ var b=secBackupSnapshot();var a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([b.texto],{type:'application/json'}));
+ a.download='backup-vendetudo-'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.json';a.click();
+ setTimeout(function(){URL.revokeObjectURL(a.href);},2000);toast('Arquivo de backup baixado ✅');
+}
+async function secBackupTestar(prefix){
+ var b=secBackupSnapshot();var el=$(prefix+'SecBackupResultado');
+ if(el)el.innerHTML='<div class="mut">Enviando backup de verdade no Telegram…</div>';
+ var d=null;
+ try{var r=await fetch('/api/conexoes',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+vtApiToken()},body:JSON.stringify({acao:'backup_telegram',snapshot:b.texto,chaves:b.chaves})});d=await r.json().catch(function(){return null;});}catch(e){}
+ if(d&&d.ok){
+  secSet('vendetudo_sec_backup',{quando:new Date().toISOString(),chaves:b.chaves,bytes:b.texto.length,enviado_telegram:true});
+  secLog('Backup','Backup enviado no Telegram ('+b.chaves+' grupos)');
+  if(el)el.innerHTML='<div class="okbox" style="display:block"><b>Backup enviado no Telegram ✅</b><br>'+b.chaves+' grupo(s) de dados enviados agora.</div>';
+  toast('Backup enviado no Telegram ✅');return;
  }
- var texto=JSON.stringify(snapshot),hash=secSha256(texto),ok=false;
- try{ok=secSha256(JSON.stringify(JSON.parse(texto)))===hash;}catch(e){}
- var dados={quando:new Date().toISOString(),chaves:chaves,bytes:texto.length,integridade:ok};
- secSet('vendetudo_sec_backup',dados);
- secLog('Backup','Verificação de backup '+(ok?'aprovado':'reprovado')+' ('+chaves+' grupos)');
- var el=$(prefix+'SecBackupResultado');
- if(el)el.innerHTML='<div class="'+(ok?'okbox':'errorbox')+'" style="display:block"><b>Backup '+(ok?'testado e íntegro':'com falha')+'.</b><br>'+chaves+' grupo(s) de dados conferidos neste aparelho. Produção: cópia automática fora do servidor e restauração periódica.</div>';
- secRenderAmbos();
- var el2=$(prefix+'SecBackupResultado');
- if(el2)el2.innerHTML='<div class="'+(ok?'okbox':'errorbox')+'" style="display:block"><b>Backup '+(ok?'testado e íntegro':'com falha')+'.</b><br>'+chaves+' grupo(s) de dados conferidos neste aparelho.</div>';
- toast(ok?'Backup verificado e íntegro':'Falha na verificação de backup');
+ var erro=(d&&d.erro)?d.erro:'Backend indisponível nesta sessão.';
+ secLog('Backup','Backup NÃO enviado: '+erro);
+ if(el)el.innerHTML='<div class="errorbox" style="display:block"><b>Backup não enviado.</b><br>'+esc(erro)+'<br>Conecte o Telegram em <b>ADM → Infraestrutura → Backup Telegram</b> (bot token + chat id) e teste de novo — ou baixe o arquivo agora.<br><br><button class="btn" onclick="secBackupBaixar()">Baixar arquivo de backup</button></div>';
+ toast('Backup não enviado: '+erro);
 }
 function secVelocidadeTestar(prefix){
  var inicio=performance.now();
@@ -2691,6 +2703,11 @@ document.addEventListener('DOMContentLoaded',function(){crmRenderAll();simRender
 /* ===== Diagnóstico e Entrega (agência) ===== */
 function agGet(){try{return JSON.parse(localStorage.getItem('vendetudo_agencia_v1')||'null')||{empresa:'Empresa Exemplo',cidade:'Poços de Caldas/MG',notas:{site:62,instagram:48,google:71,concorrentes:55,anuncios:40},ev:{site:'Site abre no celular, sem botão WhatsApp visível',instagram:'Perfil ativo, pouca constância de posts',google:'Avaliações boas, respostas irregulares',concorrentes:'Concorrentes anunciando na região',anuncios:'Sem campanha ativa conferida'},verif:{site:true,instagram:true,google:true,concorrentes:false,anuncios:false},revisado:false,linkAtivo:false,briefing:'Objetivo: mais pedidos no WhatsApp. Público: bairro e cidade.',calendario:['Seg: bastidores','Qua: oferta','Sex: depoimento'],tarefas:[['Briefing',true],['Calendário editorial',true],['Artes da semana',false],['Vídeo Reels',false]],resultados:'',mostrar:{alcance:true,leads:true,vendas:true,custo:false},cotas:{clientes:10,diagnosticos:20,empresas:30,textos:100,artes:60,narracoes:20,videos:12,ia_dia:200},trial48:false};}catch(_){return{};}}
 function agSet(d){localStorage.setItem('vendetudo_agencia_v1',JSON.stringify(d));}
+function agSlug(d){return String((d&&d.empresa)||'empresa').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'empresa';}
+function agLinkUrl(d){return 'https://vendetudo-bi8.pages.dev/?apresentacao='+agSlug(d);}
+function agSnapshot(d){return {empresa:d.empresa,cidade:d.cidade,notas:d.notas,ev:d.ev,verif:d.verif,briefing:d.briefing,resultados:d.resultados,mostrar:d.mostrar,revisado:!!d.revisado,atualizado:new Date().toISOString()};}
+async function agPublicar(d){try{var r=await vtApi('/api/apresentacao',{method:'POST',body:{slug:agSlug(d),ativo:!!d.linkAtivo,dados:agSnapshot(d)}});return !!(r&&r.data&&r.data.ok);}catch(e){return false;}}
+async function agCopiarLink(){var url=agLinkUrl(agGet());try{await navigator.clipboard.writeText(url);toast('Link da apresentação copiado ✅');}catch(e){var t=document.createElement('textarea');t.value=url;document.body.appendChild(t);t.select();try{document.execCommand('copy');toast('Link da apresentação copiado ✅');}catch(_){toast(url);}t.remove();}}
 var agFrentes=[['site','Site'],['instagram','Instagram'],['google','Google / avaliações'],['concorrentes','Concorrentes'],['anuncios','Anúncios']];
 function agRender(root,adm){
  var el=$(root);if(!el)return;var d=agGet();var pre=adm?'admAg':'cliAg';
@@ -2710,9 +2727,12 @@ function agRender(root,adm){
  h+='<p class="mut">Frente sem conferência aparece como <b>não verificado</b> para o cliente. Nada é enviado sem revisão.</p></div>';
  h+='<div class="card"><h3>2) Apresentação e planejamento</h3>';
  h+='<p class="mut">Prévia gerada do diagnóstico revisado: nota '+media+'/100, pontos fortes, correções e plano de 30 dias.</p>';
- h+='<p>Link público (sem login): <b>vendetudo.site/apresentacao/'+esc(d.empresa.toLowerCase().replace(/[^a-z0-9]+/g,'-'))+'</b> — '+(d.linkAtivo?'<span class="badge b-ok">ativo</span>':'<span class="badge b-off">desativado</span>')+'</p>';
+ var agUrl=agLinkUrl(d);
+ h+='<p>Link público (sem login): <a href="'+esc(agUrl)+'" target="_blank" rel="noopener"><b>'+esc(agUrl)+'</b></a> — '+(d.linkAtivo?'<span class="badge b-ok">ativo</span>':'<span class="badge b-off">desativado</span>')+'</p>';
  h+='<p><button class="btn" onclick="agLink('+(adm)+')">'+(d.linkAtivo?'Desativar link':'Ativar link')+'</button> ';
- h+='<button class="btn2" onclick="toast(\'PDF da versão revisada\')">Baixar PDF</button></p>';
+ h+='<button class="btn2" onclick="agCopiarLink()">Copiar link</button> ';
+ h+='<button class="btn2" onclick="window.open(agLinkUrl(agGet()),\'_blank\',\'noopener\')">Abrir apresentação</button> ';
+ h+='<button class="btn2" onclick="window.print()">Baixar PDF</button></p>';
  h+='<p class="mut">O cliente vê <b>só a versão revisada</b>'+(d.revisado?'':' — revise o diagnóstico para liberar')+'.</p></div>';
  h+='<div class="card"><h3>3) Jornada do cliente fechado</h3>';
  h+='<label>Briefing</label><textarea id="'+pre+'Briefing" rows="3">'+esc(d.briefing)+'</textarea>';
@@ -2725,7 +2745,7 @@ function agRender(root,adm){
  h+='<label>Importar exportação de anúncios (cole o texto)</label><textarea id="'+pre+'Imp" rows="3" placeholder="Ex.: Alcance 12.400 · Cliques 830 · Leads 96 · Vendas 31">'+esc(d.resultados)+'</textarea>';
  h+='<p><button class="btn2" onclick="toast(\'Print enviado para conferência dos números\')">Enviar print</button> ';
  h+='<button class="btn" onclick="agImportar(\''+pre+'\','+adm+')">Importar e montar painel</button></p>';
- h+='<p><b>Painel de resultados por link:</b> vendetudo.site/resultados/'+esc(d.empresa.toLowerCase().replace(/[^a-z0-9]+/g,'-'))+'</p>';
+ h+='<p><b>Painel de resultados por link:</b> '+esc(agLinkUrl(d))+'#resultados</p>';
  ['alcance','leads','vendas','custo'].forEach(function(k){h+='<label><input type="checkbox" '+(d.mostrar[k]?'checked':'')+' onchange="agMostrar(\''+k+'\',this.checked,'+adm+')" style="width:auto"> Cliente vê: '+k+'</label><br>';});
  if(d.resultados)h+='<p class="mut">Importado: '+esc(d.resultados)+'</p>';
  h+='</div>';
@@ -2740,8 +2760,8 @@ function agRender(root,adm){
  el.innerHTML=h;
 }
 function agSalvar(pre,adm){var d=agGet();d.empresa=$(pre+'Empresa').value.trim()||d.empresa;d.cidade=$(pre+'Cidade').value.trim();agFrentes.forEach(function(f){d.notas[f[0]]=Math.max(0,Math.min(100,Number($(pre+'Nota_'+f[0]).value||0)));d.ev[f[0]]=$(pre+'Ev_'+f[0]).value.trim();d.verif[f[0]]=$(pre+'Ver_'+f[0]).checked;});d.revisado=false;agSet(d);agRenderAmbos();toast('Diagnóstico salvo — revise antes de enviar');}
-function agRevisar(pre,adm){agSalvar(pre,adm);var d=agGet();d.revisado=true;agSet(d);agRenderAmbos();toast('Versão revisada aprovada para o cliente ver');}
-function agLink(adm){var d=agGet();if(!d.revisado&&!d.linkAtivo){toast('Revise o diagnóstico antes de ativar o link');return;}d.linkAtivo=!d.linkAtivo;agSet(d);agRenderAmbos();toast(d.linkAtivo?'Link da apresentação ativo ':'Link desativado');}
+async function agRevisar(pre,adm){agSalvar(pre,adm);var d=agGet();d.revisado=true;agSet(d);agRenderAmbos();if(d.linkAtivo)await agPublicar(d);toast('Versão revisada aprovada para o cliente ver');}
+async function agLink(adm){var d=agGet();if(!d.revisado&&!d.linkAtivo){toast('Revise o diagnóstico antes de ativar o link');return;}d.linkAtivo=!d.linkAtivo;agSet(d);agRenderAmbos();var ok=await agPublicar(d);toast(d.linkAtivo?(ok?'Link da apresentação ativo e publicado ✅':'Link ativo neste aparelho — entre na conta para publicar no backend'):'Link desativado');}
 function agGerar(pre){$(pre+'Gerado').innerHTML='<b>Legenda:</b> Seu negócio merece ser visto. Chama no WhatsApp e pede o seu.<br><b>Roteiro Reels (15s):</b> problema → bastidores → oferta → chama no WhatsApp.';}
 function agTarefa(i,v,adm){var d=agGet();d.tarefas[i][1]=v;agSet(d);}
 function agSalvarJornada(pre,adm){var d=agGet();d.briefing=$(pre+'Briefing').value.trim();agSet(d);toast('Jornada salva');}
@@ -3101,7 +3121,7 @@ function vtInjetarConexoes(){
   +'<div class="card" style="margin-top:12px"><h3>Backup Telegram de 1 em 1 hora</h3><p class="mut">Configure bot token + chat id acima. Envio manual agora ou cron externo horário chamando <span class="code">/api/conexoes?cron=backup</span> com header x-cron-secret (CRON_SECRET no Cloudflare). Sem token do Patrick, nada é enviado.</p><p><button class="btn" onclick="vtBackupTelegram()">Enviar backup agora</button></p></div>';
   ['ecommerce','marketplaces','open_finance','api_rest','mcp','telegram'].forEach(function(s){vtConnForm(s,'vtConn_'+s);});}
 }
-function vtBackupTelegram(){vtConnApi('POST',{acao:'backup_telegram'}).then(function(d){toast(d.ok?'Backup enviado no Telegram ✅':('Backup não enviado: '+(d.erro||'')));});}
+function vtBackupTelegram(){secBackupTestar('adm');}
 /* infraConectar antigo fingia conectado: agora abre formulário real */
 var _infraOld=window.infraConectar;
 window.infraConectar=function(prefix,i,nome){var mapa=['ecommerce','marketplaces','open_finance','api_rest','mcp'];var s=mapa[i];vtInjetarConexoes();var el=document.getElementById('vtConn_'+s);if(el){el.scrollIntoView({behavior:'smooth'});toast('Preencha a credencial de '+nome+' — status só vira conectado após teste real.');}else toast('Abra Infraestrutura no ADM para conectar '+nome);};
@@ -3161,7 +3181,29 @@ window.lojaAdmRender=function(){var box=document.getElementById('admLojaLinks');
  box.innerHTML=admClientes().map(function(c){var slug=lojaSlugify(c.empresa);var loja=location.origin+location.pathname+'?loja='+slug;var agenda=location.origin+location.pathname+'?agenda='+slug;
  return '<div class="admlojalink"><div><b>'+esc(c.empresa)+'</b><br><a href="'+loja+'" target="_blank" rel="noopener">'+esc(loja)+'</a><br><a href="'+agenda+'" target="_blank" rel="noopener">'+esc(agenda)+'</a></div>'
  +'<span><button class="btn2 mini" onclick="lojaCopiarTexto(\''+loja+'\',\'Link da loja copiado\')">Copiar loja</button> <button class="btn2 mini" onclick="lojaCopiarTexto(\''+agenda+'\',\'Link da agenda copiado\')">Copiar agenda</button></span></div>';}).join('');};
-(function(){var q=new URLSearchParams(location.search);var loja=q.get('loja'),agenda=q.get('agenda');if(!loja&&!agenda)return;
+(function(){var q=new URLSearchParams(location.search);var loja=q.get('loja'),agenda=q.get('agenda'),apres=q.get('apresentacao');
+ if(apres){document.addEventListener('DOMContentLoaded',async function(){
+  var dados=null,ativo=false;
+  try{var r=await fetch('/api/apresentacao?slug='+encodeURIComponent(apres));var j=await r.json();if(j&&j.ok){dados=j.dados;ativo=true;}}catch(e){}
+  if(!dados){try{var loc=JSON.parse(localStorage.getItem('vendetudo_agencia_v1')||'null');if(loc&&loc.linkAtivo&&loc.revisado&&agSlug(loc)===apres){dados=loc;ativo=true;}}catch(e){}}
+  if(!dados||!ativo){document.body.innerHTML='<main style="font-family:system-ui;max-width:720px;margin:40px auto;padding:24px;text-align:center"><h1>Apresentação indisponível</h1><p>Este link está desativado ou ainda não foi publicado. Peça um novo link para a empresa.</p><p><small>Feito com VendeTudo</small></p></main>';return;}
+  var fr=[['site','Site'],['instagram','Instagram'],['google','Google / avaliações'],['concorrentes','Concorrentes'],['anuncios','Anúncios']];
+  var notas=dados.notas||{},ev=dados.ev||{},ver=dados.verif||{};
+  var media=Math.round(fr.reduce(function(a,f){return a+Number(notas[f[0]]||0);},0)/5);
+  var fortes=fr.filter(function(f){return Number(notas[f[0]]||0)>=60;}),corrigir=fr.filter(function(f){return Number(notas[f[0]]||0)<60;});
+  var h='<main style="font-family:system-ui;max-width:820px;margin:0 auto;padding:28px 20px 48px;color:#0f172a"><p style="color:#059669;font-weight:700">VendeTudo · Diagnóstico e Entrega</p>';
+  h+='<h1 style="font-size:34px;margin:8px 0">'+esc(dados.empresa||'Empresa')+'</h1><p style="color:#64748b">'+esc(dados.cidade||'')+' · apresentação revisada, sem login</p>';
+  h+='<section style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:18px;padding:22px;margin:20px 0"><h2>Nota geral: '+media+'/100</h2><div style="height:14px;background:#e2e8f0;border-radius:99px"><div style="height:14px;width:'+media+'%;background:linear-gradient(90deg,#059669,#0284c7);border-radius:99px"></div></div></section>';
+  h+='<h2>Diagnóstico por frente</h2>'+fr.map(function(f){var n=Number(notas[f[0]]||0);return '<section style="border:1px solid #e2e8f0;border-radius:14px;padding:16px;margin:10px 0"><b>'+f[1]+' — '+n+'/100</b> <small>'+(ver[f[0]]?'verificado':'não verificado')+'</small><div style="height:10px;background:#e2e8f0;border-radius:99px;margin:8px 0"><div style="height:10px;width:'+n+'%;background:linear-gradient(90deg,#059669,#0284c7);border-radius:99px"></div></div><p>'+esc(ev[f[0]]||'')+'</p></section>';}).join('');
+  h+='<h2>Pontos fortes</h2><ul>'+(fortes.length?fortes.map(function(f){return '<li><b>'+f[1]+' ('+Number(notas[f[0]]||0)+'/100):</b> '+esc(ev[f[0]]||'')+'</li>';}).join(''):'<li>Base para construir: frentes mapeadas e plano definido.</li>')+'</ul>';
+  h+='<h2>Correções prioritárias</h2><ul>'+(corrigir.length?corrigir.map(function(f){return '<li><b>'+f[1]+' ('+Number(notas[f[0]]||0)+'/100):</b> '+esc(ev[f[0]]||'Melhorar esta frente.')+'</li>';}).join(''):'<li>Manter constância e medir resultados toda semana.</li>')+'</ul>';
+  h+='<h2>Plano de 30 dias</h2><ol><li><b>Semana 1:</b> corrigir o básico das frentes mais fracas e deixar WhatsApp visível.</li><li><b>Semana 2:</b> conteúdo e avaliações: constância, respostas e prova social.</li><li><b>Semana 3:</b> campanha local Meta/Google com orçamento controlado e página de captura.</li><li><b>Semana 4:</b> medir leads/vendas, ajustar oferta e repetir o que funcionou.</li></ol>';
+  if(dados.briefing)h+='<h2>Objetivo</h2><p>'+esc(dados.briefing)+'</p>';
+  if(dados.resultados)h+='<h2 id="resultados">Resultados</h2><p>'+esc(dados.resultados)+'</p>';
+  h+='<p style="margin-top:32px"><small>Feito com VendeTudo · diagnóstico revisado antes do envio</small></p></main>';
+  document.title='Apresentação — '+(dados.empresa||'Empresa');document.body.innerHTML=h;
+ });return;}
+ if(!loja&&!agenda)return;
  document.addEventListener('DOMContentLoaded',function(){var nome=(loja||agenda).replace(/-/g,' ');
   document.body.innerHTML='<main style="font-family:system-ui;max-width:720px;margin:40px auto;padding:24px"><h1>'+esc(nome)+'</h1>'
   +(loja?'<p>Vitrine da loja. Peça pelo WhatsApp da empresa.</p><p><a href="https://wa.me/?text='+encodeURIComponent('Olá! Vim pela loja '+nome)+'">Pedir no WhatsApp</a></p>'
