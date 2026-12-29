@@ -152,12 +152,12 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
     <div class="tabs">
       <button id="tab-login" onclick="abrirAuth('login')">Entrar</button>
       <button id="tab-cadastro" onclick="abrirAuth('cadastro')">Criar conta</button>
-      <button id="tab-adm" onclick="abrirAuth('adm')">ADM</button>
     </div>
     <div id="auth-msg" class="msg"></div>
     <form id="form-login" onsubmit="return enviarAuth(event,'login')">
-      <div class="f"><label>E-mail</label><input name="email" type="email" required autocomplete="email"></div>
+      <div class="f"><label>E-mail ou usuário</label><input name="email" type="text" required autocomplete="username" placeholder="seu@email.com"></div>
       <div class="f"><label>Senha</label><input name="senha" type="password" required autocomplete="current-password"></div>
+      <div class="f hidden" id="adm-2fa-box"><label>Código 2FA (6 dígitos)</label><input name="codigo" inputmode="numeric" maxlength="6" placeholder="000000"></div>
       <button class="btn" style="width:100%">Entrar</button>
       <p style="text-align:center;font-size:13px"><a href="#" onclick="return recuperar(event)">Esqueci minha senha</a></p>
     </form>
@@ -168,12 +168,6 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
       <div class="f"><label>E-mail</label><input name="email" type="email" required autocomplete="email"></div>
       <div class="f"><label>Senha (mín. 8 caracteres)</label><input name="senha" type="password" required minlength="8" autocomplete="new-password"></div>
       <button class="btn" style="width:100%">Criar conta grátis</button>
-    </form>
-    <form id="form-adm" class="hidden" onsubmit="return enviarAuth(event,'adm')">
-      <div class="f"><label>Usuário ADM</label><input name="usuario" required autocomplete="username"></div>
-      <div class="f"><label>Senha ADM</label><input name="senha" type="password" required autocomplete="current-password"></div>
-      <div class="f hidden" id="adm-2fa-box"><label>Código 2FA (6 dígitos)</label><input name="codigo" inputmode="numeric" maxlength="6" placeholder="000000"></div>
-      <button class="btn" style="width:100%">Entrar como ADM</button>
     </form>
     <button class="btn sec" style="width:100%;margin-top:10px" onclick="entrarDemo()">Entrar em demonstração (sem conta)</button>
     <p style="text-align:center;font-size:13px"><a href="#" onclick="voltarLanding();return false">← Voltar</a></p>
@@ -454,11 +448,11 @@ async function api(caminho,opcoes={}){
   return d;
 }
 function voltarLanding(){$("auth").classList.add("hidden");$("app").classList.add("hidden");$("landing").classList.remove("hidden");}
-function abrirAuth(qual){$("landing").classList.add("hidden");$("app").classList.add("hidden");$("auth").classList.remove("hidden");
-  for(const t of["login","cadastro","adm"]){$("form-"+t).classList.toggle("hidden",t!==qual);$("tab-"+t).classList.toggle("on",t===qual);}}
+function abrirAuth(qual){if(!["login","cadastro"].includes(qual))qual="login";$("landing").classList.add("hidden");$("app").classList.add("hidden");$("auth").classList.remove("hidden");
+  for(const t of["login","cadastro"]){$("form-"+t).classList.toggle("hidden",t!==qual);$("tab-"+t).classList.toggle("on",t===qual);}}
 async function enviarAuth(ev,acao){ev.preventDefault();const f=ev.target;const dados=Object.fromEntries(new FormData(f).entries());
   try{
-    if(acao==="adm"&&desafio2fa&&dados.codigo){
+    if(acao==="login"&&desafio2fa&&dados.codigo){
       const d=await api("/api/auth",{method:"POST",body:JSON.stringify({acao:"adm_2fa",desafio:desafio2fa,codigo:dados.codigo})});
       if(!d.ok)throw new Error(d.erro||"Código inválido.");return entrar(d);
     }
