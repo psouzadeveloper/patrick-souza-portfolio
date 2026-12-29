@@ -246,6 +246,7 @@ function validarCampanha(b) {
   return { plataforma, nome, objetivo, orcamento,
     publico: limparTexto(b.publico, 300), local: limparTexto(b.local, 160),
     palavras: limparTexto(b.palavras_chave, 500), url: limparTexto(b.url_destino, 300),
+    texto_anuncio: limparTexto(b.texto_anuncio, 600),
     idade_min: idadeMin, idade_max: idadeMax };
 }
 async function metaListar(env, sessao) {
@@ -282,7 +283,7 @@ async function metaCriar(env, sessao, v) {
   if (!r.ok) return { ok: false, erro: "Meta recusou criar a campanha: " + r.erro };
   const id = String(r.d.id);
   await adsMetaSalvar(env, sessao, "meta", id, { objetivo: OBJETIVO_ROTULO[v.objetivo],
-    orcamento_diario: v.orcamento, publico: v.publico, local: v.local, criado_em: new Date().toISOString() });
+    orcamento_diario: v.orcamento, publico: v.publico, local: v.local, texto_anuncio: v.texto_anuncio, criado_em: new Date().toISOString() });
   // Conjunto pausado com o público (idade + Brasil). Cidade/raio fino e criativo
   // dependem de Página/pixel: se a Meta recusar, a campanha fica criada e avisamos.
   const otimizacao = { trafego:"LINK_CLICKS", engajamento:"POST_ENGAGEMENT", reconhecimento:"REACH",
@@ -373,7 +374,7 @@ async function googleCriar(env, sessao, v) {
   const res = camp.d.results?.[0]?.resourceName || "";
   const id = res.split("/").pop();
   await adsMetaSalvar(env, sessao, "google", id, { objetivo: OBJETIVO_ROTULO[v.objetivo],
-    orcamento_diario: v.orcamento, publico: v.publico, local: v.local, criado_em: new Date().toISOString() });
+    orcamento_diario: v.orcamento, publico: v.publico, local: v.local, texto_anuncio: v.texto_anuncio, criado_em: new Date().toISOString() });
   // Grupo pausado + palavras-chave do público/palavras informadas (best effort).
   let aviso = "Campanha criada PAUSADA no Google Ads. Nada foi gasto; falta o anúncio antes de ativar.";
   const grupo = await googleAdsFetch(g.cfg, `/customers/${cid}/adGroups:mutate`, { operations: [{ create: {
