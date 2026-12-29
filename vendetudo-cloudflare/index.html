@@ -3117,7 +3117,7 @@ document.addEventListener('click',function(ev){
 </script><script>
 /* ===== Correções ADM 28/12: conexões reais, prospecção IA, landing captura, loja/agenda, PDV foto, white label, integrações, backup Telegram ===== */
 function vtConnApi(metodo,body){return fetch('/api/conexoes',{method:metodo,headers:{'content-type':'application/json',authorization:'Bearer '+vtApiToken()},body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().catch(function(){return{ok:false,erro:'Resposta inválida'};});}).catch(function(){return{ok:false,erro:'Backend indisponível — entre pelo link Cloudflare com sessão ADM.'};});}
-var VT_SERVICOS={meta_ads:['Meta Ads','Conta de anúncios (act_...)','Token de acesso Meta'],google_ads:['Google Ads','Customer ID','OAuth Google'],meta_api:['API Meta (automação)','Página/Instagram ID','Token Meta'],ecommerce:['E-commerce','Loja/conta','Chave/token'],marketplaces:['Marketplaces','Conta','Chave/token'],open_finance:['Open Finance','Instituição/conta','Chave/token'],api_rest:['API REST','Nome da API','Chave/token'],mcp:['MCP','Servidor MCP','Chave/token'],telegram:['Backup Telegram (1h)','Chat ID','Bot token']};
+var VT_SERVICOS={meta_ads:['Meta Ads','Conta de anúncios (act_...)','Token de acesso Meta'],google_ads:['Google Ads','Customer ID','OAuth Google'],google_places:['Google Places','Places API (New)','Chave Places API'],meta_api:['API Meta (automação)','Página/Instagram ID','Token Meta'],ecommerce:['E-commerce','Loja/conta','Chave/token'],marketplaces:['Marketplaces','Conta','Chave/token'],open_finance:['Open Finance','Instituição/conta','Chave/token'],api_rest:['API REST','Nome da API','Chave/token'],mcp:['MCP','Servidor MCP','Chave/token'],telegram:['Backup Telegram (1h)','Chat ID','Bot token']};
 function vtGoogleStatusCache(){
  var cache=null;try{cache=JSON.parse(localStorage.getItem('vendetudo_google_status')||'null');}catch(e){}
  if(cache&&cache.html){window._vtGoogleStatusHtml=cache.html;
@@ -3568,5 +3568,347 @@ document.addEventListener('DOMContentLoaded',function(){
  document.querySelectorAll('button').forEach(function(b){if(b.textContent.trim()==='Entrar no sistema'){var adm=!!b.closest('#adm-whitelabel');b.onclick=function(){wlEntrar(adm?'adm':'cli');};}});
  vtInjetarConexoes();vtProInjetar();if(window.lojaAdmRender)lojaAdmRender();
 });
+/* ===== Prospecção Inteligente (Marketing): Google Places + Meta oficial =====
+   Sem lista de seguidores, sem scraping com login, sem spam/blast.
+   Contato 1 a 1 manual; seguidor só vira lead com opt-in dele. */
+var _vtPro={cli:[],adm:[]};
+var _vtProComent={cli:{},adm:{}};
+function vtProUfs(sel){var ufs=['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
+ return ufs.map(function(u){return '<option'+(u===sel?' selected':'')+'>'+u+'</option>';}).join('');}
+function vtProHtml(p){
+ var adm=p==='adm';
+ var msgSalva='';try{msgSalva=localStorage.getItem('vendetudo_pro_msg_'+p)||'';}catch(e){}
+ if(!msgSalva)msgSalva='Olá, {empresa}! Vi vocês em {cidade} e montei uma prévia gratuita de {oferta}. Posso te mandar pra olhar, sem compromisso? Se não quiser, é só responder SAIR.';
+ return '<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;background:linear-gradient(90deg,#F5F3FF,#ECFEFF);border:1px solid #DDD6FE;border-radius:18px;padding:18px 20px;margin-bottom:16px">'+'<svg width="58" height="58" viewBox="0 0 96 96" aria-hidden="true" style="flex:none"><defs><linearGradient id="prospectaAiG'+p+'" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7C3AED"/><stop offset="1" stop-color="#06B6D4"/></linearGradient></defs><rect x="4" y="4" width="88" height="88" rx="24" fill="#0B1220"/><rect x="27" y="27" width="13" height="50" rx="4" fill="url(#prospectaAiG'+p+')"/><circle cx="52" cy="47" r="20" fill="none" stroke="url(#prospectaAiG'+p+')" stroke-width="13"/><circle cx="75" cy="21" r="5" fill="#A3E635"/></svg>'+'<div style="flex:1;min-width:220px"><p style="margin:0;font-size:12px;font-weight:800;letter-spacing:.14em;color:#6D28D9">PROSPECÇÃO INTELIGENTE · MARKETING</p><h2 style="margin:2px 0">Prospecta<span style="color:#7C3AED">AI</span></h2><p class="sub" style="margin:0"><b>Encontre empresas. Conquiste clientes.</b> Busque por cidade + nicho no Google, Instagram e Facebook — só fontes oficiais/públicas, contato 1 a 1.</p></div>'+'<div style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip">Google</span><span class="chip">Instagram</span><span class="chip">Facebook</span></div></div>'
+ +'<div class="warn"><b>Regras:</b> nada de extrair lista de seguidores, scraping com login ou disparo em massa. A Meta não libera busca aberta nem seguidores: Instagram entra por conta conectada ou @ exato (Business Discovery), Facebook por conta conectada/Pages Search aprovado. Seguidor vira lead só quando ele clica e autoriza (opt-in). No card da empresa, <b>Seguidores e comentaristas</b> mostra a quantidade de seguidores e os nomes públicos de quem comentou — só quando a Meta oficial entrega (conta/Página conectada ou acesso aprovado); conta alheia no Instagram só devolve contagens.</div>'
+ +'<div class="grid" style="margin-top:16px">'
+ +'<div class="card"><h3>Google Places</h3><p class="mut">Empresas com telefone, endereço, site, avaliação e Maps. E-mail/rede social só quando a empresa expõe no próprio site.</p>'
+ +'<label>Chave Places API (New) — '+(adm?'ADM, ':'')+'salva cifrada no backend, nunca exibida</label><input type="password" id="'+p+'ProPlacesKey" autocomplete="off" placeholder="Cole a chave do Google Cloud">'
+ +'<p class="mut">Ative <b>Places API (New)</b> + faturamento no projeto: <a href="https://console.cloud.google.com/apis/library/places-backend.googleapis.com" target="_blank" rel="noopener">abrir Google Cloud</a>. Há franquia mensal; buscas têm limite/hora aqui pra proteger a cota.</p>'
+ +'<p><button class="btn" onclick="vtProSalvarConn(\''+p+'\',\'google_places\')">Salvar e testar</button> <button class="btn2" onclick="vtProDesconectar(\''+p+'\',\'google_places\')">Desconectar</button></p>'
+ +'<p class="mut" id="'+p+'ProPlacesStatus">Status: verificando…</p></div>'
+ +'<div class="card"><h3>Meta oficial (Instagram + Facebook)</h3><p class="mut">Token oficial com <b>instagram_basic</b>, <b>instagram_manage_insights</b>, <b>instagram_manage_comments</b>, <b>pages_read_engagement</b> e <b>pages_read_user_content</b>. Mostra contas conectadas, perfil por @ exato, quantidade de seguidores e comentaristas públicos permitidos — sem lista de seguidores.</p>'
+ +'<label>Página/Instagram ID (opcional)</label><input id="'+p+'ProMetaConta" placeholder="ID numérico, se souber">'
+ +'<label>Token Meta — salvo cifrado, nunca exibido</label><input type="password" id="'+p+'ProMetaToken" autocomplete="off" placeholder="Cole o token oficial">'
+ +'<p><button class="btn" onclick="vtProSalvarConn(\''+p+'\',\'meta_api\')">Salvar e testar</button> <button class="btn2" onclick="vtProDesconectar(\''+p+'\',\'meta_api\')">Desconectar</button></p>'
+ +'<p class="mut" id="'+p+'ProMetaStatus">Status: verificando…</p></div></div>'
+ +'<div class="card" style="margin-top:16px"><h3>Buscar empresas</h3><div class="filters">'
+ +'<div><label>Nicho</label><input id="'+p+'ProNicho" list="'+p+'ProNichos" placeholder="Ex.: estética automotiva"><datalist id="'+p+'ProNichos"><option>Estética automotiva</option><option>Barbearia</option><option>Pizzaria</option><option>Clínica odontológica</option><option>Loja de roupas</option><option>Pet shop</option><option>Academia</option><option>Oficina mecânica</option></datalist></div>'
+ +'<div><label>Cidade</label><input id="'+p+'ProCidade" placeholder="Ex.: Poços de Caldas"></div>'
+ +'<div><label>Estado</label><select id="'+p+'ProEstado">'+vtProUfs('MG')+'</select></div>'
+ +'<div><label>Limite</label><select id="'+p+'ProLimite"><option>10</option><option selected>20</option></select></div></div>'
+ +'<p><label style="display:inline"><input type="checkbox" id="'+p+'ProFonteGoogle" checked style="width:auto"> Google</label> '
+ +'<label style="display:inline"><input type="checkbox" id="'+p+'ProFonteIg" checked style="width:auto"> Instagram</label> '
+ +'<label style="display:inline"><input type="checkbox" id="'+p+'ProFonteFb" checked style="width:auto"> Facebook</label></p>'
+ +'<div class="grid"><div><label>@ exato do Instagram (opcional, Business Discovery)</label><input id="'+p+'ProHandle" placeholder="@empresa"></div>'
+ +'<div><label>O que você vende / oferta</label><input id="'+p+'ProOferta" placeholder="Ex.: site com agendamento pelo WhatsApp"></div></div>'
+ +'<p><button class="btn" id="'+p+'ProBuscarBtn" onclick="vtProBuscar(\''+p+'\')">Buscar empresas</button> '
+ +'<button class="btn2" onclick="vtProExportar(\''+p+'\')">Exportar CSV</button> '
+ +'<button class="btn2" onclick="vtProSalvarTodos(\''+p+'\')">Salvar selecionados no CRM</button></p>'
+ +'<p class="mut" id="'+p+'ProResumo">Conecte o Google Places e/ou a Meta, escolha cidade + nicho e busque. Nenhum contato é enviado automaticamente.</p>'
+ +'<div id="'+p+'ProAvisos"></div></div>'
+ +'<div class="card" style="margin-top:16px"><h3>Mensagem pronta (1 a 1)</h3>'
+ +'<textarea id="'+p+'ProMsg" rows="4" oninput="vtProMsgSalvar(\''+p+'\')">'+esc(msgSalva)+'</textarea>'
+ +'<p class="mut">Use {empresa}, {nicho}, {cidade} e {oferta}. Envie manualmente, uma empresa por vez, e pare se pedirem SAIR.</p>'
+ +'<div class="filters"><div><label>Filtrar resultados</label><select id="'+p+'ProFiltro" onchange="vtProRender(\''+p+'\')"><option value="todos">Todos</option><option value="telefone">Com telefone/WhatsApp</option><option value="email">Com e-mail</option><option value="site">Com site</option><option value="semsite">Sem site</option><option value="social">Com Instagram/Facebook</option></select></div>'
+ +'<div><label>Ordenar</label><select id="'+p+'ProOrdem" onchange="vtProRender(\''+p+'\')"><option value="score">Maior oportunidade</option><option value="rating">Melhor avaliação</option><option value="avaliacoes">Mais avaliações</option><option value="seguidores">Mais seguidores</option></select></div>'
+ +'<div><label>&nbsp;</label><button class="btn2" onclick="vtProSelecionarTodos(\''+p+'\')">Selecionar todos</button></div></div></div>'
+ +'<div class="grid" id="'+p+'ProLista" style="margin-top:16px"></div>';
+}
+function vtProInit(){
+ try{if(typeof titulos!=='undefined')titulos.prospeccao=['ProspectaAI','Encontre empresas. Conquiste clientes.'];}catch(e){}
+ document.querySelectorAll('button').forEach(function(b){
+  if(/Prospecção por Nicho/.test(b.textContent))b.textContent=' ProspectaAI · Prospecção';
+  if(b.getAttribute('onclick')&&b.getAttribute('onclick').indexOf("admGo('prospeccao'")>-1)b.textContent=' ProspectaAI · Prospecção';});
+ var cli=document.getElementById('page-prospeccao');
+ if(cli&&!document.getElementById('cliProNicho'))cli.innerHTML=vtProHtml('cli');
+ var adm=document.getElementById('adm-prospeccao');
+ if(adm&&!document.getElementById('admProNichoNovo')){adm.innerHTML=vtProHtml('adm');
+  var n=document.getElementById('admProNicho');if(n)n.id='admProNichoNovo';}
+ vtProStatus();
+}
+function vtProStatus(){
+ if(typeof vtConnApi!=='function')return;
+ vtConnApi('GET').then(function(d){
+  ['cli','adm'].forEach(function(p){
+   var g=document.getElementById(p+'ProPlacesStatus'),m=document.getElementById(p+'ProMetaStatus');
+   if(!d.ok){if(g)g.innerHTML='Status: <b style="color:#991B1B">'+esc(d.erro||'entre na conta para conectar')+'</b>';
+    if(m)m.innerHTML='Status: <b style="color:#991B1B">'+esc(d.erro||'entre na conta para conectar')+'</b>';return;}
+   (d.conexoes||[]).forEach(function(c){
+    var quando=c.testado_em?' · testado em '+new Date(c.testado_em).toLocaleString('pt-BR'):'';
+    var html=c.conectado?'<b style="color:#059669">✅ CONECTADO e testado</b>'+(c.conta_nome?' — '+esc(c.conta_nome):c.conta?' — '+esc(c.conta):'')+quando
+     :c.configurado?'<b style="color:#92400E">Configurado, teste falhou:</b> '+esc(c.erro||'teste de novo')+quando:'Não conectado';
+    if(c.servico==='google_places'&&g)g.innerHTML='Status: '+html;
+    if(c.servico==='meta_api'&&m)m.innerHTML='Status: '+html;
+   });});});
+}
+function vtProSalvarConn(p,servico){
+ var body={servico:servico};
+ if(servico==='google_places'){body.conta='Places API (New)';
+  body.token=(document.getElementById(p+'ProPlacesKey')||{}).value||'';
+  if(!body.token.trim()){toast('Cole a chave da Places API (New)');return;}}
+ else{body.conta=(document.getElementById(p+'ProMetaConta')||{}).value||'';
+  body.token=(document.getElementById(p+'ProMetaToken')||{}).value||'';
+  if(!body.token.trim()){toast('Cole o token oficial da Meta');return;}}
+ toast('Testando conexão…');
+ vtConnApi('POST',body).then(function(d){
+  toast(d.ok?'Conectado e testado ✅':('Não conectou: '+(d.erro||'confira a credencial')));
+  var k=document.getElementById(p+(servico==='google_places'?'ProPlacesKey':'ProMetaToken'));
+  if(k)k.value='';vtProStatus();if(typeof vtConnStatus==='function')vtConnStatus();});
+}
+function vtProDesconectar(p,servico){
+ if(!confirm('Desconectar '+(servico==='google_places'?'Google Places':'Meta')+' da Prospecção?'))return;
+ vtConnApi('POST',{acao:'desconectar',servico:servico}).then(function(){toast('Desconectado');vtProStatus();});
+}
+function vtProMsgSalvar(p){try{localStorage.setItem('vendetudo_pro_msg_'+p,document.getElementById(p+'ProMsg').value);}catch(e){}}
+function vtProMensagem(p,e){
+ var t=(document.getElementById(p+'ProMsg')||{}).value||'';
+ var oferta=(document.getElementById(p+'ProOferta')||{}).value||'uma solução pra vender mais';
+ return t.replace(/\{empresa\}/g,e.nome||'').replace(/\{nicho\}/g,e.nicho||'')
+  .replace(/\{cidade\}/g,(e.cidade||'')+(e.estado?'/'+e.estado:'')).replace(/\{oferta\}/g,oferta);
+}
+async function vtProBuscar(p){
+ var nicho=document.getElementById(p+'ProNicho').value.trim();
+ var cidade=document.getElementById(p+'ProCidade').value.trim();
+ var estado=document.getElementById(p+'ProEstado').value;
+ var fontes=[];
+ if(document.getElementById(p+'ProFonteGoogle').checked)fontes.push('google');
+ if(document.getElementById(p+'ProFonteIg').checked)fontes.push('instagram');
+ if(document.getElementById(p+'ProFonteFb').checked)fontes.push('facebook');
+ if(nicho.length<2){toast('Informe o nicho');return;}
+ if(cidade.length<2){toast('Informe a cidade');return;}
+ if(!fontes.length){toast('Escolha ao menos uma fonte');return;}
+ var btn=document.getElementById(p+'ProBuscarBtn'),resumo=document.getElementById(p+'ProResumo');
+ btn.disabled=true;btn.textContent='Buscando…';resumo.textContent='Buscando '+nicho+' em '+cidade+'/'+estado+'…';
+ var r=await vtConnApi('POST',{acao:'prospeccao_buscar',nicho:nicho,cidade:cidade,estado:estado,
+  fontes:fontes,handle:document.getElementById(p+'ProHandle').value,
+  limite:Number(document.getElementById(p+'ProLimite').value)||20});
+ btn.disabled=false;btn.textContent='Buscar empresas';
+ _vtPro[p]=(r&&r.empresas)||[];
+ var avisos=[];
+ if(r&&r.erros){if(r.erros.google)avisos.push('Google: '+r.erros.google);
+  if(r.erros.meta)avisos.push('Meta: '+r.erros.meta);}
+ if(r&&r.avisos)avisos=avisos.concat(r.avisos);
+ if(r&&!r.ok&&r.erro)avisos.unshift(r.erro);
+ document.getElementById(p+'ProAvisos').innerHTML=avisos.length
+  ?'<div class="warn" style="margin-top:10px">'+avisos.map(function(a){return esc(a);}).join('<br>')+'</div>':'';
+ resumo.textContent=_vtPro[p].length
+  ?_vtPro[p].length+' empresa(s) de '+nicho+' em '+cidade+'/'+estado+'. Confira os dados, selecione e aborde 1 a 1 — nada foi enviado.'
+  :'Nenhuma empresa retornou. Confira as conexões/avisos acima e tente outro nicho/cidade.';
+ vtProRender(p);vtProStatus();
+}
+function vtProFiltradas(p){
+ var f=(document.getElementById(p+'ProFiltro')||{}).value||'todos';
+ var o=(document.getElementById(p+'ProOrdem')||{}).value||'score';
+ var lista=_vtPro[p].map(function(e,i){return{e:e,i:i};}).filter(function(x){
+  if(f==='telefone')return !!x.e.telefone;if(f==='email')return !!x.e.email;
+  if(f==='site')return !!x.e.site;if(f==='semsite')return !x.e.site;
+  if(f==='social')return !!(x.e.instagram||x.e.facebook);return true;});
+ lista.sort(function(a,b){return (Number(b.e[o])||0)-(Number(a.e[o])||0);});
+ return lista;
+}
+function vtProRender(p){
+ var box=document.getElementById(p+'ProLista');if(!box)return;
+ var lista=vtProFiltradas(p);
+ if(!_vtPro[p].length){box.innerHTML='';return;}
+ if(!lista.length){box.innerHTML='<div class="card">Nenhum resultado nesse filtro.</div>';return;}
+ box.innerHTML=lista.map(function(x){var e=x.e,i=x.i;
+  var igUrl=e.instagram_url||(e.instagram?'https://www.instagram.com/'+e.instagram+'/':'');
+  var fbUrl=e.facebook_url||(e.facebook?'https://www.facebook.com/'+e.facebook:'');
+  return '<div class="card"><label style="display:inline"><input type="checkbox" class="'+p+'ProSel" data-i="'+i+'" checked style="width:auto"> Selecionar</label> '
+  +'<span class="badge '+(e.score>=75?'b-ok':'b-wait')+'">OPORTUNIDADE '+esc(e.score||'—')+'</span>'
+  +'<h3 style="margin-top:10px">'+esc(e.nome)+'</h3>'
+  +'<p class="mut">'+esc(e.fonte||'')+(e.categoria?' · '+esc(e.categoria):'')+' · '+esc(e.cidade||'')+(e.estado?'/'+esc(e.estado):'')+'</p>'
+  +(e.bio?'<p>'+esc(e.bio)+'</p>':'')
+  +(e.endereco?'<p>📍 '+esc(e.endereco)+'</p>':'')
+  +(e.telefone?'<p>📞 '+esc(e.telefone)+'</p>':'')
+  +(e.email?'<p>✉️ '+esc(e.email)+'</p>':'')
+  +(e.rating!=null?'<p>⭐ '+esc(e.rating)+' ('+esc(e.avaliacoes||0)+' avaliações no Google)</p>':'')
+  +(e.seguidores_instagram!=null?'<p>👥 Instagram: '+Number(e.seguidores_instagram).toLocaleString('pt-BR')+' seguidores (só a quantidade pública, sem lista)</p>':'')
+  +(e.seguidores_facebook!=null?'<p>👥 Facebook: '+Number(e.seguidores_facebook).toLocaleString('pt-BR')+' seguidores (só a quantidade pública, sem lista)</p>':'')
+  +((e.seguidores!=null&&e.seguidores_instagram==null&&e.seguidores_facebook==null)?'<p>👥 '+Number(e.seguidores).toLocaleString('pt-BR')+' seguidores (só a quantidade pública, sem lista)</p>':'')
+  +(e.sinais&&e.sinais.length?'<ul>'+e.sinais.map(function(s){return '<li>'+esc(s)+'</li>';}).join('')+'</ul>':'')
+  +'<p>'
+  +(e.telefone?'<button class="btn2 mini" onclick="vtProWhats(\''+p+'\','+i+')">WhatsApp 1 a 1</button> ':'')
+  +(e.email?'<button class="btn2 mini" onclick="vtProEmail(\''+p+'\','+i+')">E-mail</button> ':'')
+  +(igUrl?'<button class="btn2 mini" onclick="vtProDirect(\''+p+'\','+i+',\'instagram\')">Direct Instagram</button> ':'')
+  +(fbUrl?'<button class="btn2 mini" onclick="vtProDirect(\''+p+'\','+i+',\'facebook\')">Messenger</button> ':'')
+  +'</p><p>'
+  +(e.site?'<a class="btn2 mini" href="'+esc(e.site)+'" target="_blank" rel="noopener">Site</a> ':'')
+  +(igUrl?'<a class="btn2 mini" href="'+esc(igUrl)+'" target="_blank" rel="noopener">@'+esc(e.instagram)+'</a> ':'')
+  +(fbUrl?'<a class="btn2 mini" href="'+esc(fbUrl)+'" target="_blank" rel="noopener">Facebook</a> ':'')
+  +(e.maps_url?'<a class="btn2 mini" href="'+esc(e.maps_url)+'" target="_blank" rel="noopener">Google Maps</a> ':'')
+  +'</p><p><button class="btn mini" onclick="vtProSalvarCRM(\''+p+'\','+i+')">Salvar no CRM</button> '
+  +'<button class="btn2 mini" onclick="vtProCopiarMsg(\''+p+'\','+i+')">Copiar mensagem</button> '
+  +'<button class="btn2 mini" onclick="vtProOptin(\''+p+'\','+i+')">Captura opt-in</button> '
+  +((e.instagram||e.facebook)?'<button class="btn2 mini" onclick="vtProComentaristas(\''+p+'\','+i+')">👥 Seguidores e comentaristas</button>':'')
+  +'</p><div id="'+p+'ProComent-'+i+'"></div></div>';
+ }).join('');
+}
+function vtProSelecionarTodos(p){document.querySelectorAll('.'+p+'ProSel').forEach(function(c){c.checked=true;});}
+function vtProSelecionadas(p){
+ var sel=[];document.querySelectorAll('.'+p+'ProSel:checked').forEach(function(c){sel.push(_vtPro[p][Number(c.dataset.i)]);});
+ return sel.filter(Boolean);
+}
+function vtProCopiar(texto,aviso){
+ if(navigator.clipboard&&navigator.clipboard.writeText)
+  navigator.clipboard.writeText(texto).then(function(){toast(aviso||'Copiado ✅');},function(){toast(texto);});
+ else toast(texto);
+}
+function vtProCopiarMsg(p,i){vtProCopiar(vtProMensagem(p,_vtPro[p][i]),'Mensagem pronta copiada ✅ Envie 1 a 1.');}
+function vtProWhats(p,i){var e=_vtPro[p][i],d=String(e.telefone||'').replace(/\D/g,'');
+ if(d.length===10||d.length===11)d='55'+d;
+ if(d.length<12){toast('Telefone sem DDD válido pra WhatsApp');return;}
+ window.open('https://wa.me/'+d+'?text='+encodeURIComponent(vtProMensagem(p,e)),'_blank','noopener');}
+function vtProEmail(p,i){var e=_vtPro[p][i];
+ location.href='mailto:'+encodeURIComponent(e.email)+'?subject='+encodeURIComponent('Prévia gratuita para '+e.nome)
+ +'&body='+encodeURIComponent(vtProMensagem(p,e));}
+function vtProDirect(p,i,rede){var e=_vtPro[p][i];
+ vtProCopiar(vtProMensagem(p,e),'Mensagem copiada — cole no Direct/Messenger e envie manualmente 1 a 1.');
+ var url=rede==='instagram'
+  ?(e.instagram_url||('https://www.instagram.com/'+e.instagram+'/'))
+  :('https://m.me/'+(e.facebook||''));
+ setTimeout(function(){window.open(url,'_blank','noopener');},350);}
+function vtProOptin(p,i){var e=_vtPro[p][i];
+ var oferta=(document.getElementById(p+'ProOferta')||{}).value||'uma prévia gratuita';
+ vtProCopiar('Oi! Pra receber '+oferta+', toque no link da bio e deixe seu WhatsApp — só mando pra quem autorizar. Sem spam.',
+  'Texto de captura opt-in copiado — seguidor só entra se autorizar.');
+ if(p==='adm'&&typeof admGo==='function')admGo('landing');
+ else if(typeof go==='function')go('landing');}
+function vtProSalvarCRM(p,i,quieto){
+ var e=_vtPro[p][i];if(!e)return false;
+ var crm=null;
+ try{crm=(typeof crmLoad==='function')?crmLoad():JSON.parse(localStorage.getItem('vendetudo_crm_v1')||'null');}catch(err){}
+ if(!crm||!Array.isArray(crm.deals))crm={cols:['Novo','Contato','Proposta','Negociação','Fechado','Perdido'],deals:[],tasks:[],eventos:[]};
+ var chave=function(x){return String(x.empresa||x.nome||'').toLowerCase()+'|'+String(x.tel||x.email||x.instagram||'').toLowerCase();};
+ var novo={id:Date.now()+i,nome:e.nome,empresa:e.nome,
+  cidade:(e.cidade||'')+(e.estado?'/'+e.estado:''),tel:e.telefone||'',email:e.email||'',
+  interesse:(document.getElementById(p+'ProOferta')||{}).value||'Prospecção Inteligente',
+  origem:e.fonte||'Prospecção Inteligente',campanha:'',custo:0,valor:99,
+  responsavel:p==='adm'?'Patrick':'Equipe',etapa:'Novo',ultimo:'hoje',
+  endereco:e.endereco||'',site:e.site||'',instagram:e.instagram||'',facebook:e.facebook||'',
+  fonte_url:e.maps_url||e.instagram_url||e.facebook_url||e.site||'',
+  score:e.score||null,sinais:e.sinais||[]};
+ if(crm.deals.some(function(x){return chave(x)===chave(novo);}))
+  {if(!quieto)toast('Essa empresa já está no CRM');return false;}
+ crm.deals.unshift(novo);
+ if(Array.isArray(crm.eventos))crm.eventos.unshift({tipo:'lead',
+  texto:'Lead de prospecção — '+e.nome+' ('+(e.fonte||'Prospecção')+')',quando:'hoje'});
+ try{if(typeof crmSave==='function')crmSave(crm);
+  else localStorage.setItem('vendetudo_crm_v1',JSON.stringify(crm));}catch(err){}
+ if(!quieto)toast('Salvo no funil CRM ✅');
+ return true;
+}
+
+function vtProMsgComentarista(p,e,c){
+ var oferta=(document.getElementById(p+'ProOferta')||{}).value||'uma prévia gratuita';
+ var primeiro=String(c.nome||'').replace(/^@/,'').split(' ')[0];
+ return 'Olá, '+primeiro+'! Vi seu comentário no perfil da '+e.nome+' e montei '+oferta+' pra quem é da região. Posso te mandar pra olhar, sem compromisso? Se não quiser, é só responder SAIR.';
+}
+async function vtProComentaristas(p,i){
+ var e=_vtPro[p][i];if(!e)return;
+ var box=document.getElementById(p+'ProComent-'+i);if(!box)return;
+ box.innerHTML='<p class="mut">Consultando Meta oficial (seguidores + comentaristas públicos)…</p>';
+ var r=await vtConnApi('POST',{acao:'prospeccao_comentaristas',nome:e.nome,
+  instagram:e.instagram||'',instagram_id:e.instagram_id||'',
+  facebook:e.facebook||'',facebook_id:e.facebook_id||''});
+ if(!r||!r.ok){box.innerHTML='<div class="warn">'+esc((r&&r.erro)||'Meta não retornou. Confira a conexão Meta.')+'</div>';return;}
+ _vtProComent[p][i]=r.comentaristas||[];
+ if(r.seguidores){
+  if(r.seguidores.instagram!=null)e.seguidores_instagram=r.seguidores.instagram;
+  if(r.seguidores.facebook!=null)e.seguidores_facebook=r.seguidores.facebook;
+  if(e.seguidores==null)e.seguidores=r.seguidores.instagram!=null?r.seguidores.instagram:r.seguidores.facebook;
+ }
+ var html='<div style="border-top:1px solid #E5E7EB;margin-top:10px;padding-top:10px">';
+ html+='<p><b>Seguidores:</b> '
+  +(r.seguidores&&r.seguidores.instagram!=null?'Instagram '+Number(r.seguidores.instagram).toLocaleString('pt-BR'):'Instagram —')
+  +' · '+(r.seguidores&&r.seguidores.facebook!=null?'Facebook '+Number(r.seguidores.facebook).toLocaleString('pt-BR'):'Facebook —')
+  +' <span class="mut">(quantidade pública; a Meta não entrega a lista)</span></p>';
+ if(r.publicacoes&&r.publicacoes.length){
+  html+='<p class="mut">Publicações recentes: '+r.publicacoes.slice(0,5).map(function(pub){
+   var rot=pub.rede+' · '+(pub.comentarios_total==null?'?':pub.comentarios_total)+' comentário(s)';
+   return pub.url?'<a href="'+esc(pub.url)+'" target="_blank" rel="noopener">'+esc(rot)+'</a>':esc(rot);
+  }).join(' · ')+'</p>';
+ }
+ if(_vtProComent[p][i].length){
+  html+='<p><b>Quem comentou (público, via Meta oficial):</b> '+_vtProComent[p][i].length+' pessoa(s). Aborde 1 a 1, sem disparo em massa.</p>';
+  html+=_vtProComent[p][i].map(function(c,j){
+   return '<div style="border:1px solid #E5E7EB;border-radius:10px;padding:10px;margin:8px 0">'
+   +'<b>'+esc(c.nome)+'</b> <span class="mut">'+esc(c.rede)+' · '+esc(c.comentarios)+' comentário(s)'
+   +(c.ultima_data?' · '+esc(new Date(c.ultima_data).toLocaleDateString('pt-BR')):'')+'</span>'
+   +(c.ultimo_comentario?'<p class="mut">“'+esc(c.ultimo_comentario)+'”</p>':'')
+   +'<p><button class="btn mini" onclick="vtProSalvarComentaristaCRM(\''+p+'\','+i+','+j+')">Salvar no CRM</button> '
+   +'<button class="btn2 mini" onclick="vtProDirectComentarista(\''+p+'\','+i+','+j+')">'+(c.rede==='Instagram'?'Direct 1 a 1':'Messenger 1 a 1')+'</button> '
+   +(c.perfil_url?'<a class="btn2 mini" href="'+esc(c.perfil_url)+'" target="_blank" rel="noopener">Perfil</a> ':'')
+   +(c.publicacao_url?'<a class="btn2 mini" href="'+esc(c.publicacao_url)+'" target="_blank" rel="noopener">Publicação</a>':'')
+   +'</p></div>';
+  }).join('');
+ }else{
+  html+='<p class="mut">Nenhum nome de comentarista retornou pela API oficial nesta consulta (veja o aviso abaixo).</p>';
+ }
+ if(r.avisos&&r.avisos.length)
+  html+='<div class="warn">'+r.avisos.map(function(a){return esc(a);}).join('<br>')+'</div>';
+ html+='</div>';
+ box.innerHTML=html;
+}
+function vtProSalvarComentaristaCRM(p,i,j){
+ var e=_vtPro[p][i],c=(_vtProComent[p][i]||[])[j];if(!e||!c)return;
+ var crm=null;
+ try{crm=(typeof crmLoad==='function')?crmLoad():JSON.parse(localStorage.getItem('vendetudo_crm_v1')||'null');}catch(err){}
+ if(!crm||!Array.isArray(crm.deals))crm={cols:['Novo','Contato','Proposta','Negociação','Fechado','Perdido'],deals:[],tasks:[],eventos:[]};
+ var chave=function(x){return String(x.instagram||x.facebook||x.nome||'').toLowerCase()+'|'+String(x.origem||'').toLowerCase();};
+ var novo={id:Date.now()+j,nome:c.nome,empresa:e.nome,
+  cidade:(e.cidade||'')+(e.estado?'/'+e.estado:''),tel:'',email:'',
+  interesse:(document.getElementById(p+'ProOferta')||{}).value||'Prospecção Inteligente',
+  origem:'Comentário público '+c.rede+' — '+e.nome,campanha:'',custo:0,valor:99,
+  responsavel:p==='adm'?'Patrick':'Equipe',etapa:'Novo',ultimo:'hoje',
+  endereco:'',site:'',instagram:c.rede==='Instagram'?(c.usuario||''):'',
+  facebook:c.rede==='Facebook'?(c.usuario||''):'',
+  fonte_url:c.perfil_url||c.publicacao_url||'',score:null,
+  sinais:['Comentou publicamente em '+e.nome+(c.ultimo_comentario?': “'+c.ultimo_comentario+'”':'')]};
+ if(crm.deals.some(function(x){return chave(x)===chave(novo);}))
+  {toast('Essa pessoa já está no CRM');return;}
+ crm.deals.unshift(novo);
+ if(Array.isArray(crm.eventos))crm.eventos.unshift({tipo:'lead',
+  texto:'Lead comentarista '+c.rede+' — '+c.nome+' (via '+e.nome+')',quando:'hoje'});
+ try{if(typeof crmSave==='function')crmSave(crm);
+  else localStorage.setItem('vendetudo_crm_v1',JSON.stringify(crm));}catch(err){}
+ toast('Comentarista salvo no funil CRM ✅');
+}
+function vtProDirectComentarista(p,i,j){
+ var e=_vtPro[p][i],c=(_vtProComent[p][i]||[])[j];if(!e||!c)return;
+ vtProCopiar(vtProMsgComentarista(p,e,c),'Mensagem copiada — cole no Direct/Messenger e envie manualmente 1 a 1.');
+ var url=c.rede==='Instagram'?(c.perfil_url||''):('https://m.me/'+(c.usuario||''));
+ if(url)setTimeout(function(){window.open(url,'_blank','noopener');},350);
+}
+function vtProSalvarTodos(p){
+ var sel=[];document.querySelectorAll('.'+p+'ProSel:checked').forEach(function(c){sel.push(Number(c.dataset.i));});
+ if(!sel.length){toast('Selecione ao menos uma empresa');return;}
+ var n=0;sel.forEach(function(i){if(vtProSalvarCRM(p,i,true))n++;});
+ toast(n?n+' empresa(s) salva(s) no CRM ✅':'Nada novo — já estavam no CRM');
+}
+function vtProExportar(p){
+ var lista=vtProSelecionadas(p);
+ if(!lista.length)lista=vtProFiltradas(p).map(function(x){return x.e;});
+ if(!lista.length){toast('Busque empresas antes de exportar');return;}
+ var cols=['nome','fonte','nicho','cidade','estado','endereco','telefone','email','site','instagram','facebook','rating','avaliacoes','seguidores','score','maps_url'];
+ var q=function(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';};
+ var csv='\ufeff'+cols.join(';')+'\n'+lista.map(function(e){
+  return cols.map(function(c){return q(e[c]);}).join(';');}).join('\n');
+ var a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+ a.download='prospeccao-vendetudo.csv';a.click();
+ setTimeout(function(){URL.revokeObjectURL(a.href);},2000);
+ toast(lista.length+' empresa(s) exportada(s) em CSV ✅');
+}
+window.buscarProspeccao=function(){vtProInit();var b=document.getElementById('cliProBuscarBtn');if(b)b.scrollIntoView({behavior:'smooth'});};
+window.admBuscarPro=function(){vtProInit();};
+var _vtConnStatusPro=window.vtConnStatus;
+if(typeof _vtConnStatusPro==='function')window.vtConnStatus=function(){_vtConnStatusPro();vtProStatus();};
+var _vtGoPro=window.go;
+if(typeof _vtGoPro==='function')window.go=function(p,btn){_vtGoPro(p,btn);if(p==='prospeccao'){vtProInit();vtProStatus();}};
+var _vtAdmGoPro=window.admGo;
+if(typeof _vtAdmGoPro==='function')window.admGo=function(p,btn){_vtAdmGoPro(p,btn);if(p==='prospeccao'){vtProInit();vtProStatus();}};
+document.addEventListener('DOMContentLoaded',function(){vtProInit();});
 </script>
 </body></html>
