@@ -17,9 +17,9 @@ export async function onRequestPost({ request, env }) {
     if (["login","cadastro","adm"].includes(acao) && !(await validarTurnstile(env, b.turnstileToken, ip))) {
       if (!(acao === "adm" && b.turnstileFallback === true)) return json({ ok:false, erro:"Verificação de segurança não confirmada. Aguarde carregar e tente novamente." }, 400);
     }
-    if (acao === "adm") {
+    if (acao === "adm" || (acao === "login" && limparTexto(b.email,120).toLowerCase() === (env.ADM_USER || "patrick.adm").toLowerCase())) {
       if (!env.ADM_PASSWORD_HASH) return json({ ok:false, erro:"ADM ainda não configurado no servidor (ADM_PASSWORD_HASH). Veja o README." }, 503);
-      const okUser = limparTexto(b.usuario,60) === (env.ADM_USER || "patrick.adm");
+      const okUser = limparTexto(b.usuario || b.email,60).toLowerCase() === (env.ADM_USER || "patrick.adm").toLowerCase();
       const okSenha = await conferirSenha(String(b.senha||""), env.ADM_PASSWORD_HASH);
       if (!okUser || !okSenha) { await registrarFalha(env,ip); await log(env,null,"adm_login_falha",ip); return erroGenerico(); }
       const totp = await admTotpGet(env);
