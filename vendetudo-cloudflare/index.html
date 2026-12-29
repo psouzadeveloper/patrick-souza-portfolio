@@ -3091,8 +3091,66 @@ document.addEventListener('click',function(ev){
 </script><script>
 /* ===== Correções ADM 28/12: conexões reais, prospecção IA, landing captura, loja/agenda, PDV foto, white label, integrações, backup Telegram ===== */
 function vtConnApi(metodo,body){return fetch('/api/conexoes',{method:metodo,headers:{'content-type':'application/json',authorization:'Bearer '+vtApiToken()},body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().catch(function(){return{ok:false,erro:'Resposta inválida'};});}).catch(function(){return{ok:false,erro:'Backend indisponível — entre pelo link Cloudflare com sessão ADM.'};});}
-var VT_SERVICOS={meta_ads:['Meta Ads','Conta de anúncios (act_...)','Token de acesso Meta'],google_ads:['Google Ads','Customer ID','Access token OAuth Google'],meta_api:['API Meta (automação)','Página/Instagram ID','Token Meta'],ecommerce:['E-commerce','Loja/conta','Chave/token'],marketplaces:['Marketplaces','Conta','Chave/token'],open_finance:['Open Finance','Instituição/conta','Chave/token'],api_rest:['API REST','Nome da API','Chave/token'],mcp:['MCP','Servidor MCP','Chave/token'],telegram:['Backup Telegram (1h)','Chat ID','Bot token']};
+var VT_SERVICOS={meta_ads:['Meta Ads','Conta de anúncios (act_...)','Token de acesso Meta'],google_ads:['Google Ads','Customer ID','OAuth Google'],meta_api:['API Meta (automação)','Página/Instagram ID','Token Meta'],ecommerce:['E-commerce','Loja/conta','Chave/token'],marketplaces:['Marketplaces','Conta','Chave/token'],open_finance:['Open Finance','Instituição/conta','Chave/token'],api_rest:['API REST','Nome da API','Chave/token'],mcp:['MCP','Servidor MCP','Chave/token'],telegram:['Backup Telegram (1h)','Chat ID','Bot token']};
+function vtGoogleForm(alvo){
+ var el=document.getElementById(alvo);if(!el)return;
+ var redirect=location.origin+'/api/conexoes';
+ el.innerHTML='<div class="card" style="margin-top:12px"><h3>Conectar Google Ads</h3>'
+ +'<p class="mut">Sem colar token manual (ele expira em ~1 hora). Você autoriza uma vez no Google e o sistema renova o acesso sozinho. Developer token não é mais exigido.</p>'
+ +'<label>Customer ID (10 dígitos, no topo da conta Google Ads)</label><input id="connConta_google_ads" inputmode="numeric" placeholder="Ex.: 123-456-7890" oninput="vtFmtCustomer(this)">'
+ +'<label>ID da conta administradora / MCC (só se a conta fica dentro de uma MCC)</label><input id="connLogin_google_ads" inputmode="numeric" placeholder="Opcional — XXX-XXX-XXXX" oninput="vtFmtCustomer(this)">'
+ +'<label>Client ID (Google Cloud → Credenciais → OAuth Aplicativo da Web)</label><input id="connClientId_google_ads" autocomplete="off" placeholder="....apps.googleusercontent.com">'
+ +'<label>Client Secret (salvo cifrado no backend, nunca exibido)</label><input type="password" id="connClientSecret_google_ads" autocomplete="off" placeholder="Cole aqui — deixe vazio para manter o salvo">'
+ +'<div class="warn" style="margin-top:10px"><b>Antes de conectar:</b> no Google Cloud, ative a <b>Google Ads API</b> e cadastre esta URI de redirecionamento autorizada no cliente OAuth:<br><span class="code" id="vtGoogleRedirect">'+esc(redirect)+'</span> <button class="btn2 mini" onclick="vtCopiarRedirect()">Copiar URI</button><br><a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Abrir Google Cloud → Credenciais</a></div>'
+ +'<p><button class="btn" onclick="vtGoogleConectar()">Conectar com Google</button> <button class="btn2" onclick="vtGoogleTestar()">Testar conexão</button> <button class="btn2" onclick="vtConnDesconectar(\'google_ads\')">Desconectar</button></p>'
+ +'<details><summary class="mut">Avançado: já tenho refresh token</summary>'
+ +'<label>Refresh token (salvo cifrado, nunca exibido)</label><input type="password" id="connRefresh_google_ads" autocomplete="off" placeholder="Cole aqui">'
+ +'<p><button class="btn2" onclick="vtGoogleSalvarRefresh()">Salvar e testar conexão</button></p></details>'
+ +'<p class="mut" id="connStatus_google_ads">Status: verificando…</p></div>';
+ vtConnStatus();
+}
+function vtFmtCustomer(inp){var d=inp.value.replace(/\D/g,'').slice(0,10);inp.value=d.length>6?d.slice(0,3)+'-'+d.slice(3,6)+'-'+d.slice(6):d.length>3?d.slice(0,3)+'-'+d.slice(3):d;}
+function vtCopiarRedirect(){var t=document.getElementById('vtGoogleRedirect').textContent;if(navigator.clipboard)navigator.clipboard.writeText(t).then(function(){toast('URI copiada ✅');});else toast(t);}
+function vtGoogleDados(){return{customer_id:document.getElementById('connConta_google_ads').value,login_customer_id:document.getElementById('connLogin_google_ads').value,client_id:document.getElementById('connClientId_google_ads').value.trim(),client_secret:document.getElementById('connClientSecret_google_ads').value.trim()};}
+function vtGoogleValida(d,exigeClient){
+ var cid=d.customer_id.replace(/\D/g,'');
+ if(cid&&cid.length!==10){toast('Customer ID inválido: são 10 dígitos (XXX-XXX-XXXX).');return false;}
+ var lid=d.login_customer_id.replace(/\D/g,'');
+ if(lid&&lid.length!==10){toast('ID da MCC inválido: são 10 dígitos (XXX-XXX-XXXX).');return false;}
+ if(exigeClient&&d.client_id&&!/\.apps\.googleusercontent\.com$/.test(d.client_id)){toast('Client ID inválido: termina com .apps.googleusercontent.com');return false;}
+ return true;
+}
+function vtGoogleConectar(){
+ var d=vtGoogleDados();if(!vtGoogleValida(d,true))return;
+ toast('Abrindo autorização do Google…');
+ vtConnApi('POST',Object.assign({acao:'google_oauth_url'},d)).then(function(r){
+  if(r.ok&&r.auth_url){location.href=r.auth_url;}
+  else toast('Não conectou: '+(r.erro||'confira Client ID/Secret'));
+ });
+}
+function vtGoogleTestar(){
+ var d=vtGoogleDados();if(!vtGoogleValida(d,false))return;
+ toast('Testando conexão…');
+ vtConnApi('POST',Object.assign({acao:'google_testar'},d)).then(function(r){
+  toast(r.ok?'Google Ads conectado e testado ✅':('Não conectou: '+(r.erro||'confira os dados')));vtConnStatus();});
+}
+function vtGoogleSalvarRefresh(){
+ var d=vtGoogleDados();if(!vtGoogleValida(d,true))return;
+ var rt=document.getElementById('connRefresh_google_ads').value.trim();
+ if(!rt){toast('Cole o refresh token ou use Conectar com Google.');return;}
+ toast('Salvando e testando…');
+ vtConnApi('POST',Object.assign({acao:'google_salvar',refresh_token:rt},d)).then(function(r){
+  toast(r.ok?'Google Ads conectado e testado ✅':('Não conectou: '+(r.erro||'confira os dados')));vtConnStatus();});
+}
+function vtGoogleRetorno(){
+ var q=new URLSearchParams(location.search);if(!q.has('google_ads'))return;
+ var msg=q.get('msg')||'';
+ setTimeout(function(){toast(q.get('google_ads')==='ok'?('✅ '+msg):('Google Ads: '+msg));vtInjetarConexoes();vtConnStatus();},600);
+ q.delete('google_ads');q.delete('msg');
+ history.replaceState(null,'',location.pathname+(q.toString()?'?'+q.toString():'')+location.hash);
+}
 function vtConnForm(servico,alvo){
+ if(servico==='google_ads')return vtGoogleForm(alvo);
  var s=VT_SERVICOS[servico];var el=document.getElementById(alvo);if(!el)return;
  el.innerHTML='<div class="card" style="margin-top:12px"><h3>Conectar '+esc(s[0])+'</h3>'
  +'<label>'+esc(s[1])+'</label><input id="connConta_'+servico+'" placeholder="'+esc(s[1])+'">'
@@ -3103,7 +3161,8 @@ function vtConnForm(servico,alvo){
  +'<p class="mut" id="connStatus_'+servico+'">Status: verificando…</p></div>';
  vtConnStatus();
 }
-function vtConnStatus(){vtConnApi('GET').then(function(d){if(!d.ok)return;(d.conexoes||[]).forEach(function(c){var el=document.getElementById('connStatus_'+c.servico);if(el)el.innerHTML='Status: '+(c.conectado?'<b style="color:#059669">Conectado e testado</b> '+esc(c.conta||''):c.configurado?'Configurado, teste falhou: '+esc(c.erro||''):'Não conectado');});});}
+function vtConnStatus(){vtConnApi('GET').then(function(d){if(!d.ok)return;(d.conexoes||[]).forEach(function(c){
+ if(c.servico==='google_ads'){var ci=document.getElementById('connConta_google_ads');if(ci&&!ci.value&&c.customer_id)ci.value=c.customer_id;var li=document.getElementById('connLogin_google_ads');if(li&&!li.value&&c.login_customer_id)li.value=c.login_customer_id;}var el=document.getElementById('connStatus_'+c.servico);if(el)el.innerHTML='Status: '+(c.conectado?'<b style="color:#059669">Conectado e testado</b> '+esc(c.conta||''):c.configurado?'Configurado'+(c.conta?' ('+esc(c.conta)+')':'')+', teste falhou: '+esc(c.erro||''):'Não conectado');});});}
 function vtConnSalvar(servico){
  var body={servico:servico,conta:(document.getElementById('connConta_'+servico)||{}).value||'',token:(document.getElementById('connToken_'+servico)||{}).value||'',chat_id:(document.getElementById('connChat_'+servico)||{}).value||'',url:(document.getElementById('connUrl_'+servico)||{}).value||''};
  if(servico==='telegram'&&!body.chat_id)body.chat_id=body.conta;
@@ -3122,6 +3181,7 @@ function vtInjetarConexoes(){
   ['ecommerce','marketplaces','open_finance','api_rest','mcp','telegram'].forEach(function(s){vtConnForm(s,'vtConn_'+s);});}
 }
 function vtBackupTelegram(){secBackupTestar('adm');}
+vtGoogleRetorno();
 /* infraConectar antigo fingia conectado: agora abre formulário real */
 var _infraOld=window.infraConectar;
 window.infraConectar=function(prefix,i,nome){var mapa=['ecommerce','marketplaces','open_finance','api_rest','mcp'];var s=mapa[i];vtInjetarConexoes();var el=document.getElementById('vtConn_'+s);if(el){el.scrollIntoView({behavior:'smooth'});toast('Preencha a credencial de '+nome+' — status só vira conectado após teste real.');}else toast('Abra Infraestrutura no ADM para conectar '+nome);};
