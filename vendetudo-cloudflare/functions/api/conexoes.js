@@ -25,6 +25,7 @@ const statusDe = (s, cfg) => ({ servico: s, conectado: !!(cfg && cfg.testado_ok)
   client_secret_len: s === "google_ads" && cfg?.client_secret ? String(cfg.client_secret).length : undefined,
   client_secret_gocspx: s === "google_ads" && cfg?.client_secret ? String(cfg.client_secret).startsWith("GOCSPX-") : undefined,
   credencial_em: s === "google_ads" ? (cfg?.credencial_em || null) : undefined,
+  conta_nome: cfg?.conta_nome || undefined,
   testado_em: cfg?.testado_em || null, erro: cfg?.erro || null });
 
 // ===== Google Ads OAuth real (sem access token manual: expira em ~1h) =====
@@ -142,9 +143,27 @@ async function testar(servico, cfg) {
   try {
     if (servico === "meta_ads" || servico === "meta_api") {
       if (!t) return { ok: false, erro: "Informe o token Meta." };
-      const r = await fetch(`https://graph.facebook.com/v21.0/me?access_token=${encodeURIComponent(t)}`);
+      const headers = { authorization: `Bearer ${t}` };
+      const act = normalizarActMeta(cfg.conta);
+      if (servico === "meta_ads" && act) {
+        const r = await fetch(`https://graph.facebook.com/v21.0/${act}?fields=id,name,account_status,currency`, { headers });
+        const d = await r.json().catch(() => ({}));
+        return r.ok && d.id ? { ok: true, conta: act, conta_nome: d.name || act }
+          : { ok: false, erro: d.error?.message || "Conta de anúncios Meta recusada. Confira o act_... e a permissão ads_management do token." };
+      }
+      const r = await fetch("https://graph.facebook.com/v21.0/me?fields=id,name", { headers });
       const d = await r.json().catch(() => ({}));
-      return r.ok && d.id ? { ok: true, conta: d.name || d.id } : { ok: false, erro: d.error?.message || "Token Meta recusado." };
+      if (!(r.ok && d.id)) return { ok: false, erro: d.error?.message || "Token Meta recusado." };
+      if (servico === "meta_ads") {
+        const contas = await metaContasAnuncios(t);
+        if (contas.ok && contas.contas.length === 1)
+          return { ok: true, conta: contas.contas[0].id, conta_nome: contas.contas[0].nome };
+        if (contas.ok && contas.contas.length > 1)
+          return { ok: false, erro: "Token válido, mas há várias contas de anúncios. Informe o act_... desejado: " +
+            contas.contas.map(c => `${c.id} (${c.nome})`).join(", ") };
+        return { ok: false, erro: contas.erro || "Token válido, mas nenhuma conta de anúncios acessível. Informe o act_... e confira ads_management." };
+      }
+      return { ok: true, conta: cfg.conta || d.id, conta_nome: d.name || "" };
     }
     if (servico === "google_ads") return testarGoogleAds(cfg);
     if (servico === "telegram") {
@@ -160,6 +179,267 @@ async function testar(servico, cfg) {
     return { ok: false, erro: "Credencial salva. Informe a URL do endpoint para testar de verdade." };
   } catch { return { ok: false, erro: "Falha de rede ao testar." }; }
 }
+
+// ===== Tráfego Pago gerenciável (ADM): Meta + Google reais, criar PAUSADA =====
+// Criar nunca gasta: campanha (e conjunto/grupo) nasce PAUSED. Ativar/excluir só
+// com confirmação no front. Métricas: últimos 30 dias quando a plataforma devolve.
+const META_GRAPH = "https://graph.facebook.com/v21.0";
+const META_OBJETIVOS = { trafego:"OUTCOME_TRAFFIC", leads:"OUTCOME_LEADS", vendas:"OUTCOME_SALES",
+  engajamento:"OUTCOME_ENGAGEMENT", reconhecimento:"OUTCOME_AWARENESS", cadastros:"OUTCOME_LEADS" };
+const OBJETIVO_ROTULO = { OUTCOME_TRAFFIC:"Tráfego", OUTCOME_LEADS:"Leads/cadastros", OUTCOME_SALES:"Vendas",
+  OUTCOME_ENGAGEMENT:"Engajamento", OUTCOME_AWARENESS:"Reconhecimento", SEARCH:"Pesquisa", DISPLAY:"Display",
+  trafego:"Tráfego", leads:"Leads/cadastros", vendas:"Vendas", engajamento:"Engajamento",
+  reconhecimento:"Reconhecimento", cadastros:"Cadastros" };
+function normalizarActMeta(v) {
+  const t = String(v || "").trim();
+  if (/^act_\d+$/.test(t)) return t;
+  if (/^\d{5,}$/.test(t)) return "act_" + t;
+  return "";
+}
+async function metaFetch(token, caminho, opcoes = {}) {
+  try {
+    const r = await fetch(META_GRAPH + caminho, { ...opcoes,
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...(opcoes.headers || {}) } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.error) return { ok: false, status: r.status,
+      erro: d.error?.error_user_msg || d.error?.message || `Meta respondeu ${r.status}.` };
+    return { ok: true, d };
+  } catch { return { ok: false, erro: "Falha de rede ao falar com a Meta." }; }
+}
+async function metaContasAnuncios(token) {
+  const r = await metaFetch(token, "/me/adaccounts?fields=id,name,account_status,currency&limit=50");
+  if (!r.ok) return r;
+  return { ok: true, contas: (r.d.data || []).map(c => ({ id: c.id, nome: c.name || c.id })) };
+}
+async function metaContaCfg(cfg) {
+  if (!cfg?.token) return { ok: false, erro: "Meta Ads não conectado. Cole conta act_... + token em Tráfego Pago e teste." };
+  let act = normalizarActMeta(cfg.conta);
+  if (!act) { // configs antigas guardavam o nome da pessoa no lugar do act_
+    const contas = await metaContasAnuncios(cfg.token);
+    if (!contas.ok) return contas;
+    if (contas.contas.length === 1) act = contas.contas[0].id;
+    else if (!contas.contas.length) return { ok: false, erro: "Nenhuma conta de anúncios Meta acessível com esse token. Confira ads_management." };
+    else return { ok: false, erro: "Há várias contas Meta. Reconecte informando o act_... desejado: " +
+      contas.contas.map(c => `${c.id} (${c.nome})`).join(", ") };
+  }
+  return { ok: true, act, token: cfg.token };
+}
+const adsMetaChave = (sessao, plataforma, id) => `ads_meta:${sessao.papel}:${sessao.id}:${plataforma}:${id}`;
+async function adsMetaSalvar(env, sessao, plataforma, id, meta) {
+  try { await env.VENDETUDO_KV.put(adsMetaChave(sessao, plataforma, id), JSON.stringify(meta)); } catch {}
+}
+async function adsMetaLer(env, sessao, plataforma, id) {
+  try { return JSON.parse((await env.VENDETUDO_KV.get(adsMetaChave(sessao, plataforma, id))) || "null"); } catch { return null; }
+}
+function validarCampanha(b) {
+  const plataforma = limparTexto(b.plataforma, 20).toLowerCase();
+  if (!["meta","google"].includes(plataforma)) return { erro: "Escolha a plataforma: Meta ou Google." };
+  const nome = limparTexto(b.nome, 120);
+  if (nome.length < 3) return { erro: "Informe o nome da campanha (mínimo 3 caracteres)." };
+  const objetivo = limparTexto(b.objetivo, 30).toLowerCase() || "trafego";
+  if (!META_OBJETIVOS[objetivo]) return { erro: "Objetivo inválido." };
+  const orcamento = Number(String(b.orcamento_diario ?? "").replace(",", "."));
+  if (!isFinite(orcamento) || orcamento < 1 || orcamento > 100000)
+    return { erro: "Orçamento diário inválido: informe entre R$ 1 e R$ 100.000. A campanha nasce pausada, sem gastar." };
+  const idadeMin = Math.min(65, Math.max(13, parseInt(b.idade_min) || 18));
+  const idadeMax = Math.min(65, Math.max(idadeMin, parseInt(b.idade_max) || 65));
+  return { plataforma, nome, objetivo, orcamento,
+    publico: limparTexto(b.publico, 300), local: limparTexto(b.local, 160),
+    palavras: limparTexto(b.palavras_chave, 500), url: limparTexto(b.url_destino, 300),
+    idade_min: idadeMin, idade_max: idadeMax };
+}
+async function metaListar(env, sessao) {
+  const cfg = await lerCfg(env, sessao, "meta_ads");
+  const conta = await metaContaCfg(cfg); if (!conta.ok) return conta;
+  const fields = "id,name,objective,status,effective_status,daily_budget,lifetime_budget,created_time," +
+    "insights.date_preset(last_30d){spend,impressions,clicks,actions,ctr,cpc}";
+  const r = await metaFetch(conta.token, `/${conta.act}/campaigns?fields=${encodeURIComponent(fields)}&limit=100`);
+  if (!r.ok) return r;
+  const campanhas = [];
+  for (const c of r.d.data || []) {
+    const ins = c.insights?.data?.[0] || {};
+    const conv = (ins.actions || []).filter(a => /lead|purchase|complete_registration|offsite_conversion/.test(a.action_type || ""))
+      .reduce((t, a) => t + (Number(a.value) || 0), 0);
+    const meta = await adsMetaLer(env, sessao, "meta", c.id);
+    campanhas.push({ id: String(c.id), plataforma: "meta", nome: c.name || "(sem nome)",
+      objetivo: OBJETIVO_ROTULO[c.objective] || c.objective || meta?.objetivo || "",
+      status: c.effective_status || c.status || "", ativa: (c.effective_status || c.status) === "ACTIVE",
+      orcamento_diario: c.daily_budget ? Number(c.daily_budget) / 100 : (meta?.orcamento_diario || null),
+      publico: meta?.publico || "", local: meta?.local || "",
+      metricas: { periodo: "30 dias", investido: Number(ins.spend) || 0,
+        impressoes: Number(ins.impressions) || 0, cliques: Number(ins.clicks) || 0,
+        conversoes: conv, ctr: Number(ins.ctr) || 0, cpc: Number(ins.cpc) || 0 } });
+  }
+  return { ok: true, conta: conta.act, campanhas };
+}
+async function metaCriar(env, sessao, v) {
+  const cfg = await lerCfg(env, sessao, "meta_ads");
+  const conta = await metaContaCfg(cfg); if (!conta.ok) return conta;
+  const r = await metaFetch(conta.token, `/${conta.act}/campaigns`, { method: "POST", body: JSON.stringify({
+    name: v.nome, objective: META_OBJETIVOS[v.objetivo], status: "PAUSED",
+    special_ad_categories: [], daily_budget: Math.round(v.orcamento * 100),
+    bid_strategy: "LOWEST_COST_WITHOUT_CAP" }) });
+  if (!r.ok) return { ok: false, erro: "Meta recusou criar a campanha: " + r.erro };
+  const id = String(r.d.id);
+  await adsMetaSalvar(env, sessao, "meta", id, { objetivo: OBJETIVO_ROTULO[v.objetivo],
+    orcamento_diario: v.orcamento, publico: v.publico, local: v.local, criado_em: new Date().toISOString() });
+  // Conjunto pausado com o público (idade + Brasil). Cidade/raio fino e criativo
+  // dependem de Página/pixel: se a Meta recusar, a campanha fica criada e avisamos.
+  const otimizacao = { trafego:"LINK_CLICKS", engajamento:"POST_ENGAGEMENT", reconhecimento:"REACH",
+    leads:"LEAD_GENERATION", cadastros:"LEAD_GENERATION", vendas:"OFFSITE_CONVERSIONS" }[v.objetivo];
+  const conjunto = await metaFetch(conta.token, `/${conta.act}/adsets`, { method: "POST", body: JSON.stringify({
+    name: v.nome + " — Público", campaign_id: id, status: "PAUSED",
+    optimization_goal: otimizacao, billing_event: "IMPRESSIONS",
+    targeting: { geo_locations: { countries: ["BR"] }, age_min: v.idade_min, age_max: v.idade_max } }) });
+  return { ok: true, id, plataforma: "meta", status: "PAUSED",
+    aviso: conjunto.ok ? "Campanha e conjunto criados PAUSADOS na Meta. Nada foi gasto; falta o criativo/anúncio antes de ativar."
+      : "Campanha criada PAUSADA na Meta (nada gasto). O conjunto de público não foi criado: " + conjunto.erro +
+        " Objetivos de leads/vendas costumam exigir Página/pixel — ajuste no Gerenciador ou troque o objetivo." };
+}
+async function googleHeadersAds(cfg) {
+  const at = await googleAccessToken(cfg);
+  if (!at.ok) return at;
+  const headers = { authorization: `Bearer ${at.token}`, "content-type": "application/json" };
+  if (cfg.login_customer_id) headers["login-customer-id"] = cfg.login_customer_id;
+  return { ok: true, token: at.token, headers };
+}
+async function googleAdsFetch(cfg, caminho, corpo) {
+  const h = await googleHeadersAds(cfg); if (!h.ok) return h;
+  try {
+    const r = await fetch(GOOGLE_ADS_API + caminho, { method: "POST", headers: h.headers, body: JSON.stringify(corpo || {}) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const det = d?.error?.details?.[0]?.errors?.[0]?.message;
+      return { ok: false, status: r.status, erro: det || d?.error?.message || `Google Ads respondeu ${r.status}.` };
+    }
+    return { ok: true, d };
+  } catch { return { ok: false, erro: "Falha de rede ao falar com o Google Ads." }; }
+}
+async function googleCfgAds(env, sessao) {
+  const cfg = await lerCfg(env, sessao, "google_ads");
+  if (!cfg?.refresh_token) return { ok: false, erro: "Google Ads não conectado. Use Conectar com Google em Tráfego Pago." };
+  if (!cfg.customer_id) return { ok: false, erro: "Google conectado sem Customer ID. Informe o Customer ID e clique em Testar conexão." };
+  return { ok: true, cfg };
+}
+async function googleListar(env, sessao) {
+  const g = await googleCfgAds(env, sessao); if (!g.ok) return g;
+  const cid = g.cfg.customer_id;
+  const q = "SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, " +
+    "campaign_budget.amount_micros FROM campaign WHERE campaign.status != 'REMOVED' ORDER BY campaign.id DESC LIMIT 100";
+  const r = await googleAdsFetch(g.cfg, `/customers/${cid}/googleAds:search`, { query: q, pageSize: 100 });
+  if (!r.ok) return r;
+  const metricas = {};
+  const qm = "SELECT campaign.id, metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, " +
+    "metrics.ctr, metrics.average_cpc FROM campaign WHERE segments.date DURING LAST_30_DAYS";
+  const rm = await googleAdsFetch(g.cfg, `/customers/${cid}/googleAds:search`, { query: qm, pageSize: 1000 });
+  if (rm.ok) for (const row of rm.d.results || []) {
+    const id = String(row.campaign?.id || ""); if (!id) continue;
+    const m = metricas[id] ||= { investido:0, impressoes:0, cliques:0, conversoes:0, ctr:0, cpc:0 };
+    m.investido += (Number(row.metrics?.costMicros) || 0) / 1e6;
+    m.impressoes += Number(row.metrics?.impressions) || 0;
+    m.cliques += Number(row.metrics?.clicks) || 0;
+    m.conversoes += Number(row.metrics?.conversions) || 0;
+    m.ctr = Number(row.metrics?.ctr) || m.ctr;
+    m.cpc = (Number(row.metrics?.averageCpc) || 0) / 1e6 || m.cpc;
+  }
+  const campanhas = [];
+  for (const row of r.d.results || []) {
+    const c = row.campaign || {}; const id = String(c.id || "");
+    const meta = await adsMetaLer(env, sessao, "google", id);
+    campanhas.push({ id, plataforma: "google", nome: c.name || "(sem nome)",
+      objetivo: meta?.objetivo || OBJETIVO_ROTULO[c.advertisingChannelType] || c.advertisingChannelType || "",
+      status: c.status || "", ativa: c.status === "ENABLED",
+      orcamento_diario: row.campaignBudget?.amountMicros ? Number(row.campaignBudget.amountMicros) / 1e6
+        : (meta?.orcamento_diario || null),
+      publico: meta?.publico || "", local: meta?.local || "",
+      metricas: { periodo: "30 dias", ...(metricas[id] || { investido:0, impressoes:0, cliques:0, conversoes:0, ctr:0, cpc:0 }) } });
+  }
+  return { ok: true, conta: fmtCustomer(cid), campanhas,
+    aviso_metricas: rm.ok ? null : "Campanhas listadas, mas as métricas de 30 dias falharam: " + rm.erro };
+}
+async function googleCriar(env, sessao, v) {
+  const g = await googleCfgAds(env, sessao); if (!g.ok) return g;
+  const cid = g.cfg.customer_id;
+  const orc = await googleAdsFetch(g.cfg, `/customers/${cid}/campaignBudgets:mutate`, { operations: [{ create: {
+    name: v.nome + " — orçamento " + Date.now(), amountMicros: String(Math.round(v.orcamento * 1e6)),
+    deliveryMethod: "STANDARD", explicitlyShared: false } }] });
+  if (!orc.ok) return { ok: false, erro: "Google recusou o orçamento: " + orc.erro };
+  const budgetRes = orc.d.results?.[0]?.resourceName;
+  const camp = await googleAdsFetch(g.cfg, `/customers/${cid}/campaigns:mutate`, { operations: [{ create: {
+    name: v.nome, status: "PAUSED", advertisingChannelType: "SEARCH", campaignBudget: budgetRes,
+    manualCpc: { enhancedCpcEnabled: false },
+    networkSettings: { targetGoogleSearch: true, targetSearchNetwork: true, targetContentNetwork: false } } }] });
+  if (!camp.ok) return { ok: false, erro: "Google recusou criar a campanha (orçamento criado, sem gasto): " + camp.erro };
+  const res = camp.d.results?.[0]?.resourceName || "";
+  const id = res.split("/").pop();
+  await adsMetaSalvar(env, sessao, "google", id, { objetivo: OBJETIVO_ROTULO[v.objetivo],
+    orcamento_diario: v.orcamento, publico: v.publico, local: v.local, criado_em: new Date().toISOString() });
+  // Grupo pausado + palavras-chave do público/palavras informadas (best effort).
+  let aviso = "Campanha criada PAUSADA no Google Ads. Nada foi gasto; falta o anúncio antes de ativar.";
+  const grupo = await googleAdsFetch(g.cfg, `/customers/${cid}/adGroups:mutate`, { operations: [{ create: {
+    name: v.nome + " — Grupo", campaign: res, status: "PAUSED", type: "SEARCH_STANDARD",
+    cpcBidMicros: String(Math.max(100000, Math.round(v.orcamento * 1e5))) } }] });
+  if (grupo.ok) {
+    const grupoRes = grupo.d.results?.[0]?.resourceName;
+    const termos = (v.palavras || v.publico).split(/[,;\n]/).map(x => x.trim()).filter(x => x.length >= 2).slice(0, 10);
+    if (termos.length && grupoRes) {
+      const kw = await googleAdsFetch(g.cfg, `/customers/${cid}/adGroupCriteria:mutate`, { operations: termos.map(t => ({
+        create: { adGroup: grupoRes, status: "PAUSED", keyword: { text: t.slice(0, 80), matchType: "BROAD" } } })) });
+      aviso += kw.ok ? ` Grupo pausado com ${termos.length} palavra(s)-chave.` : " Grupo criado; palavras-chave recusadas: " + kw.erro;
+    } else aviso += " Grupo pausado criado (sem palavras-chave informadas).";
+  } else aviso += " O grupo não foi criado: " + grupo.erro;
+  return { ok: true, id, plataforma: "google", status: "PAUSED", aviso };
+}
+async function adsAcao(env, sessao, b) {
+  const acao = limparTexto(b.acao, 30);
+  if (acao === "ads_listar") {
+    const [meta, google] = await Promise.all([metaListar(env, sessao), googleListar(env, sessao)]);
+    return { ok: meta.ok || google.ok,
+      campanhas: [...(meta.campanhas || []), ...(google.campanhas || [])],
+      erros: { meta: meta.ok ? null : meta.erro, google: google.ok ? (google.aviso_metricas || null) : google.erro },
+      contas: { meta: meta.conta || null, google: google.conta || null } };
+  }
+  if (acao === "ads_criar") {
+    const v = validarCampanha(b); if (v.erro) return { ok: false, erro: v.erro };
+    return v.plataforma === "meta" ? metaCriar(env, sessao, v) : googleCriar(env, sessao, v);
+  }
+  const plataforma = limparTexto(b.plataforma, 20).toLowerCase();
+  const id = String(b.id || "").replace(/\D/g, "");
+  if (!["meta","google"].includes(plataforma) || !id) return { ok: false, erro: "Campanha inválida." };
+  if (acao === "ads_status") {
+    const ativar = b.status === "ativa" || b.status === "ACTIVE" || b.status === "ENABLED";
+    if (plataforma === "meta") {
+      const conta = await metaContaCfg(await lerCfg(env, sessao, "meta_ads")); if (!conta.ok) return conta;
+      const r = await metaFetch(conta.token, `/${id}`, { method: "POST",
+        body: JSON.stringify({ status: ativar ? "ACTIVE" : "PAUSED" }) });
+      return r.ok ? { ok: true, id, plataforma, status: ativar ? "ACTIVE" : "PAUSED" }
+                  : { ok: false, erro: "Meta recusou " + (ativar ? "ativar" : "pausar") + ": " + r.erro };
+    }
+    const g = await googleCfgAds(env, sessao); if (!g.ok) return g;
+    const r = await googleAdsFetch(g.cfg, `/customers/${g.cfg.customer_id}/campaigns:mutate`, { operations: [{
+      update: { resourceName: `customers/${g.cfg.customer_id}/campaigns/${id}`, status: ativar ? "ENABLED" : "PAUSED" },
+      updateMask: "status" }] });
+    return r.ok ? { ok: true, id, plataforma, status: ativar ? "ENABLED" : "PAUSED" }
+                : { ok: false, erro: "Google recusou " + (ativar ? "ativar" : "pausar") + ": " + r.erro };
+  }
+  if (acao === "ads_excluir") {
+    if (b.confirmar !== true) return { ok: false, erro: "Exclusão exige confirmação." };
+    let r;
+    if (plataforma === "meta") {
+      const conta = await metaContaCfg(await lerCfg(env, sessao, "meta_ads")); if (!conta.ok) return conta;
+      r = await metaFetch(conta.token, `/${id}`, { method: "DELETE" });
+    } else {
+      const g = await googleCfgAds(env, sessao); if (!g.ok) return g;
+      r = await googleAdsFetch(g.cfg, `/customers/${g.cfg.customer_id}/campaigns:mutate`, { operations: [{
+        remove: `customers/${g.cfg.customer_id}/campaigns/${id}` }] });
+    }
+    if (!r.ok) return { ok: false, erro: "Não excluiu: " + r.erro };
+    try { await env.VENDETUDO_KV.delete(adsMetaChave(sessao, plataforma, id)); } catch {}
+    return { ok: true, id, plataforma, excluida: true };
+  }
+  return { ok: false, erro: "Ação de tráfego inválida." };
+}
+
 async function backupTelegram(env, sessao, snapshot) {
   const cfg = await lerCfg(env, sessao, "telegram");
   if (!cfg?.token || !cfg?.chat_id) return { ok: false, erro: "Telegram não conectado. Conecte bot token + chat id em ADM → Infraestrutura → Backup Telegram." };
@@ -261,6 +541,12 @@ export async function onRequestPost({ request, env }) {
     return json(r, r.ok ? 200 : 400);
   }
   ipDeCache = ipDe(request);
+  if (String(b.acao || "").startsWith("ads_")) {
+    if (sessao.papel !== "adm") return json({ ok: false, erro: "Tráfego Pago gerenciável é só do ADM." }, 403);
+    const r = await adsAcao(env, sessao, b);
+    await log(env, sessao.id, b.acao, ipDe(request), r.ok ? "ok" : (r.erro || "falha"));
+    return json(r, r.ok ? 200 : 400);
+  }
   if (b.acao === "google_limpar" || (limparTexto(b.servico, 30) === "google_ads" && b.acao === "desconectar")) {
     await env.VENDETUDO_KV.delete(chave(sessao, "google_ads"));
     await log(env, sessao.id, "conexao_google_ads_limpar", ipDe(request), "ok");
@@ -339,6 +625,7 @@ export async function onRequestPost({ request, env }) {
   const teste = await testar(servico, cfg);
   cfg.testado_ok = teste.ok; cfg.testado_em = new Date().toISOString(); cfg.erro = teste.erro || null;
   if (teste.conta) cfg.conta = teste.conta;
+  if (teste.conta_nome) cfg.conta_nome = teste.conta_nome;
   await salvarCfg(env, sessao, servico, cfg);
   await log(env, sessao.id, "conexao_" + servico, ipDe(request), teste.ok ? "ok" : "falha");
   return json({ ok: teste.ok, status: statusDe(servico, cfg), erro: teste.erro || null }, teste.ok ? 200 : 400);
