@@ -1,7 +1,10 @@
-// ProspectaAI — pagamentos automáticos (Pix/cartão), webhook libera o plano.
+// ProspectaAI — trial grátis de 7 dias + pagamentos automáticos (Pix/cartão).
+// Trial só libera depois que o cliente cadastra/autoriza um meio de pagamento
+// automático no gateway (cartão recorrente ou Pix Automático, quando o gateway
+// suporta); a 1ª cobrança cai ao fim dos 7 dias e ele cancela quando quiser.
+// Pix avulso do plano: webhook confirma e libera 30 dias na hora.
 // Gateways configuráveis pelo ADM, credenciais cifradas no KV (nunca exibidas).
-// Cada pagamento aprovado = 30 dias do plano. Sem dado de cartão no nosso servidor:
-// o cliente paga na página oficial do gateway (checkout) e o webhook confirma.
+// Sem dado de cartão no nosso servidor: autorização/pagamento na página oficial.
 import { json, erroGenerico, uid, lerSessao, limparTexto, log, ipDe, cifrarSegredo, decifrarSegredo } from "./_lib.js";
 
 export const PLANOS = {
@@ -12,6 +15,15 @@ export const PLANOS = {
 const GATEWAYS = ["mercadopago", "asaas", "efi", "infinitepay", "paypal", "simulado"];
 const METODOS = { mercadopago: ["pix", "cartao"], asaas: ["pix", "cartao"], efi: ["pix"],
   infinitepay: ["pix", "cartao"], paypal: ["cartao"], simulado: ["pix", "cartao"] };
+export const TRIAL_DIAS = 7;
+// Meio automático que cada gateway realmente autoriza ANTES da 1ª cobrança:
+// Mercado Pago/PayPal = cartão recorrente com trial; Efí = Pix Automático
+// (Jornada 2, QR de autorização). Asaas/InfinitePay não entram no trial:
+// no Asaas a autorização do Pix Automático nasce junto do 1º pagamento e o
+// checkout recorrente cobra na jornada — neles vale o Pix avulso imediato.
+const METODOS_AUTOMATICOS = { mercadopago: ["cartao"], paypal: ["cartao"],
+  efi: ["pix_automatico"], asaas: [], infinitepay: [],
+  simulado: ["cartao", "pix_automatico"] };
 const CHAVE_CFG = "pag:cfg";
 
 async function lerCfg(env) {
@@ -42,11 +54,66 @@ function cfgPublica(cfg) {
   }
   return { gateway_ativo: cfg.gateway_ativo || "", modo_teste: !!cfg.modo_teste,
     precos: cfg.precos, configurado, metodos: METODOS,
+    trial_dias: TRIAL_DIAS, metodos_automaticos: METODOS_AUTOMATICOS,
     planos: Object.fromEntries(Object.entries(PLANOS).map(([k, v]) =>
       [k, { nome: v.nome, dias: v.dias, preco_centavos: cfg.precos[k] }])) };
 }
 const agoraISO = () => new Date().toISOString().replace("T", " ").slice(0, 19);
 const maisDias = (base, dias) => new Date(base.getTime() + dias * 864e5).toISOString().replace("T", " ").slice(0, 19);
+const parseData = (v) => { const d = new Date(String(v || "").replace(" ", "T") + "Z"); return isNaN(d) ? null : d; };
+const buscarAssinatura = (env, id) =>
+  env.DB.prepare("SELECT * FROM assinaturas WHERE id=?").bind(String(id || "")).first();
+const buscarAssinaturaGateway = (env, gateway, gid) => gid
+  ? env.DB.prepare("SELECT * FROM assinaturas WHERE gateway=? AND gateway_assinatura_id=? ORDER BY criado_em DESC LIMIT 1")
+      .bind(gateway, String(gid)).first()
+  : Promise.resolve(null);
+
+// Trial autorizado no gateway: libera 7 dias a partir da autorização.
+async function ativarTrial(env, assinatura, gatewayAssinaturaId = "", proximaCobranca = "") {
+  if (!assinatura) return null;
+  if (assinatura.status === "ativa" && assinatura.trial_ativado_em) return assinatura;
+  if (assinatura.status === "cancelada") return assinatura;
+  const agora = new Date(), fim = maisDias(agora, TRIAL_DIAS);
+  await env.DB.prepare(`UPDATE assinaturas SET status='ativa', tipo='trial',
+      gateway_assinatura_id=COALESCE(NULLIF(?,''), gateway_assinatura_id),
+      inicio=datetime('now'), fim=?, proxima_cobranca=?, trial_ativado_em=datetime('now'),
+      cancelamento_agendado=0, atualizado_em=datetime('now') WHERE id=?`)
+    .bind(gatewayAssinaturaId || "", fim, proximaCobranca || fim, assinatura.id).run();
+  await env.DB.prepare("UPDATE usuarios SET plano=?, ativo=1 WHERE id=?")
+    .bind(assinatura.plano, assinatura.usuario_id).run();
+  await log(env, assinatura.usuario_id, "trial_ativado", "",
+    `${assinatura.plano}/${assinatura.metodo || ""}/${assinatura.gateway} até ${fim}`);
+  return buscarAssinatura(env, assinatura.id);
+}
+// Cobrança recorrente aprovada (fim do trial ou renovação): registra o
+// pagamento uma única vez e soma 30 dias a partir do vencimento atual.
+async function registrarCobrancaRecorrente(env, assinatura, gatewayPagamentoId, valorCentavos, metodo) {
+  if (!assinatura) return null;
+  const gid = String(gatewayPagamentoId || "");
+  if (gid) {
+    const existe = await env.DB.prepare("SELECT id FROM pagamentos WHERE gateway=? AND gateway_id=?")
+      .bind(assinatura.gateway, gid).first();
+    if (existe) return { duplicado: true };
+  }
+  const agora = new Date();
+  const fimAtual = parseData(assinatura.fim);
+  const base = fimAtual && fimAtual > agora ? fimAtual : agora;
+  const fim = maisDias(base, PLANOS[assinatura.plano]?.dias || 30);
+  const pagId = uid();
+  await env.DB.prepare(`INSERT INTO pagamentos (id,usuario_id,assinatura_id,plano,valor_centavos,metodo,gateway,gateway_id,status,pago_em)
+    VALUES (?,?,?,?,?,?,?,?, 'pago', datetime('now'))`)
+    .bind(pagId, assinatura.usuario_id, assinatura.id, assinatura.plano,
+      Math.round(valorCentavos || 0), metodo || assinatura.metodo || "automatico",
+      assinatura.gateway, gid).run();
+  await env.DB.prepare(`UPDATE assinaturas SET status='ativa', tipo='paga', fim=?,
+      proxima_cobranca=?, atualizado_em=datetime('now') WHERE id=?`)
+    .bind(fim, fim, assinatura.id).run();
+  await env.DB.prepare("UPDATE usuarios SET plano=?, ativo=1 WHERE id=?")
+    .bind(assinatura.plano, assinatura.usuario_id).run();
+  await log(env, assinatura.usuario_id, "cobranca_recorrente", "",
+    `${assinatura.plano}/${assinatura.gateway} até ${fim}`);
+  return { assinatura_id: assinatura.id, plano: assinatura.plano, fim };
+}
 
 // ===== Liberação / revogação (idempotente) =====
 async function ativarPlano(env, pagamento, detalhe = "") {
@@ -61,13 +128,21 @@ async function ativarPlano(env, pagamento, detalhe = "") {
   if (atual && new Date(String(atual.fim).replace(" ", "T") + "Z") > agora) {
     fim = maisDias(new Date(String(atual.fim).replace(" ", "T") + "Z"), dias);
     assinaturaId = atual.id;
-    await env.DB.prepare("UPDATE assinaturas SET plano=?, fim=?, gateway=?, atualizado_em=datetime('now') WHERE id=?")
-      .bind(plano, fim, pagamento.gateway, assinaturaId).run();
+    // Pagou avulso (ex.: Pix) durante o trial: encerra a cobrança automática
+    // pra não debitar de novo no fim dos 7 dias.
+    let cancelouAuto = 0;
+    if (atual.gateway_assinatura_id && !atual.cancelamento_agendado) {
+      try { await cancelarNoGateway(await lerCfg(env), atual); cancelouAuto = 1; } catch {}
+    }
+    await env.DB.prepare(`UPDATE assinaturas SET plano=?, tipo='paga', metodo=?, fim=?, gateway=?,
+        proxima_cobranca=?, cancelamento_agendado=CASE WHEN ?=1 THEN 1 ELSE cancelamento_agendado END,
+        atualizado_em=datetime('now') WHERE id=?`)
+      .bind(plano, pagamento.metodo || "", fim, pagamento.gateway, fim, cancelouAuto, assinaturaId).run();
   } else {
     assinaturaId = uid(); fim = maisDias(agora, dias);
-    await env.DB.prepare(`INSERT INTO assinaturas (id,usuario_id,plano,status,gateway,inicio,fim)
-      VALUES (?,?,?,'ativa',?,datetime('now'),?)`)
-      .bind(assinaturaId, pagamento.usuario_id, plano, pagamento.gateway, fim).run();
+    await env.DB.prepare(`INSERT INTO assinaturas (id,usuario_id,plano,status,tipo,metodo,gateway,inicio,fim,proxima_cobranca)
+      VALUES (?,?,?,'ativa','paga',?,?,datetime('now'),?,?)`)
+      .bind(assinaturaId, pagamento.usuario_id, plano, pagamento.metodo || "", pagamento.gateway, fim, fim).run();
   }
   await env.DB.prepare("UPDATE pagamentos SET status='pago', pago_em=datetime('now'), assinatura_id=?, atualizado_em=datetime('now') WHERE id=?")
     .bind(assinaturaId, pagamento.id).run();
@@ -149,14 +224,19 @@ async function checkoutAsaas(cfg, pag, usuario, origem) {
   }
   return { checkout_url: d.invoiceUrl || "", gateway_id: d.id, ...pix };
 }
-async function checkoutEfi(cfg, pag, usuario, origem) {
+async function efiToken(cfg) {
   const base = cfg.efi.ambiente === "sandbox" ? "https://pix-h.api.efipay.com.br" : "https://pix.api.efipay.com.br";
-  const auth = btoa(cfg.efi.client_id + ":" + cfg.efi.client_secret);
   const rt = await fetch(base + "/oauth/token", { method: "POST",
-    headers: { authorization: "Basic " + auth, "content-type": "application/json" },
+    headers: { authorization: "Basic " + btoa(cfg.efi.client_id + ":" + cfg.efi.client_secret),
+      "content-type": "application/json" },
     body: JSON.stringify({ grant_type: "client_credentials" }) });
   const dt = await rt.json().catch(() => ({}));
   if (!dt.access_token) throw new Error("Efí recusou a autenticação (client_id/secret ou certificado mTLS). Confira no ADM.");
+  return { base, token: dt.access_token };
+}
+async function checkoutEfi(cfg, pag, usuario, origem) {
+  const { base, token: accessToken } = await efiToken(cfg);
+  const dt = { access_token: accessToken };
   const txid = pag.id.replace(/-/g, "").slice(0, 32);
   const r = await fetch(base + "/v2/cob/" + txid, { method: "PUT",
     headers: { authorization: "Bearer " + dt.access_token, "content-type": "application/json" },
@@ -206,6 +286,141 @@ async function checkoutPaypal(cfg, pag, usuario, origem) {
 }
 const CRIADORES = { mercadopago: checkoutMercadoPago, asaas: checkoutAsaas, efi: checkoutEfi,
   infinitepay: checkoutInfinitePay, paypal: checkoutPaypal };
+// ===== Trial 7 dias: cadastrar meio automático (sem cobrar agora) =====
+async function trialMercadoPago(cfg, assinatura, usuario, origem, precoCentavos) {
+  const r = await fetch("https://api.mercadopago.com/preapproval", {
+    method: "POST",
+    headers: { authorization: "Bearer " + cfg.mercadopago.access_token, "content-type": "application/json" },
+    body: JSON.stringify({
+      reason: ("ProspectaAI " + PLANOS[assinatura.plano].nome).slice(0, 60),
+      external_reference: assinatura.id,
+      payer_email: usuario.email,
+      back_url: origem + "/?trial=retorno",
+      status: "pending",
+      auto_recurring: { frequency: 1, frequency_type: "months",
+        transaction_amount: precoCentavos / 100, currency_id: "BRL",
+        free_trial: { frequency: TRIAL_DIAS, frequency_type: "days" } },
+    }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.id || !d.init_point)
+    throw new Error("Mercado Pago recusou a assinatura com trial. Confira o Access Token e se a conta está verificada para assinaturas.");
+  return { checkout_url: d.init_point, gateway_assinatura_id: d.id,
+    autorizado: d.status === "authorized", proxima_cobranca: d.next_payment_date || "" };
+}
+async function trialPaypal(cfg, assinatura, usuario, origem, precoCentavos) {
+  const { base, token } = await paypalToken(cfg);
+  const headers = { authorization: "Bearer " + token, "content-type": "application/json" };
+  const rp = await fetch(base + "/v1/catalogs/products", { method: "POST", headers,
+    body: JSON.stringify({ name: "ProspectaAI " + PLANOS[assinatura.plano].nome,
+      description: "ProspectaAI — prospecção de clientes", type: "SERVICE", category: "SOFTWARE" }) });
+  const produto = await rp.json().catch(() => ({}));
+  if (!rp.ok || !produto.id) throw new Error("PayPal recusou o produto da assinatura. Confira as credenciais no ADM.");
+  const valor = (precoCentavos / 100).toFixed(2);
+  const rpl = await fetch(base + "/v1/billing/plans", { method: "POST", headers,
+    body: JSON.stringify({ product_id: produto.id,
+      name: "ProspectaAI " + PLANOS[assinatura.plano].nome + " — 7 dias grátis",
+      description: TRIAL_DIAS + " dias grátis, depois R$ " + valor + "/mês. Cancele quando quiser.",
+      status: "ACTIVE",
+      billing_cycles: [
+        { frequency: { interval_unit: "DAY", interval_count: TRIAL_DIAS },
+          tenure_type: "TRIAL", sequence: 1, total_cycles: 1,
+          pricing_scheme: { fixed_price: { value: "0.00", currency_code: "BRL" } } },
+        { frequency: { interval_unit: "MONTH", interval_count: 1 },
+          tenure_type: "REGULAR", sequence: 2, total_cycles: 0,
+          pricing_scheme: { fixed_price: { value: valor, currency_code: "BRL" } } },
+      ],
+      payment_preferences: { auto_bill_outstanding: true,
+        setup_fee: { value: "0.00", currency_code: "BRL" },
+        setup_fee_failure_action: "CONTINUE", payment_failure_threshold: 3 } }) });
+  const plano = await rpl.json().catch(() => ({}));
+  if (!rpl.ok || !plano.id) throw new Error("PayPal recusou o plano com trial. Confira as credenciais no ADM.");
+  const rs = await fetch(base + "/v1/billing/subscriptions", { method: "POST", headers,
+    body: JSON.stringify({ plan_id: plano.id, custom_id: assinatura.id,
+      subscriber: { name: { given_name: (usuario.nome || "Cliente").slice(0, 60) },
+        email_address: usuario.email },
+      application_context: { brand_name: "ProspectaAI", locale: "pt-BR",
+        shipping_preference: "NO_SHIPPING", user_action: "SUBSCRIBE_NOW",
+        return_url: origem + "/?trial=retorno", cancel_url: origem + "/?trial=cancelado" } }) });
+  const sub = await rs.json().catch(() => ({}));
+  const aprovar = (sub.links || []).find(l => l.rel === "approve")?.href || "";
+  if (!rs.ok || !sub.id || !aprovar) throw new Error("PayPal recusou a assinatura com trial. Confira as credenciais no ADM.");
+  return { checkout_url: aprovar, gateway_assinatura_id: sub.id,
+    autorizado: sub.status === "ACTIVE", proxima_cobranca: "" };
+}
+async function trialEfiPixAutomatico(cfg, assinatura, usuario, origem, precoCentavos, documento) {
+  const doc = String(documento || "").replace(/\D/g, "");
+  if (![11, 14].includes(doc.length))
+    throw new Error("Para o Pix Automático, informe o CPF ou CNPJ do titular da conta que vai autorizar.");
+  const { base, token } = await efiToken(cfg);
+  const headers = { authorization: "Bearer " + token, "content-type": "application/json" };
+  const rl = await fetch(base + "/v2/locrec", { method: "POST", headers, body: "{}" });
+  const loc = await rl.json().catch(() => ({}));
+  if (!rl.ok || !loc.id) throw new Error("Efí recusou a location do Pix Automático (escopo payloadlocationrec.write / certificado mTLS). Confira no ADM.");
+  const dataInicial = new Date(Date.now() + TRIAL_DIAS * 864e5).toISOString().slice(0, 10);
+  const devedor = doc.length === 11
+    ? { cpf: doc, nome: (usuario.nome || "Cliente").slice(0, 80) }
+    : { cnpj: doc, nome: (usuario.empresa || usuario.nome || "Cliente").slice(0, 80) };
+  const r = await fetch(base + "/v2/rec", { method: "POST", headers,
+    body: JSON.stringify({
+      vinculo: { contrato: assinatura.id, devedor,
+        objeto: "ProspectaAI " + PLANOS[assinatura.plano].nome + " (mensal, após 7 dias grátis)" },
+      calendario: { dataInicial, periodicidade: "MENSAL" },
+      valor: { valorRec: (precoCentavos / 100).toFixed(2) },
+      politicaRetentativa: "PERMITE_3R_7D",
+      loc: loc.id }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.idRec) throw new Error("Efí recusou a recorrência do Pix Automático (conta PJ, escopos rec.write ou certificado mTLS). Confira no ADM.");
+  // Jornada 2: QR só de autorização (sem pagamento agora); 1º débito na dataInicial.
+  const rg = await fetch(base + "/v2/rec/" + encodeURIComponent(d.idRec), { headers });
+  const dg = await rg.json().catch(() => ({}));
+  const pixCopiaCola = dg?.dadosQR?.pixCopiaECola || d?.dadosQR?.pixCopiaECola || "";
+  if (!pixCopiaCola) throw new Error("Efí criou a recorrência, mas não devolveu o QR de autorização. Tente novamente.");
+  return { checkout_url: "", pix_copia_cola: pixCopiaCola, pix_qr_base64: "",
+    gateway_assinatura_id: d.idRec, autorizado: dg.status === "APROVADA",
+    proxima_cobranca: dataInicial + " 00:00:00" };
+}
+const CRIADORES_TRIAL = { mercadopago: trialMercadoPago, paypal: trialPaypal, efi: trialEfiPixAutomatico };
+
+// Cancela a cobrança automática no gateway (o acesso segue até o fim do período).
+async function cancelarNoGateway(cfg, assinatura) {
+  const gid = assinatura.gateway_assinatura_id;
+  if (!gid || assinatura.gateway === "simulado" || assinatura.gateway === "manual") return true;
+  if (assinatura.gateway === "mercadopago") {
+    const r = await fetch("https://api.mercadopago.com/preapproval/" + encodeURIComponent(gid), {
+      method: "PUT",
+      headers: { authorization: "Bearer " + cfg.mercadopago.access_token, "content-type": "application/json" },
+      body: JSON.stringify({ status: "cancelled" }) });
+    if (!r.ok) throw new Error("Mercado Pago não confirmou o cancelamento da assinatura.");
+    return true;
+  }
+  if (assinatura.gateway === "paypal") {
+    const { base, token } = await paypalToken(cfg);
+    const r = await fetch(base + "/v1/billing/subscriptions/" + encodeURIComponent(gid) + "/cancel", {
+      method: "POST",
+      headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+      body: JSON.stringify({ reason: "Cancelado pelo cliente no ProspectaAI" }) });
+    if (!r.ok && r.status !== 422) throw new Error("PayPal não confirmou o cancelamento da assinatura.");
+    return true;
+  }
+  if (assinatura.gateway === "efi") {
+    const { base, token } = await efiToken(cfg);
+    const r = await fetch(base + "/v2/rec/" + encodeURIComponent(gid), {
+      method: "PATCH",
+      headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+      body: JSON.stringify({ status: "CANCELADA" }) });
+    if (!r.ok) throw new Error("Efí não confirmou o cancelamento do Pix Automático. Você também pode revogar a autorização no app do seu banco.");
+    return true;
+  }
+  if (assinatura.gateway === "asaas") {
+    const base = cfg.asaas.ambiente === "sandbox" ? "https://api-sandbox.asaas.com/v3" : "https://api.asaas.com/v3";
+    const r = await fetch(base + "/subscriptions/" + encodeURIComponent(gid), {
+      method: "DELETE", headers: { access_token: cfg.asaas.api_key } });
+    if (!r.ok) throw new Error("Asaas não confirmou o cancelamento da assinatura.");
+    return true;
+  }
+  return true;
+}
+
 
 // ===== Webhooks =====
 async function hmacHex(secret, msg) {
@@ -228,13 +443,48 @@ async function webhook(env, request, gateway, url) {
         return json({ ok: false, erro: "assinatura inválida" }, 401);
     }
     if (!dataId || !cfg.mercadopago.access_token) return json({ ok: true, ignorado: true });
-    if (!(await registrarEvento(env, gateway, "mp:" + dataId + ":" + (corpo.action || corpo.type || ""), corpo.type || "")))
+    const topico = String(corpo.type || corpo.topic || url.searchParams.get("topic") || "");
+    if (!(await registrarEvento(env, gateway, "mp:" + topico + ":" + dataId + ":" + (corpo.action || ""), topico)))
       return json({ ok: true, duplicado: true });
-    const r = await fetch("https://api.mercadopago.com/v1/payments/" + dataId,
-      { headers: { authorization: "Bearer " + cfg.mercadopago.access_token } });
+    const mpHeaders = { authorization: "Bearer " + cfg.mercadopago.access_token };
+    if (topico.includes("preapproval")) {
+      const r = await fetch("https://api.mercadopago.com/preapproval/" + dataId, { headers: mpHeaders });
+      const pre = await r.json().catch(() => ({}));
+      const assinatura = await buscarAssinatura(env, pre.external_reference) ||
+        await buscarAssinaturaGateway(env, gateway, pre.id || dataId);
+      if (!assinatura) return json({ ok: true, ignorado: true });
+      if (pre.status === "authorized") {
+        if (assinatura.status === "pendente") await ativarTrial(env, assinatura, pre.id, pre.next_payment_date || "");
+        else await env.DB.prepare("UPDATE assinaturas SET gateway_assinatura_id=?, proxima_cobranca=?, atualizado_em=datetime('now') WHERE id=?")
+          .bind(pre.id, pre.next_payment_date || assinatura.proxima_cobranca || "", assinatura.id).run();
+      } else if (["cancelled", "paused"].includes(pre.status)) {
+        await env.DB.prepare(`UPDATE assinaturas SET cancelamento_agendado=1, cancelada_em=datetime('now'),
+          status=CASE WHEN status='pendente' THEN 'cancelada' ELSE status END, atualizado_em=datetime('now') WHERE id=?`)
+          .bind(assinatura.id).run();
+      }
+      return json({ ok: true });
+    }
+    if (topico.includes("authorized_payment")) {
+      const r = await fetch("https://api.mercadopago.com/authorized_payments/" + dataId, { headers: mpHeaders });
+      const ap = await r.json().catch(() => ({}));
+      const assinatura = await buscarAssinaturaGateway(env, gateway, ap.preapproval_id);
+      if (!assinatura) return json({ ok: true, ignorado: true });
+      const aprovado = ap.payment?.status === "approved" || ap.status === "processed";
+      if (aprovado) await registrarCobrancaRecorrente(env, assinatura,
+        ap.payment?.id || dataId, Math.round((ap.transaction_amount || 0) * 100), "cartao");
+      return json({ ok: true });
+    }
+    const r = await fetch("https://api.mercadopago.com/v1/payments/" + dataId, { headers: mpHeaders });
     const p = await r.json().catch(() => ({}));
     const pag = await buscarPagamento(env, p.external_reference);
-    if (!pag) return json({ ok: true, ignorado: true });
+    if (!pag) {
+      const assinatura = await buscarAssinatura(env, p.external_reference) ||
+        await buscarAssinaturaGateway(env, gateway, p.metadata?.preapproval_id || "");
+      if (assinatura && p.status === "approved")
+        await registrarCobrancaRecorrente(env, assinatura, p.id,
+          Math.round((p.transaction_amount || 0) * 100), "cartao");
+      return json({ ok: true, ignorado: !assinatura });
+    }
     if (p.status === "approved" && Math.round((p.transaction_amount || 0) * 100) >= pag.valor_centavos)
       await ativarPlano(env, pag, "mp:" + dataId);
     else if (["refunded", "charged_back"].includes(p.status)) await revogarPagamento(env, pag, "mp:" + p.status);
@@ -249,7 +499,22 @@ async function webhook(env, request, gateway, url) {
     if (!(await registrarEvento(env, gateway, "asaas:" + (p.id || "") + ":" + evento, evento)))
       return json({ ok: true, duplicado: true });
     const pag = await buscarPagamento(env, p.externalReference) || await buscarPagamentoGateway(env, gateway, p.id);
-    if (!pag) return json({ ok: true, ignorado: true });
+    if (!pag) {
+      const subId = p.subscription || corpo.subscription?.id || corpo.checkout?.subscription || "";
+      const assinatura = await buscarAssinatura(env, p.externalReference || corpo.subscription?.externalReference) ||
+        await buscarAssinaturaGateway(env, gateway, subId);
+      if (assinatura && subId && !assinatura.gateway_assinatura_id)
+        await env.DB.prepare("UPDATE assinaturas SET gateway_assinatura_id=?, atualizado_em=datetime('now') WHERE id=?")
+          .bind(subId, assinatura.id).run();
+      if (assinatura && ["PAYMENT_RECEIVED", "PAYMENT_CONFIRMED"].includes(evento))
+        await registrarCobrancaRecorrente(env, assinatura, p.id,
+          Math.round((p.value || 0) * 100), p.billingType === "PIX" ? "pix_automatico" : "cartao");
+      if (assinatura && ["SUBSCRIPTION_DELETED", "PIX_AUTOMATIC_RECURRING_AUTHORIZATION_CANCELLED"].includes(evento))
+        await env.DB.prepare(`UPDATE assinaturas SET cancelamento_agendado=1, cancelada_em=datetime('now'),
+          status=CASE WHEN status='pendente' THEN 'cancelada' ELSE status END, atualizado_em=datetime('now') WHERE id=?`)
+          .bind(assinatura.id).run();
+      return json({ ok: true, ignorado: !assinatura });
+    }
     if (["PAYMENT_RECEIVED", "PAYMENT_CONFIRMED"].includes(evento)) await ativarPlano(env, pag, "asaas:" + p.id);
     else if (evento === "PAYMENT_REFUNDED") await revogarPagamento(env, pag, "asaas:refund");
     else if (evento === "PAYMENT_OVERDUE")
@@ -259,6 +524,24 @@ async function webhook(env, request, gateway, url) {
   if (gateway === "efi") {
     if (cfg.efi.webhook_token && url.searchParams.get("token") !== cfg.efi.webhook_token)
       return json({ ok: false, erro: "token inválido" }, 401);
+    for (const rec of corpo.recs || corpo.recorrencias || (corpo.idRec ? [corpo] : [])) {
+      if (!(await registrarEvento(env, gateway, "efi-rec:" + (rec.idRec || "") + ":" + (rec.status || ""), "rec"))) continue;
+      const assinatura = await buscarAssinaturaGateway(env, gateway, rec.idRec);
+      if (!assinatura) continue;
+      if (rec.status === "APROVADA" && assinatura.status === "pendente")
+        await ativarTrial(env, assinatura, rec.idRec, assinatura.proxima_cobranca || "");
+      else if (["CANCELADA", "REJEITADA", "EXPIRADA"].includes(rec.status))
+        await env.DB.prepare(`UPDATE assinaturas SET cancelamento_agendado=1, cancelada_em=datetime('now'),
+          status=CASE WHEN status='pendente' THEN 'cancelada' ELSE status END, atualizado_em=datetime('now') WHERE id=?`)
+          .bind(assinatura.id).run();
+    }
+    for (const cobr of corpo.cobrs || corpo.cobrancas || []) {
+      if (!(await registrarEvento(env, gateway, "efi-cobr:" + (cobr.txid || "") + ":" + (cobr.status || ""), "cobr"))) continue;
+      const assinatura = await buscarAssinaturaGateway(env, gateway, cobr.idRec);
+      if (assinatura && ["CONCLUIDA", "CONCLUÍDA"].includes(cobr.status))
+        await registrarCobrancaRecorrente(env, assinatura, cobr.txid,
+          Math.round(parseFloat(cobr.valor?.original || cobr.valor || "0") * 100), "pix_automatico");
+    }
     for (const pix of corpo.pix || []) {
       if (!(await registrarEvento(env, gateway, "efi:" + (pix.endToEndId || pix.txid || ""), "pix"))) continue;
       const pag = await buscarPagamentoGateway(env, gateway, pix.txid);
@@ -298,10 +581,31 @@ async function webhook(env, request, gateway, url) {
     if (dv.verification_status !== "SUCCESS") return json({ ok: false, erro: "assinatura inválida" }, 401);
     if (!(await registrarEvento(env, gateway, "pp:" + (corpo.id || ""), corpo.event_type || "")))
       return json({ ok: true, duplicado: true });
-    const pag = await buscarPagamento(env, corpo.resource?.custom_id);
-    if (!pag) return json({ ok: true, ignorado: true });
-    if (corpo.event_type === "PAYMENT.CAPTURE.COMPLETED") await ativarPlano(env, pag, "paypal");
-    else if (corpo.event_type === "PAYMENT.CAPTURE.REFUNDED") await revogarPagamento(env, pag, "paypal:refund");
+    const recurso = corpo.resource || {};
+    const pag = await buscarPagamento(env, recurso.custom_id);
+    if (pag) {
+      if (corpo.event_type === "PAYMENT.CAPTURE.COMPLETED") await ativarPlano(env, pag, "paypal");
+      else if (corpo.event_type === "PAYMENT.CAPTURE.REFUNDED") await revogarPagamento(env, pag, "paypal:refund");
+      return json({ ok: true });
+    }
+    const assinatura = await buscarAssinatura(env, recurso.custom_id) ||
+      await buscarAssinaturaGateway(env, gateway, recurso.billing_agreement_id || recurso.id);
+    if (!assinatura) return json({ ok: true, ignorado: true });
+    if (corpo.event_type === "BILLING.SUBSCRIPTION.ACTIVATED") {
+      if (assinatura.status === "pendente")
+        await ativarTrial(env, assinatura, recurso.id, recurso.billing_info?.next_billing_time || "");
+    } else if (["BILLING.SUBSCRIPTION.CANCELLED", "BILLING.SUBSCRIPTION.SUSPENDED",
+                "BILLING.SUBSCRIPTION.EXPIRED"].includes(corpo.event_type)) {
+      await env.DB.prepare(`UPDATE assinaturas SET cancelamento_agendado=1, cancelada_em=datetime('now'),
+        status=CASE WHEN status='pendente' THEN 'cancelada' ELSE status END, atualizado_em=datetime('now') WHERE id=?`)
+        .bind(assinatura.id).run();
+    } else if (corpo.event_type === "PAYMENT.SALE.COMPLETED") {
+      await registrarCobrancaRecorrente(env, assinatura, recurso.id,
+        Math.round(parseFloat(recurso.amount?.total || "0") * 100), "cartao");
+    } else if (corpo.event_type === "PAYMENT.SALE.REFUNDED") {
+      const pagRec = await buscarPagamentoGateway(env, gateway, recurso.parent_payment || "");
+      if (pagRec) await revogarPagamento(env, pagRec, "paypal:refund");
+    }
     return json({ ok: true });
   }
   return json({ ok: false, erro: "gateway desconhecido" }, 400);
@@ -329,6 +633,70 @@ export async function onRequestPost({ request, env }) {
     if (!sessao) return json({ ok: false, erro: "Sessão expirada. Entre novamente." }, 401);
     const ehAdm = sessao.papel === "adm";
 
+    if (acao === "iniciar_trial") {
+      if (ehAdm) return json({ ok: false, erro: "Trial é da conta do cliente." }, 400);
+      const plano = PLANOS[b.plano] ? b.plano : "";
+      const metodo = b.metodo === "pix_automatico" ? "pix_automatico" : "cartao";
+      if (!plano) return json({ ok: false, erro: "Escolha um plano válido." }, 400);
+      const gateway = cfg.gateway_ativo;
+      if (!gateway || !cfgPublica(cfg).configurado[gateway])
+        return json({ ok: false, erro: "Pagamento ainda não configurado pelo ADM. Tente mais tarde ou fale com o suporte." }, 503);
+      if (!METODOS_AUTOMATICOS[gateway].includes(metodo))
+        return json({ ok: false, erro: "Este gateway não autoriza " +
+          (metodo === "pix_automatico" ? "Pix Automático" : "cartão recorrente") +
+          " antes da primeira cobrança, então não dá pra liberar o trial por ele. Pague o plano via Pix (libera na hora) ou peça ao ADM um gateway com trial." }, 400);
+      const usuario = await env.DB.prepare("SELECT id,nome,email,empresa,plano FROM usuarios WHERE id=?").bind(sessao.id).first();
+      if (!usuario) return erroGenerico();
+      const vigente = await env.DB.prepare(
+        "SELECT * FROM assinaturas WHERE usuario_id=? AND status='ativa' AND fim>datetime('now') ORDER BY fim DESC LIMIT 1")
+        .bind(sessao.id).first();
+      if (vigente) return json({ ok: false, erro: "Você já tem acesso ativo até " + vigente.fim + "." }, 400);
+      const trialUsado = await env.DB.prepare(
+        "SELECT id FROM assinaturas WHERE usuario_id=? AND tipo='trial' AND trial_ativado_em IS NOT NULL LIMIT 1")
+        .bind(sessao.id).first();
+      if (trialUsado) return json({ ok: false, erro: "Os 7 dias grátis já foram usados nesta conta. Pague um plano via Pix ou cartão para voltar." }, 400);
+      // Tentativa pendente abandonada não queima o trial: substitui.
+      await env.DB.prepare("UPDATE assinaturas SET status='cancelada', atualizado_em=datetime('now') WHERE usuario_id=? AND status='pendente'")
+        .bind(sessao.id).run();
+      const assinatura = { id: uid(), usuario_id: sessao.id, plano, metodo, gateway };
+      const fimTentativo = maisDias(new Date(), TRIAL_DIAS);
+      await env.DB.prepare(`INSERT INTO assinaturas
+          (id,usuario_id,plano,status,tipo,metodo,gateway,inicio,fim,proxima_cobranca)
+          VALUES (?,?,?,'pendente','trial',?,?,datetime('now'),?,?)`)
+        .bind(assinatura.id, sessao.id, plano, metodo, gateway, fimTentativo, fimTentativo).run();
+      try {
+        const r = gateway === "simulado"
+          ? { checkout_url: "", pix_copia_cola: metodo === "pix_automatico" ? "SIMULADO-PIX-AUTOMATICO-" + assinatura.id : "",
+              gateway_assinatura_id: "sim-sub-" + assinatura.id, autorizado: false, proxima_cobranca: fimTentativo }
+          : await CRIADORES_TRIAL[gateway](cfg, assinatura, usuario, url.origin, cfg.precos[plano], b.documento);
+        await env.DB.prepare("UPDATE assinaturas SET gateway_assinatura_id=?, proxima_cobranca=?, atualizado_em=datetime('now') WHERE id=?")
+          .bind(r.gateway_assinatura_id || "", r.proxima_cobranca || fimTentativo, assinatura.id).run();
+        let ativada = null;
+        if (r.autorizado) ativada = await ativarTrial(env, await buscarAssinatura(env, assinatura.id),
+          r.gateway_assinatura_id, r.proxima_cobranca);
+        await log(env, sessao.id, "trial_iniciado", ipDe(request), plano + "/" + metodo + "/" + gateway);
+        return json({ ok: true, trial: true, trial_dias: TRIAL_DIAS, assinatura_id: assinatura.id,
+          plano, metodo, gateway, simulado: gateway === "simulado",
+          autorizado: !!ativada, fim: ativada?.fim || null,
+          proxima_cobranca: ativada?.proxima_cobranca || r.proxima_cobranca || fimTentativo,
+          preco_centavos: cfg.precos[plano], ...r,
+          mensagem: ativada
+            ? "Meio de pagamento autorizado: seus 7 dias grátis começaram. A primeira cobrança cai em " + (ativada.proxima_cobranca || ativada.fim) + " se não cancelar."
+            : "Autorize o meio de pagamento no gateway para liberar os 7 dias grátis. Nada é cobrado agora; a primeira cobrança cai ao fim do trial se não cancelar." });
+      } catch (e) {
+        await env.DB.prepare("UPDATE assinaturas SET status='cancelada', atualizado_em=datetime('now') WHERE id=?")
+          .bind(assinatura.id).run();
+        return json({ ok: false, erro: e.message || "Gateway recusou o cadastro do meio de pagamento." }, 502);
+      }
+    }
+    if (acao === "simular_trial") {
+      if (!(cfg.gateway_ativo === "simulado" || cfg.modo_teste))
+        return json({ ok: false, erro: "Simulação desligada no ADM." }, 403);
+      const assinatura = await buscarAssinatura(env, b.assinatura_id);
+      if (!assinatura || (!ehAdm && assinatura.usuario_id !== sessao.id)) return erroGenerico();
+      const ativada = await ativarTrial(env, assinatura, assinatura.gateway_assinatura_id, "");
+      return json({ ok: true, simulado: true, autorizado: !!ativada, fim: ativada?.fim || null });
+    }
     if (acao === "checkout") {
       if (ehAdm) return json({ ok: false, erro: "Checkout é da conta do cliente. No ADM, use Liberar plano ou o modo teste." }, 400);
       const plano = PLANOS[b.plano] ? b.plano : "";
@@ -373,21 +741,46 @@ export async function onRequestPost({ request, env }) {
       if (ehAdm) return json({ ok: true, adm: true, ...cfgPublica(cfg) });
       const usuario = await env.DB.prepare("SELECT nome,email,empresa,plano,criado_em FROM usuarios WHERE id=?").bind(sessao.id).first();
       const assinatura = await env.DB.prepare(
-        "SELECT * FROM assinaturas WHERE usuario_id=? ORDER BY criado_em DESC LIMIT 1").bind(sessao.id).first();
+        `SELECT * FROM assinaturas WHERE usuario_id=?
+         ORDER BY (status='ativa' AND fim>datetime('now')) DESC, (status='pendente') DESC, criado_em DESC LIMIT 1`)
+        .bind(sessao.id).first();
+      const trialUsado = await env.DB.prepare(
+        "SELECT id FROM assinaturas WHERE usuario_id=? AND tipo='trial' AND trial_ativado_em IS NOT NULL LIMIT 1")
+        .bind(sessao.id).first();
       const pagamentos = (await env.DB.prepare(
         "SELECT id,plano,valor_centavos,metodo,gateway,status,checkout_url,criado_em,pago_em FROM pagamentos WHERE usuario_id=? ORDER BY criado_em DESC LIMIT 30")
         .bind(sessao.id).all()).results || [];
       const ativa = !!(assinatura && assinatura.status === "ativa" &&
         new Date(String(assinatura.fim).replace(" ", "T") + "Z") > new Date());
-      return json({ ok: true, usuario, assinatura, ativa, pagamentos, ...cfgPublica(cfg) });
+      return json({ ok: true, usuario, assinatura, ativa, acesso_liberado: ativa, pagamentos,
+        trial: { dias: TRIAL_DIAS, elegivel: !ativa && !trialUsado,
+          pendente: assinatura?.status === "pendente" ? assinatura : null,
+          em_trial: !!(ativa && assinatura?.tipo === "trial") },
+        ...cfgPublica(cfg) });
     }
     if (acao === "cancelar") {
       const assinatura = await env.DB.prepare(
-        "SELECT * FROM assinaturas WHERE usuario_id=? AND status='ativa' ORDER BY fim DESC LIMIT 1").bind(sessao.id).first();
-      if (!assinatura) return json({ ok: false, erro: "Nenhuma assinatura ativa." }, 400);
-      await env.DB.prepare("UPDATE assinaturas SET cancelamento_agendado=1, atualizado_em=datetime('now') WHERE id=?")
-        .bind(assinatura.id).run();
-      return json({ ok: true, mensagem: "Cancelamento agendado: o acesso segue até " + assinatura.fim + " e não renova." });
+        `SELECT * FROM assinaturas WHERE usuario_id=? AND status IN ('ativa','pendente')
+         ORDER BY (status='ativa') DESC, fim DESC LIMIT 1`).bind(sessao.id).first();
+      if (!assinatura) return json({ ok: false, erro: "Nenhuma assinatura ativa ou pendente." }, 400);
+      if (assinatura.cancelamento_agendado && assinatura.status === "ativa")
+        return json({ ok: true, mensagem: "Já está cancelado: o acesso segue até " + assinatura.fim + " e não renova." });
+      try { await cancelarNoGateway(cfg, assinatura); }
+      catch (e) { return json({ ok: false, erro: e.message || "Não foi possível cancelar no gateway agora. Tente de novo." }, 502); }
+      if (assinatura.status === "pendente") {
+        await env.DB.prepare(`UPDATE assinaturas SET status='cancelada', cancelamento_agendado=1,
+          cancelada_em=datetime('now'), atualizado_em=datetime('now') WHERE id=?`).bind(assinatura.id).run();
+        await log(env, sessao.id, "trial_cancelado_pendente", ipDe(request), assinatura.gateway);
+        return json({ ok: true, mensagem: "Autorização cancelada. Nenhuma cobrança será feita." });
+      }
+      await env.DB.prepare(`UPDATE assinaturas SET cancelamento_agendado=1, cancelada_em=datetime('now'),
+        atualizado_em=datetime('now') WHERE id=?`).bind(assinatura.id).run();
+      await log(env, sessao.id, "assinatura_cancelada", ipDe(request),
+        (assinatura.tipo || "") + "/" + assinatura.gateway + " até " + assinatura.fim);
+      return json({ ok: true, mensagem: (assinatura.tipo === "trial"
+        ? "Trial cancelado: nenhuma cobrança será feita. "
+        : "Cancelamento confirmado: não renova. ") +
+        "O acesso segue até " + assinatura.fim + "." });
     }
 
     // ===== ADM: configuração, vendas e assinantes =====
@@ -436,7 +829,7 @@ export async function onRequestPost({ request, env }) {
         SUM(CASE WHEN status='pendente' THEN 1 ELSE 0 END) pendentes FROM pagamentos`);
       const assinantesAtivos = await um(
         "SELECT COUNT(DISTINCT usuario_id) c FROM assinaturas WHERE status='ativa' AND fim > datetime('now')");
-      const assinantes = await q(`SELECT a.id,a.plano,a.status,a.gateway,a.inicio,a.fim,a.cancelamento_agendado,
+      const assinantes = await q(`SELECT a.id,a.plano,a.status,a.tipo,a.metodo,a.gateway,a.inicio,a.fim,a.proxima_cobranca,a.cancelamento_agendado,
         u.nome,u.email,u.empresa FROM assinaturas a JOIN usuarios u ON u.id=a.usuario_id
         ORDER BY a.criado_em DESC LIMIT 200`);
       const pagamentos = await q(`SELECT p.id,p.plano,p.valor_centavos,p.metodo,p.gateway,p.status,p.criado_em,p.pago_em,
@@ -464,7 +857,10 @@ export async function onRequestPost({ request, env }) {
       const email = limparTexto(b.email, 120).toLowerCase();
       const usuario = await env.DB.prepare("SELECT id FROM usuarios WHERE email=?").bind(email).first();
       if (!usuario) return json({ ok: false, erro: "Cliente não encontrado." }, 404);
-      await env.DB.prepare("UPDATE assinaturas SET status='cancelada', atualizado_em=datetime('now') WHERE usuario_id=? AND status='ativa'")
+      const ativas = (await env.DB.prepare(
+        "SELECT * FROM assinaturas WHERE usuario_id=? AND status IN ('ativa','pendente')").bind(usuario.id).all()).results || [];
+      for (const a of ativas) { try { await cancelarNoGateway(cfg, a); } catch {} }
+      await env.DB.prepare("UPDATE assinaturas SET status='cancelada', cancelamento_agendado=1, cancelada_em=datetime('now'), atualizado_em=datetime('now') WHERE usuario_id=? AND status IN ('ativa','pendente')")
         .bind(usuario.id).run();
       await env.DB.prepare("UPDATE usuarios SET plano='pausado' WHERE id=?").bind(usuario.id).run();
       await log(env, "adm", "assinatura_revogada", ipDe(request), email);

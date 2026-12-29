@@ -1,5 +1,5 @@
 // ProspectaAI — conexões + busca (Google Places + Meta oficial), credenciais cifradas no KV.
-import { json, lerSessao, limparTexto, log, ipDe, cifrarSegredo, decifrarSegredo } from "./_lib.js";
+import { json, lerSessao, exigirAcesso, limparTexto, log, ipDe, cifrarSegredo, decifrarSegredo } from "./_lib.js";
 const SERVICOS=["google_places","meta_api"];
 const chave=(s,sv)=>`conexao:${s.papel}:${s.id}:${sv}`;
 async function lerCfg(env,s,sv){ if(!env.PROSPECTAAI_KV) return null; try{const raw=await env.PROSPECTAAI_KV.get(chave(s,sv)); if(!raw)return null; const t=await decifrarSegredo(env,raw); return t?JSON.parse(t):null;}catch{return null;} }
@@ -480,12 +480,14 @@ async function testarServico(sv,cfg){
 export async function onRequestGet({request,env}){
   const sessao=await lerSessao(env,request);
   if(!sessao) return json({ok:false,erro:"Sessão expirada. Entre novamente."},401);
+  const semAcesso=await exigirAcesso(env,sessao); if(semAcesso) return semAcesso;
   const out=[]; for(const sv of SERVICOS) out.push(statusDe(sv,await lerCfg(env,sessao,sv)));
   return json({ok:true,conexoes:out});
 }
 export async function onRequestPost({request,env}){
   const sessao=await lerSessao(env,request);
   if(!sessao) return json({ok:false,erro:"Sessão expirada. Entre novamente."},401);
+  const semAcesso=await exigirAcesso(env,sessao); if(semAcesso) return semAcesso;
   if(!env.PROSPECTAAI_KV||!env.SESSION_SECRET) return json({ok:false,erro:"Backend sem KV/SESSION_SECRET configurado."},503);
   const b=await request.json().catch(()=>({}));
   if(b.acao==="prospeccao_buscar"){ const r=await prospeccaoBuscar(env,sessao,b);

@@ -1,6 +1,6 @@
 // ProspectaAI — carteira de clientes (CRM) interligada à prospecção.
 // Cliente vê só a própria carteira; ADM vê todas. Histórico em lead_eventos.
-import { json, erroGenerico, uid, lerSessao, limparTexto, log, ipDe } from "./_lib.js";
+import { json, erroGenerico, uid, lerSessao, exigirAcesso, limparTexto, log, ipDe } from "./_lib.js";
 const ETAPAS = ["novo","contatado","respondeu","reuniao","proposta","fechado","perdido"];
 const donoDe = (sessao) => sessao.papel === "adm" ? "adm" : sessao.id;
 const norm = (v) => String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/^@/,"").replace(/[^a-z0-9@.]+/g," ").trim();
@@ -85,6 +85,7 @@ async function buscarLead(env, sessao, id) {
 export async function onRequestGet({ request, env }) {
   const sessao = await lerSessao(env, request);
   if (!sessao) return json({ok:false,erro:"Sessão expirada. Entre novamente."},401);
+  const semAcesso = await exigirAcesso(env, sessao); if (semAcesso) return semAcesso;
   try {
     const leads = sessao.papel === "adm"
       ? (await env.DB.prepare("SELECT * FROM leads ORDER BY atualizado_em DESC, criado_em DESC LIMIT 1000").all()).results
@@ -99,6 +100,7 @@ export async function onRequestGet({ request, env }) {
 export async function onRequestPost({ request, env }) {
   const sessao = await lerSessao(env, request);
   if (!sessao) return json({ok:false,erro:"Sessão expirada. Entre novamente."},401);
+  const semAcesso = await exigirAcesso(env, sessao); if (semAcesso) return semAcesso;
   const b = await request.json().catch(()=>({}));
   try {
     if (b.acao === "lead_salvar") {

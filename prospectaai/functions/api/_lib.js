@@ -130,3 +130,104 @@ export async function rateStatus(env, ip) {
   const falhas = parseInt((await env.PROSPECTAAI_KV.get("rl:" + ip)) || "0", 10);
   return { falhas, bloqueado: falhas >= 8, limite: 8, janelaMin: 15 };
 }
+
+// ===== E-mail SMTP (config do ADM cifrada no KV; envio via TCP do Workers) =====
+export async function smtpGet(env) {
+  if (!env.PROSPECTAAI_KV) return null;
+  try { return JSON.parse((await env.PROSPECTAAI_KV.get("smtp:config")) || "null"); } catch { return null; }
+}
+export async function smtpSet(env, cfg) {
+  if (!env.PROSPECTAAI_KV) return false;
+  if (cfg) await env.PROSPECTAAI_KV.put("smtp:config", JSON.stringify(cfg));
+  else await env.PROSPECTAAI_KV.delete("smtp:config");
+  return true;
+}
+const b64 = (s) => { const bytes = new TextEncoder().encode(s); let bin = ""; for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(bin); };
+const b64linhas = (s) => b64(s).replace(/.{76}/g, "$&\r\n");
+export async function enviarEmail(env, { para, assunto, texto, html }) {
+  const cfg = await smtpGet(env);
+  if (!cfg?.host || !cfg?.remetenteEmail) throw new Error("SMTP não configurado no ADM.");
+  const senha = cfg.senhaEnc ? await decifrarSegredo(env, cfg.senhaEnc) : "";
+  if (cfg.usuario && !senha) throw new Error("Senha SMTP não configurada.");
+  const conectar = env.__smtpConnect || (await import("cloudflare:sockets")).connect;
+  let socket = conectar({ hostname: cfg.host, port: Number(cfg.porta) || 587 },
+    { secureTransport: cfg.seguranca === "tls" ? "on" : "starttls", allowHalfOpen: false });
+  let leitor, escritor, resto = "";
+  const preparar = () => { leitor = socket.readable.getReader(); escritor = socket.writable.getWriter(); resto = ""; };
+  preparar();
+  const dec = new TextDecoder();
+  async function lerResposta() {
+    for (;;) {
+      const linhas = resto.split("\r\n");
+      for (let i = 0; i < linhas.length - 1; i++) {
+        if (/^\d{3} /.test(linhas[i])) { const r = linhas.slice(0, i + 1).join("\n"); resto = linhas.slice(i + 1).join("\r\n"); return r; }
+      }
+      const { value, done } = await leitor.read();
+      if (done) throw new Error("Servidor SMTP encerrou a conexão.");
+      resto += dec.decode(value, { stream: true });
+    }
+  }
+  async function cmd(linha, esperado) {
+    if (linha != null) await escritor.write(new TextEncoder().encode(linha + "\r\n"));
+    const r = await lerResposta();
+    if (esperado && !esperado.includes(Number(r.slice(0, 3)))) throw new Error("SMTP: " + r.slice(0, 180));
+    return r;
+  }
+  try {
+    await cmd(null, [220]);
+    await cmd("EHLO prospectaai", [250]);
+    if (cfg.seguranca === "starttls") {
+      await cmd("STARTTLS", [220]);
+      try { escritor.releaseLock(); } catch {}
+      try { leitor.releaseLock(); } catch {}
+      socket = socket.startTls();
+      preparar();
+      await cmd("EHLO prospectaai", [250]);
+    }
+    if (cfg.usuario) {
+      await cmd("AUTH LOGIN", [334]);
+      await cmd(b64(cfg.usuario), [334]);
+      await cmd(b64(senha), [235]);
+    }
+    await cmd("MAIL FROM:<" + cfg.remetenteEmail + ">", [250]);
+    await cmd("RCPT TO:<" + para + ">", [250, 251]);
+    await cmd("DATA", [354]);
+    const fronteira = "prospectaai-" + uid();
+    const nome = String(cfg.remetenteNome || "ProspectaAI").replace(/[\r\n<>"]/g, "");
+    const msg = [
+      "From: " + nome + " <" + cfg.remetenteEmail + ">",
+      "To: <" + para + ">",
+      "Subject: =?UTF-8?B?" + b64(assunto) + "?=",
+      "MIME-Version: 1.0",
+      'Content-Type: multipart/alternative; boundary="' + fronteira + '"',
+      "", "--" + fronteira,
+      'Content-Type: text/plain; charset="UTF-8"', "Content-Transfer-Encoding: base64", "",
+      b64linhas(texto),
+      "--" + fronteira,
+      'Content-Type: text/html; charset="UTF-8"', "Content-Transfer-Encoding: base64", "",
+      b64linhas(html || texto),
+      "--" + fronteira + "--", "."
+    ].join("\r\n");
+    await cmd(msg, [250]);
+    try { await cmd("QUIT", [221]); } catch {}
+    return true;
+  } finally { try { await socket.close(); } catch {} }
+}
+
+// ===== Acesso do cliente: trial autorizado ou plano pago vigente =====
+// ADM sempre entra. Cliente sem assinatura ativa (trial de 7 dias já
+// autorizado no gateway ou plano pago) fica só na tela Minha assinatura.
+export async function assinaturaVigente(env, sessao) {
+  if (!sessao) return null;
+  if (sessao.papel === "adm") return { adm: true, status: "ativa" };
+  try {
+    return await env.DB.prepare(
+      "SELECT * FROM assinaturas WHERE usuario_id=? AND status='ativa' AND fim>datetime('now') ORDER BY fim DESC LIMIT 1")
+      .bind(sessao.id).first();
+  } catch { return null; }
+}
+export async function exigirAcesso(env, sessao) {
+  if (await assinaturaVigente(env, sessao)) return null;
+  return json({ ok: false, assinatura_necessaria: true,
+    erro: "Ative os 7 dias grátis cadastrando um meio de pagamento automático (cartão ou Pix Automático) ou pague um plano via Pix para liberar o acesso." }, 402);
+}

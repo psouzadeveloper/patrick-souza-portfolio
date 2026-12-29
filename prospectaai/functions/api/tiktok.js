@@ -3,7 +3,7 @@
 // campanha SEMPRE pausada (operation_status=DISABLE), listar, métricas e
 // pausar/excluir. Ativar exige confirmação explícita de gasto. Sem scraping,
 // sem senha do TikTok: só token oficial, cifrado AES-GCM no KV, nunca exibido.
-import { json, lerSessao, limparTexto, log, ipDe, cifrarSegredo, decifrarSegredo } from "./_lib.js";
+import { json, lerSessao, exigirAcesso, limparTexto, log, ipDe, cifrarSegredo, decifrarSegredo } from "./_lib.js";
 const BASE = "https://business-api.tiktok.com/open_api/v1.3";
 const chaveCfg = (s) => `conexao:${s.papel}:${s.id}:tiktok_ads`;
 async function lerCfg(env, s) {
@@ -161,11 +161,13 @@ function adsIa(b) {
 export async function onRequestGet({ request, env }) {
   const sessao = await lerSessao(env, request);
   if (!sessao) return json({ ok: false, erro: "Sessão expirada. Entre novamente." }, 401);
+  const semAcesso = await exigirAcesso(env, sessao); if (semAcesso) return semAcesso;
   return json({ ok: true, status: statusDe(await lerCfg(env, sessao)) });
 }
 export async function onRequestPost({ request, env }) {
   const sessao = await lerSessao(env, request);
   if (!sessao) return json({ ok: false, erro: "Sessão expirada. Entre novamente." }, 401);
+  const semAcesso = await exigirAcesso(env, sessao); if (semAcesso) return semAcesso;
   if (!env.PROSPECTAAI_KV || !env.SESSION_SECRET)
     return json({ ok: false, erro: "Backend sem KV/SESSION_SECRET configurado." }, 503);
   const b = await request.json().catch(() => ({}));
