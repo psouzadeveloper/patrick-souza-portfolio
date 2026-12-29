@@ -1034,15 +1034,37 @@ img,video{max-width:100%}
  <div class="card" style="margin-top:18px"><h3>Simulador de Preços — valores editáveis</h3><p class="mut">Altere os valores-base; landing e cliente usam os mesmos preços salvos.</p><div id="admSimulador"></div></div>
 </section>
 <section class="admpage" id="adm-campanhas">
+ <h2>Tráfego Pago — Meta + Google</h2>
+ <p class="sub">Escolha a plataforma, objetivo, orçamento diário e público. A campanha nasce <b>PAUSADA</b> pra você revisar — nada é gasto até você ativar e confirmar.</p>
  <div class="grid">
- <div class="card"><h3>Meta Ads — plataforma</h3><p id="admMetaStatus" class="mut">Não conectado</p><button class="btn2" onclick="admConectarAds('Meta')">Conectar conta Meta</button></div>
+ <div class="card"><h3>Meta Ads — plataforma</h3><p id="admMetaStatus" class="mut">Verificando conexão…</p><button class="btn2" onclick="vtAbrirMetaForm()">Conectar conta Meta</button></div>
  <div class="card"><h3>Google Ads — plataforma</h3><p id="admGoogleStatus" class="mut">Verificando conexão…</p><button class="btn2" onclick="vtAbrirGoogleForm()">Conectar conta Google</button></div>
  </div>
+ <div class="card" style="margin-top:18px"><h3>Criar campanha (pausada)</h3>
+  <div class="grid">
+   <div><label>Plataforma</label><select id="vtAdsPlataforma" onchange="vtAdsPlataformaMudou()"><option value="meta">Meta Ads</option><option value="google">Google Ads</option></select></div>
+   <div><label>Nome da campanha</label><input id="vtAdsNome" placeholder="Ex.: VendeTudo — Cadastros Caldas"></div>
+   <div><label>Objetivo</label><select id="vtAdsObjetivo"><option value="cadastros">Cadastros / inscrições</option><option value="leads">Leads</option><option value="trafego">Tráfego pro site</option><option value="vendas">Vendas</option><option value="engajamento">Engajamento</option><option value="reconhecimento">Reconhecimento da marca</option></select></div>
+   <div><label>Orçamento diário (R$)</label><input id="vtAdsOrcamento" type="number" min="1" step="1" value="20"></div>
+   <div><label>Público</label><input id="vtAdsPublico" placeholder="Ex.: donos de loja e prestadores de serviço"></div>
+   <div><label>Cidade / região</label><input id="vtAdsLocal" placeholder="Ex.: Caldas/MG e região"></div>
+   <div><label>Idade mínima</label><input id="vtAdsIdadeMin" type="number" min="13" max="65" value="18"></div>
+   <div><label>Idade máxima</label><input id="vtAdsIdadeMax" type="number" min="13" max="65" value="65"></div>
+   <div><label>Palavras-chave (Google, separadas por vírgula)</label><input id="vtAdsPalavras" placeholder="Ex.: sistema para loja, PDV, controle de estoque"></div>
+   <div><label>URL de destino</label><input id="vtAdsUrl" placeholder="https://vendetudo-bi8.pages.dev/"></div>
+  </div>
+  <p class="mut" id="vtAdsDica">Meta: cria campanha + conjunto de público pausados. Leads/vendas podem exigir Página/pixel no conjunto — se a Meta recusar, avisamos aqui sem gastar.</p>
+  <p><button class="btn" id="vtAdsCriarBtn" onclick="vtAdsCriar()">Criar campanha PAUSADA</button></p>
+  <div id="vtAdsResultado"></div>
+ </div>
  <div class="grid" id="admCampKpis" style="margin-top:18px"></div>
- <div class="card" style="margin-top:18px"><h3>Campanhas de todos os clientes</h3>
- <div style="overflow-x:auto"><table><thead><tr><th>Cliente</th><th>Canal</th><th>Objetivo</th><th>Investido</th><th>Leads</th><th>Custo/lead</th><th>Status</th><th>Ação</th></tr></thead>
- <tbody id="admCampanhas"></tbody></table></div>
- <p class="mut">Cada cliente conecta a própria conta Meta/Google; a verba é dele.</p></div>
+ <div class="card" style="margin-top:18px"><h3>Campanhas reais das contas conectadas</h3>
+  <p><button class="btn2" onclick="vtAdsListar(true)">Atualizar campanhas e métricas</button>
+  <select id="vtAdsFiltro" onchange="vtAdsRender()" style="width:auto"><option value="">Meta + Google</option><option value="meta">Só Meta</option><option value="google">Só Google</option></select></p>
+  <div id="vtAdsErros"></div>
+  <div style="overflow-x:auto"><table><thead><tr><th>Campanha</th><th>Plataforma</th><th>Objetivo</th><th>Orçamento/dia</th><th>Investido (30d)</th><th>Impressões</th><th>Cliques</th><th>Conversões</th><th>Custo/conv.</th><th>Status</th><th>Ações</th></tr></thead>
+  <tbody id="admCampanhas"><tr><td colspan="11" class="mut">Carregando campanhas reais…</td></tr></tbody></table></div>
+  <p class="mut">Métricas dos últimos 30 dias, direto da Meta/Google. Ativar pode começar a gastar o orçamento diário; excluir pede confirmação e não tem volta na plataforma.</p></div>
  </section>
 
  <section class="admpage" id="adm-guia">
@@ -2129,15 +2151,7 @@ function admRender(){
  '<label>Preço mensal (R$)</label><input id="admPreco'+pl+'" type="number" min="0" step="1" value="'+planos[pl]+'">'+
  '<p class="mut">'+ativos.filter(function(c){return c.plano===pl;}).length+' cliente(s) ativo(s) neste plano</p></div>';
  }).join('');
- var inv=admCampanhasEx.reduce(function(t,c){return t+c[3];},0);
- var leads=admCampanhasEx.reduce(function(t,c){return t+c[4];},0);
- $('admCampKpis').innerHTML=
- '<div class="card"><p class="mut">Campanhas</p><div class="kpi">'+admCampanhasEx.length+'</div><span class="mut">Meta + Google</span></div>'+
- '<div class="card"><p class="mut">Investido pelos clientes</p><div class="kpi">'+brl(inv)+'</div><span class="mut">verba deles, não sua</span></div>'+
- '<div class="card"><p class="mut">Leads gerados</p><div class="kpi">'+leads+'</div><span class="up">custo médio '+brl(leads?inv/leads:0)+'/lead</span></div>';
- $('admCampanhas').innerHTML=admCampanhasEx.map(function(c,i){
- return '<tr><td><b>'+esc(c[0])+'</b></td><td><span class="badge '+(c[1]==='Meta'?'b-meta':'b-google')+'">'+c[1]+'</span></td><td>'+esc(c[2])+'</td><td>'+brl(c[3])+'</td><td>'+c[4]+'</td><td>'+brl(c[3]/c[4])+'</td><td>'+(c[5]==='ativa'?'<span class="badge b-ok">Ativa</span>':'<span class="badge b-off">Pausada</span>')+'</td><td><button class="btn2 mini" onclick="admToggleCampanha('+i+')">'+(c[5]==='ativa'?'Pausar':'Ativar')+'</button></td></tr>';
- }).join('');
+ if(typeof vtAdsRender==='function')vtAdsRender();
  var pend=admGuiaPend(),pub=admGuiaPub();
  $('admGuiaPend').innerHTML=pend.length?pend.map(function(g,i){
  return '<p style="border-bottom:1px solid var(--line);padding:12px 0"><b>'+esc(g.empresa)+'</b><br><span class="mut">'+esc(g.categoria)+' · '+esc(g.cidade)+'</span><br>'+
@@ -2344,7 +2358,7 @@ function admLpGerar(){var cor=$('admLpCor').value,head=$('admLpHead').value.trim
 function admLpSalvar(){vtSet('vendetudo_adm_landing',{objetivo:$('admLpObjetivo').value,head:$('admLpHead').value,oferta:$('admLpOferta').value,cor:$('admLpCor').value,html:$('admLpPreview').innerHTML});$('admLpStatus').innerHTML=' Salva. Link: <b>vendetudo.site/plataforma</b>';toast('Landing do ADM salva ');}
 function admRenderExtra(){
  var ads=vtGet('vendetudo_adm_ads',{});
- if($('admMetaStatus'))$('admMetaStatus').innerHTML=ads.Meta?' <b>Conectado</b> — conta da plataforma':'Não conectado';
+ if($('admMetaStatus')&&window._vtMetaStatusHtml)$('admMetaStatus').innerHTML=window._vtMetaStatusHtml;
  if($('admGoogleStatus'))$('admGoogleStatus').innerHTML=window._vtGoogleStatusHtml||'Verificando conexão…';
  if($('admFluxos'))$('admFluxos').innerHTML=fluxosVT.map(function(f){return '<p><span class="code">'+esc(f[0])+'</span><br><span class="mut">'+esc(f[1])+'</span></p>';}).join('');
  if($('admLeads')){var origens={};leadsVT.forEach(function(l){origens[l[1]]=(origens[l[1]]||0)+1;});
@@ -3215,10 +3229,10 @@ if(typeof _vtEnterAdm==='function'){window.enterAdm=function(){_vtEnterAdm();
  var salvo=null;try{salvo=JSON.parse(sessionStorage.getItem('vendetudo_google_retorno')||'null');}catch(e){}
  if(salvo&&salvo.estado){var btn=document.querySelector('#admTabs button[onclick*="campanhas"]');admGo('campanhas',btn);vtInjetarConexoes();vtGoogleBanner(salvo.estado,salvo.msg);}
  else vtInjetarConexoes();
- vtConnStatus();};}
+ vtConnStatus();vtAdsListar();};}
 var _vtAdmGo=window.admGo;
 if(typeof _vtAdmGo==='function'){window.admGo=function(pagina,btn){_vtAdmGo(pagina,btn);
- if(pagina==='campanhas'||pagina==='automacao'||pagina==='infra'){vtInjetarConexoes();vtConnStatus();}};}
+ if(pagina==='campanhas'||pagina==='automacao'||pagina==='infra'){vtInjetarConexoes();vtConnStatus();if(pagina==='campanhas')vtAdsListar();}};}
 function vtConnForm(servico,alvo){
  if(servico==='google_ads')return vtGoogleForm(alvo);
  var s=VT_SERVICOS[servico];var el=document.getElementById(alvo);if(!el)return;
@@ -3243,6 +3257,7 @@ function vtConnStatus(){vtConnApi('GET').then(function(d){
   :c.configurado?'<b style="color:#92400E">Autorizado/configurado, teste falhou:</b> '+esc(c.erro||'clique em Testar conexão')+quando
   :'Não conectado';
  var el=document.getElementById('connStatus_'+c.servico);if(el)el.innerHTML='Status: '+html;
+ if(c.servico==='meta_ads'){window._vtMetaStatusHtml=html;var ms=document.getElementById('admMetaStatus');if(ms)ms.innerHTML=html;var mi=document.getElementById('connConta_meta_ads');if(mi&&!mi.value&&/^act_/.test(c.conta||''))mi.value=c.conta;}
  if(c.servico==='google_ads'){window._vtGoogleStatusHtml=html;var gs=document.getElementById('admGoogleStatus');if(gs)gs.innerHTML=html;
   try{if(c.conectado||c.configurado)localStorage.setItem('vendetudo_google_status',JSON.stringify({html:html,quando:Date.now()}));
       else localStorage.removeItem('vendetudo_google_status');}catch(e){}}
@@ -3270,6 +3285,100 @@ function vtInjetarConexoes(){
   ['ecommerce','marketplaces','open_finance','api_rest','mcp','telegram'].forEach(function(s){vtConnForm(s,'vtConn_'+s);});}
 }
 function vtBackupTelegram(){secBackupTestar('adm');}
+
+/* ===== Tráfego Pago gerenciável ADM: criar pausada, listar real, pausar/ativar/excluir ===== */
+var _vtAdsCampanhas=[],_vtAdsErros={},_vtAdsCarregando=false;
+function vtAbrirMetaForm(){vtInjetarConexoes();var el=document.getElementById('vtConnMetaAds');
+ if(el)el.scrollIntoView({behavior:'smooth',block:'start'});vtConnStatus();}
+function vtAdsPlataformaMudou(){var p=document.getElementById('vtAdsPlataforma').value;
+ document.getElementById('vtAdsDica').textContent=p==='meta'
+ ?'Meta: cria campanha + conjunto de público pausados. Leads/vendas podem exigir Página/pixel no conjunto — se a Meta recusar, avisamos aqui sem gastar.'
+ :'Google: cria campanha de Pesquisa + grupo pausados, com as palavras-chave informadas. Falta o anúncio antes de ativar.';}
+function vtAdsCriar(){
+ var dados={acao:'ads_criar',plataforma:document.getElementById('vtAdsPlataforma').value,
+  nome:document.getElementById('vtAdsNome').value.trim(),objetivo:document.getElementById('vtAdsObjetivo').value,
+  orcamento_diario:parseFloat(document.getElementById('vtAdsOrcamento').value),
+  publico:document.getElementById('vtAdsPublico').value.trim(),local:document.getElementById('vtAdsLocal').value.trim(),
+  idade_min:parseInt(document.getElementById('vtAdsIdadeMin').value,10),idade_max:parseInt(document.getElementById('vtAdsIdadeMax').value,10),
+  palavras_chave:document.getElementById('vtAdsPalavras').value.trim(),url_destino:document.getElementById('vtAdsUrl').value.trim()};
+ if(dados.nome.length<3){toast('Informe o nome da campanha');return;}
+ if(!(dados.orcamento_diario>=1)){toast('Informe o orçamento diário (mínimo R$ 1)');return;}
+ if(!confirm('Criar campanha PAUSADA no '+(dados.plataforma==='meta'?'Meta':'Google')+' Ads?\n\n'+dados.nome+
+  '\nOrçamento: '+brl(dados.orcamento_diario)+'/dia (só gasta depois que você ativar)\nPúblico: '+(dados.publico||'não informado')))return;
+ var btn=document.getElementById('vtAdsCriarBtn');btn.disabled=true;btn.textContent='Criando pausada…';
+ vtConnApi('POST',dados).then(function(r){
+  btn.disabled=false;btn.textContent='Criar campanha PAUSADA';
+  var box=document.getElementById('vtAdsResultado');
+  if(r.ok){box.innerHTML='<div class="okbox"><b>✅ Campanha criada PAUSADA</b><br>'+esc(r.aviso||'Revise na lista abaixo antes de ativar.')+'</div>';
+   toast('Campanha criada PAUSADA ✅ Nada foi gasto');vtAdsListar(true);}
+  else{box.innerHTML='<div class="errorbox"><b>❌ Não criou</b><br>'+esc(r.erro||'Confira a conexão da plataforma.')+'</div>';
+   toast('Não criou: '+(r.erro||'confira a conexão'));}
+ });
+}
+function vtAdsListar(forcar){
+ if(_vtAdsCarregando&&!forcar)return;_vtAdsCarregando=true;
+ var tb=document.getElementById('admCampanhas');
+ if(tb&&!_vtAdsCampanhas.length)tb.innerHTML='<tr><td colspan="11" class="mut">Carregando campanhas reais da Meta e do Google…</td></tr>';
+ vtConnApi('POST',{acao:'ads_listar'}).then(function(r){
+  _vtAdsCarregando=false;
+  if(r.campanhas)_vtAdsCampanhas=r.campanhas;
+  _vtAdsErros=r.erros||(r.ok?{}:{meta:r.erro,google:r.erro});
+  vtAdsRender();
+ });
+}
+function vtAdsRender(){
+ var tb=document.getElementById('admCampanhas');if(!tb)return;
+ var filtro=(document.getElementById('vtAdsFiltro')||{}).value||'';
+ var lista=_vtAdsCampanhas.filter(function(c){return !filtro||c.plataforma===filtro;});
+ var erros=[];
+ if(_vtAdsErros.meta)erros.push('<b>Meta:</b> '+esc(_vtAdsErros.meta));
+ if(_vtAdsErros.google)erros.push('<b>Google:</b> '+esc(_vtAdsErros.google));
+ var eb=document.getElementById('vtAdsErros');
+ if(eb)eb.innerHTML=erros.length?'<div class="warn">'+erros.join('<br>')+'</div>':'';
+ var inv=_vtAdsCampanhas.reduce(function(t,c){return t+(c.metricas?c.metricas.investido||0:0);},0);
+ var conv=_vtAdsCampanhas.reduce(function(t,c){return t+(c.metricas?c.metricas.conversoes||0:0);},0);
+ var cliques=_vtAdsCampanhas.reduce(function(t,c){return t+(c.metricas?c.metricas.cliques||0:0);},0);
+ var k=document.getElementById('admCampKpis');
+ if(k)k.innerHTML='<div class="card"><p class="mut">Campanhas reais</p><div class="kpi">'+_vtAdsCampanhas.length+'</div><span class="mut">Meta + Google conectados</span></div>'
+  +'<div class="card"><p class="mut">Investido (30 dias)</p><div class="kpi">'+brl(inv)+'</div><span class="mut">direto das plataformas</span></div>'
+  +'<div class="card"><p class="mut">Cliques / conversões (30d)</p><div class="kpi">'+cliques.toLocaleString('pt-BR')+' / '+conv.toLocaleString('pt-BR')+'</div><span class="mut">custo por conversão '+(conv?brl(inv/conv):'—')+'</span></div>';
+ if(!lista.length){tb.innerHTML='<tr><td colspan="11" class="mut">Nenhuma campanha real encontrada nas contas conectadas. Crie a primeira pausada no formulário acima.</td></tr>';return;}
+ tb.innerHTML=lista.map(function(c){
+  var m=c.metricas||{};
+  var status=c.ativa?'<span class="badge b-ok">Ativa</span>':'<span class="badge b-off">'+esc(c.status||'Pausada')+'</span>';
+  var acao=c.ativa
+   ?'<button class="btn2 mini" onclick="vtAdsStatus(\''+c.plataforma+'\',\''+c.id+'\',false)">Pausar</button>'
+   :'<button class="btn2 mini" onclick="vtAdsStatus(\''+c.plataforma+'\',\''+c.id+'\',true)">Ativar</button>';
+  return '<tr><td><b>'+esc(c.nome)+'</b>'+(c.publico?'<br><span class="mut">'+esc(c.publico)+(c.local?' · '+esc(c.local):'')+'</span>':'')
+   +'<br><span class="mut">ID '+esc(c.id)+'</span></td>'
+   +'<td><span class="badge '+(c.plataforma==='meta'?'b-meta':'b-google')+'">'+(c.plataforma==='meta'?'Meta':'Google')+'</span></td>'
+   +'<td>'+esc(c.objetivo||'—')+'</td><td>'+(c.orcamento_diario?brl(c.orcamento_diario):'—')+'</td>'
+   +'<td>'+brl(m.investido||0)+'</td><td>'+(m.impressoes||0).toLocaleString('pt-BR')+'</td>'
+   +'<td>'+(m.cliques||0).toLocaleString('pt-BR')+'</td><td>'+(m.conversoes||0).toLocaleString('pt-BR')+'</td>'
+   +'<td>'+(m.conversoes?brl((m.investido||0)/m.conversoes):'—')+'</td><td>'+status+'</td>'
+   +'<td><span class="actions">'+acao
+   +'<button class="btn2 mini" onclick="vtAdsExcluir(\''+c.plataforma+'\',\''+c.id+'\')">Excluir</button></span></td></tr>';
+ }).join('');
+}
+function vtAdsAchar(plataforma,id){return _vtAdsCampanhas.filter(function(c){return c.plataforma===plataforma&&String(c.id)===String(id);})[0]||{};}
+function vtAdsStatus(plataforma,id,ativar){
+ var c=vtAdsAchar(plataforma,id);
+ var msg=ativar?('ATIVAR a campanha "'+(c.nome||id)+'"?\n\nEla pode começar a gastar '+(c.orcamento_diario?brl(c.orcamento_diario)+'/dia':'o orçamento definido')+' na conta '+(plataforma==='meta'?'Meta':'Google')+'. Confirme só se o anúncio estiver pronto.')
+  :('Pausar a campanha "'+(c.nome||id)+'"? Ela para de gastar.');
+ if(!confirm(msg))return;
+ toast(ativar?'Ativando…':'Pausando…');
+ vtConnApi('POST',{acao:'ads_status',plataforma:plataforma,id:id,status:ativar?'ativa':'pausada'}).then(function(r){
+  toast(r.ok?(ativar?'Campanha ativada ▶️':'Campanha pausada ⏸'):('Não '+(ativar?'ativou':'pausou')+': '+(r.erro||'tente de novo')));
+  vtAdsListar(true);});
+}
+function vtAdsExcluir(plataforma,id){
+ var c=vtAdsAchar(plataforma,id);
+ if(!confirm('EXCLUIR a campanha "'+(c.nome||id)+'" do '+(plataforma==='meta'?'Meta':'Google')+' Ads?\n\nIsso apaga a campanha na plataforma e não tem volta.'))return;
+ if(!confirm('Tem certeza mesmo? Excluir "'+(c.nome||id)+'" agora?'))return;
+ toast('Excluindo…');
+ vtConnApi('POST',{acao:'ads_excluir',plataforma:plataforma,id:id,confirmar:true}).then(function(r){
+  toast(r.ok?'Campanha excluída 🗑️':('Não excluiu: '+(r.erro||'tente de novo')));vtAdsListar(true);});
+}
 vtGoogleRetorno();
 /* infraConectar antigo fingia conectado: agora abre formulário real */
 var _infraOld=window.infraConectar;
