@@ -1,4 +1,4 @@
-# ProspectaAI — Cloudflare Pages (sistema separado, projeto próprio)
+# ProspectaAI — Cloudflare Pages
 name = "prospectaai"
 compatibility_date = "2026-12-29"
 pages_build_output_dir = "."
@@ -6,14 +6,11 @@ pages_build_output_dir = "."
 [[d1_databases]]
 binding = "DB"
 database_name = "prospectaai-db"
-database_id = "PREENCHER_ID_DO_D1"
+database_id = "078485a2-a3f6-48bd-aeea-163ca09e46aa"
 
 [[kv_namespaces]]
 binding = "PROSPECTAAI_KV"
-id = "PREENCHER_ID_DO_KV"
+id = "0e63e933aecf4951818762dad43e5b8e"
 
 [vars]
 ADM_USER = "patrick.adm"
-
-# Segredos (painel Pages > Settings > Variables and secrets, nunca no repo):
-# SESSION_SECRET, ADM_PASSWORD_HASH (PBKDF2 salt:hash), TURNSTILE_SECRET (opcional)
