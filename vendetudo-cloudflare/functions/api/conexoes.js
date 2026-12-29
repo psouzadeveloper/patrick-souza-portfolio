@@ -104,7 +104,7 @@ async function salvarGoogle(env, sessao, cfg) {
   delete cfg.token; // access token manual antigo não é mais usado
   await salvarCfg(env, sessao, "google_ads", cfg);
   await log(env, sessao.id, "conexao_google_ads", ipDeCache, teste.ok ? "ok" : "falha");
-  return { ok: teste.ok, status: statusDe("google_ads", cfg), erro: teste.erro || null };
+  return { ok: teste.ok, oauth_ok: !!teste.oauth_ok, status: statusDe("google_ads", cfg), erro: teste.erro || null };
 }
 let ipDeCache = "desconhecido";
 async function testar(servico, cfg) {
@@ -159,8 +159,11 @@ export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
   if (url.searchParams.has("code") || url.searchParams.has("error")) {
     // retorno do OAuth Google: redirect_uri = {origem}/api/conexoes
-    const voltar = (ok, msg) => new Response(null, { status: 302,
-      headers: { location: `${url.origin}/?google_ads=${ok ? "ok" : "erro"}&msg=${encodeURIComponent(msg)}` } });
+    // estado ok|aviso|erro: o front abre ADM → Tráfego Pago e mostra banner + status
+    const voltar = (estado, msg) => new Response(null, { status: 302,
+      headers: { location: `${url.origin}/?google_ads=${estado === true ? "ok" : estado === false ? "erro" : estado}&msg=${encodeURIComponent(msg || "")}`,
+        "cache-control": "no-store" } });
+    try {
     const state = url.searchParams.get("state") || "";
     const raw = env.VENDETUDO_KV && state ? await env.VENDETUDO_KV.get("google_oauth_state:" + state) : null;
     if (raw) await env.VENDETUDO_KV.delete("google_oauth_state:" + state);
@@ -180,7 +183,12 @@ export async function onRequestGet({ request, env }) {
       access_token: t.d.access_token, access_exp: Date.now() + (Number(t.d.expires_in) || 3600) * 1000 };
     if (!cfg.refresh_token) return voltar(false, "Google não devolveu refresh token. Revogue o acesso do app em myaccount.google.com/permissions e conecte de novo.");
     const r = await salvarGoogle(env, sessao, cfg);
-    return voltar(r.ok, r.ok ? `Google Ads conectado: ${r.status.conta}` : r.erro);
+    if (r.ok) return voltar("ok", `Google Ads CONECTADO${r.status.conta ? ": conta " + r.status.conta : ""}. Status salvo no backend.`);
+    // OAuth salvo mas teste pendente (ex.: escolher Customer ID): aviso, não erro seco
+    return voltar("aviso", r.erro || "Google autorizado, mas o teste não passou. Confira o Customer ID e clique em Testar conexão.");
+    } catch (e) {
+      return voltar("erro", "Erro ao concluir a conexão com o Google. Clique em Conectar com Google e tente de novo.");
+    }
   }
   if (url.searchParams.get("cron") === "backup") {
     if (!env.CRON_SECRET || request.headers.get("x-cron-secret") !== env.CRON_SECRET)
