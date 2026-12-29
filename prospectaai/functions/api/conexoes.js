@@ -1,14 +1,23 @@
-// ProspectaAI — conexões + busca (Google Places + Meta oficial), credenciais cifradas no KV.
+// ProspectaAI — conexões globais do ADM + busca (Google Places + Meta oficial).
+// Credenciais cifradas no KV, configuradas só pelo ADM e usadas por todos os clientes sem exibição.
 import { json, lerSessao, exigirAcesso, limparTexto, log, ipDe, cifrarSegredo, decifrarSegredo } from "./_lib.js";
 const SERVICOS=["google_places","meta_api"];
-const chave=(s,sv)=>`conexao:${s.papel}:${s.id}:${sv}`;
-async function lerCfg(env,s,sv){ if(!env.PROSPECTAAI_KV) return null; try{const raw=await env.PROSPECTAAI_KV.get(chave(s,sv)); if(!raw)return null; const t=await decifrarSegredo(env,raw); return t?JSON.parse(t):null;}catch{return null;} }
-async function salvarCfg(env,s,sv,cfg){ await env.PROSPECTAAI_KV.put(chave(s,sv), await cifrarSegredo(env,JSON.stringify(cfg))); }
-const statusDe=(sv,cfg)=>({servico:sv,conectado:!!(cfg&&cfg.testado_ok),configurado:!!cfg,conta:cfg?.conta||"",conta_nome:cfg?.conta_nome||"",testado_em:cfg?.testado_em||null,erro:cfg?.erro||null});
+const chaveGlobal=(sv)=>`api:global:${sv}`;
+const chaveLegadaAdm=(sv)=>`conexao:adm:adm:${sv}`;
+async function lerCfg(env,s,sv){ if(!env.PROSPECTAAI_KV) return null; try{
+  let raw=await env.PROSPECTAAI_KV.get(chaveGlobal(sv));
+  if(!raw){ raw=await env.PROSPECTAAI_KV.get(chaveLegadaAdm(sv));
+    if(raw) await env.PROSPECTAAI_KV.put(chaveGlobal(sv),raw); }
+  if(!raw)return null; const t=await decifrarSegredo(env,raw); return t?JSON.parse(t):null;}catch{return null;} }
+async function salvarCfg(env,s,sv,cfg){ await env.PROSPECTAAI_KV.put(chaveGlobal(sv), await cifrarSegredo(env,JSON.stringify(cfg))); }
+const statusDe=(sv,cfg,papel)=>({servico:sv,global:true,pode_configurar:papel==="adm",
+  conectado:!!(cfg&&cfg.testado_ok),configurado:!!cfg,
+  conta:papel==="adm"?(cfg?.conta||""):"",conta_nome:papel==="adm"?(cfg?.conta_nome||""):"",
+  testado_em:cfg?.testado_em||null,erro:papel==="adm"?(cfg?.erro||null):null});
 const META_GRAPH="https://graph.facebook.com/v21.0";
 async function metaFetch(token,caminho,opcoes={}){ try{const r=await fetch(META_GRAPH+caminho,{...opcoes,headers:{authorization:`Bearer ${token}`,"content-type":"application/json",...(opcoes.headers||{})}}); const d=await r.json().catch(()=>({})); if(!r.ok||d.error) return {ok:false,status:r.status,erro:d.error?.error_user_msg||d.error?.message||`Meta respondeu ${r.status}.`}; return {ok:true,d};}catch{return {ok:false,erro:"Falha de rede ao falar com a Meta."};} }
 // ===== Prospecção Inteligente (Marketing): Google Places + Meta oficial =====
-// Google: Places API (New) Text Search com chave cifrada do ADM/cliente.
+// Google: Places API (New) Text Search com chave global cifrada do ADM.
 // Meta: contas conectadas (/me/accounts), Instagram Business Discovery por @
 // exato e Pages Search somente se o app tiver Page Public Content Access.
 // NUNCA: lista de seguidores, scraping com login, spam/blast. Contato é 1 a 1
@@ -115,7 +124,7 @@ function scoreProspeccao(e) {
 async function prospeccaoGoogle(env, sessao, v) {
   const cfg = await lerCfg(env, sessao, "google_places");
   if (!cfg?.token) return { ok: false, empresas: [],
-    erro: "Google Places não conectado. Cole a chave da Places API (New) no card de conexão da Prospecção Inteligente (fica cifrada no backend)." };
+    erro: sessao.papel==="adm" ? "Google Places não conectado. Cole a chave global da Places API (New) em Conexões (fica cifrada e vale para todos os clientes)." : "Google Places ainda não foi configurado pelo ADM." };
   const consulta = v.nicho + " em " + v.cidade + (v.estado ? " " + v.estado : "");
   const r = await placesSearch(cfg.token, consulta, v.limite);
   if (!r.ok) return { ok: false, empresas: [], erro: r.erro };
@@ -147,7 +156,7 @@ function metaEmpresaBase(v) {
 async function prospeccaoMeta(env, sessao, v) {
   const cfg = await lerCfg(env, sessao, "meta_api");
   if (!cfg?.token) return { ok: false, empresas: [], avisos: [],
-    erro: "Meta não conectado. Cole um token oficial da Meta (API Meta) no card de conexão — permissões instagram_basic, instagram_manage_insights e pages_read_engagement." };
+    erro: sessao.papel==="adm" ? "Meta não conectado. Cole o token global oficial da Meta em Conexões — permissões instagram_basic, instagram_manage_insights e pages_read_engagement." : "Meta ainda não foi configurado pelo ADM." };
   const avisos = [];
   const empresas = [];
   const querIg = v.fontes.includes("instagram"), querFb = v.fontes.includes("facebook");
@@ -313,7 +322,7 @@ async function prospeccaoComentaristas(env, sessao, b) {
     return { ok: false, erro: "Essa empresa não tem Instagram/Facebook localizado para consultar." };
   const cfg = await lerCfg(env, sessao, "meta_api");
   if (!cfg?.token) return { ok: false,
-    erro: "Meta não conectado. Cole um token oficial no card Meta da Prospecção (instagram_basic, instagram_manage_comments, pages_read_engagement, pages_read_user_content)." };
+    erro: sessao.papel==="adm" ? "Meta não conectado. Cole o token global oficial no card Meta de Conexões (instagram_basic, instagram_manage_comments, pages_read_engagement, pages_read_user_content)." : "Meta ainda não foi configurado pelo ADM." };
   const hora = new Date().toISOString().slice(0, 13);
   const rlKey = "prospeccao_coment_rl:" + sessao.papel + ":" + sessao.id + ":" + hora;
   try {
@@ -481,7 +490,7 @@ export async function onRequestGet({request,env}){
   const sessao=await lerSessao(env,request);
   if(!sessao) return json({ok:false,erro:"Sessão expirada. Entre novamente."},401);
   const semAcesso=await exigirAcesso(env,sessao); if(semAcesso) return semAcesso;
-  const out=[]; for(const sv of SERVICOS) out.push(statusDe(sv,await lerCfg(env,sessao,sv)));
+  const out=[]; for(const sv of SERVICOS) out.push(statusDe(sv,await lerCfg(env,sessao,sv),sessao.papel));
   return json({ok:true,conexoes:out});
 }
 export async function onRequestPost({request,env}){
@@ -498,9 +507,11 @@ export async function onRequestPost({request,env}){
     return json(r,r.ok?200:400); }
   const sv=limparTexto(b.servico,30);
   if(!SERVICOS.includes(sv)) return json({ok:false,erro:"Serviço inválido."},400);
-  if(b.acao==="desconectar"){ await env.PROSPECTAAI_KV.delete(chave(sessao,sv));
-    await log(env,sessao.id,"conexao_"+sv+"_desconectar",ipDe(request),"ok");
-    return json({ok:true,status:statusDe(sv,null)}); }
+  if(sessao.papel!=="adm") return json({ok:false,erro:"Só o ADM configura as APIs globais."},403);
+  if(b.acao==="desconectar"){ await env.PROSPECTAAI_KV.delete(chaveGlobal(sv));
+    await env.PROSPECTAAI_KV.delete(chaveLegadaAdm(sv));
+    await log(env,sessao.id,"conexao_global_"+sv+"_desconectar",ipDe(request),"ok");
+    return json({ok:true,status:statusDe(sv,null,sessao.papel)}); }
   const anterior=await lerCfg(env,sessao,sv);
   const cfg={conta:limparTexto(b.conta,120)||anterior?.conta||"",token:String(b.token||"").trim()||anterior?.token||""};
   if(!cfg.token) return json({ok:false,erro:"Informe a chave/token."},400);
@@ -508,6 +519,6 @@ export async function onRequestPost({request,env}){
   cfg.testado_ok=teste.ok; cfg.testado_em=new Date().toISOString(); cfg.erro=teste.erro||null;
   if(teste.conta) cfg.conta=teste.conta; if(teste.conta_nome) cfg.conta_nome=teste.conta_nome;
   await salvarCfg(env,sessao,sv,cfg);
-  await log(env,sessao.id,"conexao_"+sv,ipDe(request),teste.ok?"ok":"falha");
-  return json({ok:teste.ok,status:statusDe(sv,cfg),erro:teste.erro||null},teste.ok?200:400);
+  await log(env,sessao.id,"conexao_global_"+sv,ipDe(request),teste.ok?"ok":"falha");
+  return json({ok:teste.ok,status:statusDe(sv,cfg,sessao.papel),erro:teste.erro||null},teste.ok?200:400);
 }
