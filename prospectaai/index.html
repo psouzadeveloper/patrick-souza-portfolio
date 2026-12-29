@@ -110,11 +110,12 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
   <div class="hero">
     <div class="top">
       <div class="logo"><img src="assets/logo-prospectaai.svg" alt="ProspectaAI"><div><b>Prospecta<span>AI</span></b><small>Encontre empresas. Conquiste clientes.</small></div></div>
-      <div style="display:flex;gap:10px"><button class="btn sec" onclick="abrirAuth('login')">Entrar</button><button class="btn" onclick="abrirAuth('cadastro')">Criar conta grátis</button></div>
+      <div style="display:flex;gap:10px"><button class="btn sec" onclick="abrirAuth('login')">Entrar</button><button class="btn" onclick="abrirAuth('cadastro')">Testar grátis por 7 dias</button></div>
     </div>
     <h1>Encontre empresas por <em>cidade e nicho</em>.<br>Conquiste clientes no WhatsApp.</h1>
     <p class="sub">Busca no Google, Instagram e Facebook com telefone, e-mail, endereço e seguidores públicos — comentaristas que viram lead, CRM e abordagem 1 a 1 pronta.</p>
-    <div class="cta"><button class="btn" onclick="abrirAuth('cadastro')">Começar agora</button><button class="btn sec" onclick="entrarDemo()">Ver demonstração</button></div>
+    <div class="cta"><button class="btn" onclick="abrirAuth('cadastro')">Começar 7 dias grátis</button><button class="btn sec" onclick="abrirAuth('login')">Já tenho conta</button></div>
+    <p style="color:var(--mut);font-size:14px;margin-top:12px">🎁 <b>Utilize grátis por 7 dias:</b> cadastre um meio de pagamento automático (cartão ou Pix Automático), sem cobrança no período. Cancele quando quiser.</p>
   </div>
   <div class="wrap">
     <div class="grid3">
@@ -137,11 +138,11 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
     </div>
     <h2 style="margin:38px 0 0">Planos</h2>
     <div class="planos">
-      <div class="card"><h3>Start</h3><div class="preco">R$ 49<small>/mês</small></div><p style="color:var(--mut)">Busca Google + CRM + abordagem WhatsApp.</p><button class="btn sec" onclick="assinarPlano('start')">Assinar agora</button></div>
-      <div class="card" style="border:2px solid var(--violeta)"><h3>Pro ⭐</h3><div class="preco">R$ 99<small>/mês</small></div><p style="color:var(--mut)">Google + Instagram/Facebook + comentaristas + exportação.</p><button class="btn" onclick="assinarPlano('pro')">Assinar agora</button></div>
-      <div class="card"><h3>Premium</h3><div class="preco">R$ 199<small>/mês</small></div><p style="color:var(--mut)">Tudo do Pro + mais buscas e equipe.</p><button class="btn sec" onclick="assinarPlano('premium')">Assinar agora</button></div>
+      <div class="card"><h3>Start</h3><div class="preco">R$ 49<small>/mês</small></div><p style="color:var(--mut)">Busca Google + CRM + abordagem WhatsApp.</p><button class="btn sec" onclick="assinarPlano('start')">Começar 7 dias grátis</button></div>
+      <div class="card" style="border:2px solid var(--violeta)"><h3>Pro ⭐</h3><div class="preco">R$ 99<small>/mês</small></div><p style="color:var(--mut)">Google + Instagram/Facebook + comentaristas + exportação.</p><button class="btn" onclick="assinarPlano('pro')">Começar 7 dias grátis</button></div>
+      <div class="card"><h3>Premium</h3><div class="preco">R$ 199<small>/mês</small></div><p style="color:var(--mut)">Tudo do Pro + mais buscas e equipe.</p><button class="btn sec" onclick="assinarPlano('premium')">Começar 7 dias grátis</button></div>
     </div>
-    <p style="color:var(--mut);font-size:13px;margin-top:14px">💳 Pagamento automático via Pix ou cartão: pagou, o acesso ao plano é liberado na hora por 30 dias.</p>
+    <p style="color:var(--mut);font-size:13px;margin-top:14px">🎁 7 dias grátis com meio de pagamento automático cadastrado (cartão ou Pix Automático, conforme o gateway): nada é cobrado no trial, a primeira cobrança cai ao fim dos 7 dias e você cancela quando quiser. 💳 Prefere pagar direto? Pix do plano com liberação imediata após a confirmação, por 30 dias.</p>
     <p style="color:var(--mut);font-size:13px;margin-top:10px">ProspectaAI usa APIs oficiais (Google Places e Meta). Não extraímos lista de seguidores nem contatos de grupos: só dados públicos da empresa e de quem interage publicamente, com abordagem individual.</p>
   </div>
 </section>
@@ -154,6 +155,7 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
       <button id="tab-login" onclick="abrirAuth('login')">Entrar</button>
       <button id="tab-cadastro" onclick="abrirAuth('cadastro')">Criar conta</button>
     </div>
+    <div class="aviso" style="margin:12px 0">🎁 <b>7 dias grátis:</b> crie a conta e cadastre um meio de pagamento automático (cartão ou Pix Automático). Nada é cobrado no trial e você cancela quando quiser.</div>
     <div id="auth-msg" class="msg"></div>
     <form id="form-login" onsubmit="return enviarAuth(event,'login')">
       <div class="f"><label>E-mail ou usuário</label><input name="email" type="text" required autocomplete="username" placeholder="seu@email.com"></div>
@@ -170,7 +172,7 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
       <div class="f"><label>E-mail</label><input name="email" type="email" required autocomplete="email"></div>
       <div class="f"><label>Senha (mín. 8 caracteres)</label><input name="senha" type="password" required minlength="8" autocomplete="new-password"></div>
       <div id="turnstile-cadastro" class="turnstile-box turnstile-auth hidden" aria-label="Verificação de segurança Turnstile"></div>
-      <button class="btn" style="width:100%">Criar conta grátis</button>
+      <button class="btn" style="width:100%">Criar conta e testar 7 dias grátis</button>
     </form>
     <form id="form-redefinir" class="hidden" onsubmit="return enviarRedefinir(event)">
       <p style="color:var(--mut);font-size:14px;margin-top:0">🔐 Crie a nova senha da sua conta. O link vale 30 minutos e é de uso único.</p>
@@ -179,7 +181,6 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
       <div id="turnstile-redefinir" class="turnstile-box turnstile-auth hidden" aria-label="Verificação de segurança Turnstile"></div>
       <button class="btn" style="width:100%">Redefinir senha</button>
     </form>
-    <button class="btn sec" style="width:100%;margin-top:10px" onclick="entrarDemo()">Entrar em demonstração (sem conta)</button>
     <p style="text-align:center;font-size:13px"><a href="#" onclick="voltarLanding();return false">← Voltar</a></p>
   </div>
 </div></section>
@@ -349,8 +350,11 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
     </div>
 
     <div id="tela-assinatura" class="hidden">
-      <h2>Minha assinatura</h2><p class="sub">Pague via Pix ou cartão e o acesso é liberado automaticamente por 30 dias.</p>
+      <h2>Minha assinatura</h2><p class="sub">Utilize grátis por 7 dias cadastrando um meio de pagamento automático (cartão ou Pix Automático) — nada é cobrado no trial, a primeira cobrança cai ao fim dos 7 dias e você cancela quando quiser. Ou pague o plano via Pix: confirmação automática e liberação imediata por 30 dias.</p>
       <div class="card" id="assinatura-atual" style="margin-bottom:14px"><p style="color:var(--mut);margin:0">Carregando sua assinatura...</p></div>
+      <div class="card" style="margin-bottom:14px"><label>CPF ou CNPJ do titular (só para Pix Automático)</label>
+        <input id="trial-documento" inputmode="numeric" autocomplete="off" placeholder="Somente números">
+        <p style="color:var(--mut);font-size:13px;margin:6px 0 0">Usado apenas para gerar a autorização do Pix Automático no gateway; não fica salvo no ProspectaAI.</p></div>
       <div class="planos" id="assinatura-planos" style="margin:0 0 14px"></div>
       <div class="card hidden" id="checkout-box" style="margin-bottom:14px"></div>
       <div class="card" style="overflow:auto"><h3 style="margin-top:0">Histórico de pagamentos</h3>
@@ -377,7 +381,7 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
         <table><thead><tr><th>Nome</th><th>E-mail</th><th>Empresa</th><th>Plano</th><th>Cadastro</th><th>Último login</th></tr></thead><tbody id="adm-users"></tbody></table></div>
 
       <h3 style="margin:22px 0 4px">💰 Vendas e assinantes</h3>
-      <p class="sub">Checkout automático Pix/cartão: pagou, o webhook libera o plano por 30 dias.</p>
+      <p class="sub">Trial de 7 dias com meio automático autorizado (cartão recorrente ou Pix Automático) e Pix avulso com liberação imediata via webhook por 30 dias.</p>
       <div class="stats">
         <div class="card stat"><b id="adm-receita-mes">–</b><span>Receita do mês</span></div>
         <div class="card stat"><b id="adm-receita-total">–</b><span>Receita total</span></div>
@@ -390,7 +394,7 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
           <div><label>Gateway ativo</label><select id="pag-gateway">
             <option value="">— desligado —</option><option value="mercadopago">Mercado Pago (Pix + cartão)</option>
             <option value="asaas">Asaas (Pix + cartão)</option><option value="infinitepay">InfinitePay (Pix + cartão)</option>
-            <option value="efi">Efí (Pix)</option><option value="paypal">PayPal (cartão)</option>
+            <option value="efi">Efí (Pix + Pix Automático no trial)</option><option value="paypal">PayPal (cartão)</option>
             <option value="simulado">Simulado (teste, sem dinheiro real)</option></select></div>
           <div><label>Preço Start (R$/mês)</label><input id="pag-preco-start" inputmode="decimal"></div>
           <div><label>Preço Pro (R$/mês)</label><input id="pag-preco-pro" inputmode="decimal"></div>
@@ -421,7 +425,7 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
         <div class="acoes"><button onclick="liberarPlanoManual()">Liberar 30 dias</button><button onclick="revogarPlanoManual()">Revogar acesso</button></div>
       </div>
       <div class="card" style="overflow:auto;margin-bottom:14px"><h3 style="margin-top:0">Assinantes</h3>
-        <table><thead><tr><th>Cliente</th><th>Plano</th><th>Status</th><th>Gateway</th><th>Início</th><th>Vence</th></tr></thead>
+        <table><thead><tr><th>Cliente</th><th>Plano</th><th>Status</th><th>Método</th><th>Gateway</th><th>Início</th><th>Vence</th><th>Próxima cobrança</th></tr></thead>
         <tbody id="adm-assinantes"></tbody></table></div>
       <div class="card" style="overflow:auto;margin-bottom:14px"><h3 style="margin-top:0">Pagamentos recentes</h3>
         <table><thead><tr><th>Data</th><th>Cliente</th><th>Plano</th><th>Valor</th><th>Método</th><th>Gateway</th><th>Status</th></tr></thead>
@@ -474,13 +478,15 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let sessao=null, resultados=[], leads=[], eventos=[], desafio2fa=null, graficosServidor=null, graficosAdm=null;
+let sessao=null, resultados=[], leads=[], eventos=[], desafio2fa=null, graficosServidor=null, graficosAdm=null, acessoLiberado=null, pollAssinatura=null;
 const ETAPAS=[["novo","Novo"],["contatado","Contatado"],["respondeu","Respondeu"],["reuniao","Reunião"],["proposta","Proposta"],["fechado","Fechado"],["perdido","Perdido"]];
 function msg(el,texto,ok){const m=$(el);m.textContent=texto;m.className="msg "+(ok?"ok":"err");if(ok)setTimeout(()=>m.className="msg",5000);}
 async function api(caminho,opcoes={}){
   const r=await fetch(caminho,{...opcoes,headers:{"content-type":"application/json",...(sessao?.token?{authorization:"Bearer "+sessao.token}:{}),...(opcoes.headers||{})}});
   const d=await r.json().catch(()=>({ok:false,erro:"Resposta inválida do servidor."}));
-  if(r.status===401&&sessao&&!sessao.demo){sair();msg("auth-msg","Sessão expirada. Entre novamente.");}
+  if(r.status===401&&sessao){sair();msg("auth-msg","Sessão expirada. Entre novamente.");}
+  if(r.status===402&&sessao?.papel==="cliente"){aplicarAcesso(false);tela("assinatura");
+    msg("app-msg",d.erro||"Ative os 7 dias grátis ou pague um plano para liberar o acesso.");}
   return d;
 }
 function voltarLanding(){$("auth").classList.add("hidden");$("app").classList.add("hidden");$("landing").classList.remove("hidden");}
@@ -555,7 +561,7 @@ async function enviarAuth(ev,acao){ev.preventDefault();const f=ev.target;const d
     if(d.precisa2fa){desafio2fa=d.desafio;$("adm-2fa-box").classList.remove("hidden");msg("auth-msg","Digite o código 2FA do autenticador e confirme.",true);return false;}
     if(!d.ok)throw new Error(d.erro||"Não foi possível entrar.");
     entrar(d);
-  }catch(e){msg("auth-msg",e.message||"Falha de conexão com o servidor. Se abriu o arquivo direto, use a demonstração.");}
+  }catch(e){msg("auth-msg",e.message||"Falha de conexão com o servidor. Tente novamente.");}
   finally{if(!eh2fa)resetarTurnstile(acao);}
   return false;}
 async function recuperar(ev){ev.preventDefault();const email=document.querySelector('#form-login [name=email]').value.trim();
@@ -576,19 +582,34 @@ async function enviarRedefinir(ev){ev.preventDefault();const f=ev.target;const s
   finally{resetarTurnstile("redefinir");}
   return false;}
 function entrar(d){sessao={token:d.token,papel:d.papel,usuario:d.usuario||{}};localStorage.setItem("prospectaai_sessao",JSON.stringify(sessao));mostrarApp();}
-function entrarDemo(){graficosServidor=null;sessao={demo:true,papel:"cliente",usuario:{nome:"Demonstração",email:"demo@prospectaai"}};
-  leads=JSON.parse(localStorage.getItem("prospectaai_demo_leads")||"[]");eventos=JSON.parse(localStorage.getItem("prospectaai_demo_eventos")||"[]");mostrarApp();
-  msg("app-msg","Modo demonstração: dados ficam neste aparelho. Busca real exige conta + chaves conectadas.",true);}
-function sair(){sessao=null;desafio2fa=null;localStorage.removeItem("prospectaai_sessao");voltarLanding();}
-function mostrarApp(){$("landing").classList.add("hidden");$("auth").classList.add("hidden");$("app").classList.remove("hidden");
-  $("papel-label").textContent=sessao.papel==="adm"?"Administrador":(sessao.demo?"Demonstração":"Cliente");
+function sair(){sessao=null;desafio2fa=null;acessoLiberado=null;pararPollAssinatura();localStorage.removeItem("prospectaai_sessao");voltarLanding();}
+function aplicarAcesso(liberado){acessoLiberado=liberado;
+  document.querySelectorAll(".side button[data-tela]").forEach(b=>{
+    const livre=b.dataset.tela==="assinatura"||sessao?.papel==="adm";
+    b.classList.toggle("hidden",(b.dataset.tela==="adm"&&sessao?.papel!=="adm")||(!liberado&&!livre));});
+  if(sessao?.papel==="adm")$("menu-adm").classList.remove("hidden");}
+async function verificarAcesso(){
+  if(sessao?.papel==="adm"){aplicarAcesso(true);return true;}
+  const d=await api("/api/pagamentos",{method:"POST",body:JSON.stringify({acao:"minha_assinatura"})}).catch(()=>null);
+  if(d?.ok){assinaturaInfo=d;aplicarAcesso(!!d.ativa);return !!d.ativa;}
+  aplicarAcesso(false);return false;}
+async function mostrarApp(){$("landing").classList.add("hidden");$("auth").classList.add("hidden");$("app").classList.remove("hidden");
+  $("papel-label").textContent=sessao.papel==="adm"?"Administrador":"Cliente";
   $("quem").textContent=(sessao.usuario?.nome||"")+(sessao.usuario?.email?" · "+sessao.usuario.email:"");
   $("menu-adm").classList.toggle("hidden",sessao.papel!=="adm");
   $("m-etapa").innerHTML=ETAPAS.map(e=>`<option value="${e[0]}">${e[1]}</option>`).join("");$("crm-etapa").innerHTML='<option value="">Todas</option>'+ETAPAS.map(e=>`<option value="${e[0]}">${e[1]}</option>`).join("");
   const m=localStorage.getItem("prospectaai_modelo");if(m)$("modelo").value=m;
   const o=localStorage.getItem("prospectaai_oferta");if(o){$("oferta-padrao").value=o;$("b-oferta").value=o;}
-  tela("dashboard");carregarLeads();carregarConexoes();const pp=localStorage.getItem("prospectaai_plano_pendente");if(pp&&sessao.papel==="cliente"&&!sessao.demo){localStorage.removeItem("prospectaai_plano_pendente");tela("assinatura");msg("app-msg","Conta pronta! Escolha Pix ou cartão para ativar o plano "+pp.toUpperCase()+".",true);}}
-function tela(nome){for(const t of["dashboard","buscar","crm","conexoes","abordagem","tiktok","assinatura","adm"])$("tela-"+t).classList.toggle("hidden",t!==nome);
+  const liberado=await verificarAcesso();
+  const pp=localStorage.getItem("prospectaai_plano_pendente");
+  if(pp)localStorage.removeItem("prospectaai_plano_pendente");
+  if(!liberado){tela("assinatura");
+    msg("app-msg",pp?("Conta pronta! Cadastre o meio de pagamento automático para liberar os 7 dias grátis do plano "+pp.toUpperCase()+" — ou pague via Pix e entre na hora.")
+      :"Para usar o ProspectaAI, ative os 7 dias grátis cadastrando um meio de pagamento automático — ou pague um plano via Pix e entre na hora.",true);
+    return;}
+  tela("dashboard");carregarLeads();carregarConexoes();}
+function tela(nome){if(sessao?.papel==="cliente"&&acessoLiberado===false&&nome!=="assinatura")nome="assinatura";
+  for(const t of["dashboard","buscar","crm","conexoes","abordagem","tiktok","assinatura","adm"])$("tela-"+t).classList.toggle("hidden",t!==nome);
   document.querySelectorAll(".side button[data-tela]").forEach(b=>b.classList.toggle("on",b.dataset.tela===nome));
   if(nome==="crm")renderCrm();if(nome==="adm")carregarAdm();if(nome==="dashboard")renderStats();if(nome==="assinatura")carregarAssinatura();if(nome==="tiktok")carregarTiktok();}
 function renderStats(){$("st-leads").textContent=leads.length;
@@ -636,21 +657,21 @@ function renderGraficos(prefixo,g,periodo){if(!$(prefixo+"-dia"))return;g=g||gra
   const cidades=(g.por_cidade||[]).slice(0,8),resto=(g.por_cidade||[]).slice(8).reduce((a,c)=>a+c.total,0);
   if(resto)cidades.push({rotulo:"Outras cidades",total:resto});
   $(prefixo+"-cidade").innerHTML=barrasH(cidades,g.total,()=> "linear-gradient(90deg,#7C3AED,#06B6D4)");}
-function renderGraficosDashboard(){renderGraficos("graf",sessao?.demo?graficosLocais():(graficosServidor||graficosLocais()),$("graf-periodo")?.value);}
-async function carregarLeads(){if(sessao.demo){renderStats();return;}
+function renderGraficosDashboard(){renderGraficos("graf",graficosServidor||graficosLocais(),$("graf-periodo")?.value);}
+async function carregarLeads(){
   const d=await api("/api/dados").catch(()=>null);if(d?.ok){leads=d.leads||[];eventos=d.eventos||[];graficosServidor=d.graficos||null;renderStats();if(!$("tela-crm").classList.contains("hidden"))renderCrm();}}
-async function carregarConexoes(){if(sessao.demo){$("st-conexoes").textContent="demo";return;}
+async function carregarConexoes(){
   const d=await api("/api/conexoes").catch(()=>null);if(!d?.ok)return;
   let ativas=0;for(const c of d.conexoes||[]){const p=$("pill-"+c.servico);if(!p)continue;
     p.textContent=c.conectado?"CONECTADO ✓":(c.configurado?"configurado, teste falhou":"não conectado");
     p.className="pill "+(c.conectado?"on":"off");if(c.conectado)ativas++;}
   $("st-conexoes").textContent=ativas+"/2";}
-async function salvarConexao(sv){if(sessao.demo)return msg("app-msg","Na demonstração não salvamos chaves. Crie a conta para conectar.");
+async function salvarConexao(sv){
   const token=$("cx-"+sv).value.trim();
   const d=await api("/api/conexoes",{method:"POST",body:JSON.stringify({acao:"salvar",servico:sv,token})});
   msg("app-msg",d.ok?"Conectado ✓ Status salvo no servidor.":(d.erro||"Falha ao conectar."),d.ok);
   if(d.ok)$("cx-"+sv).value="";carregarConexoes();}
-async function desconectar(sv){if(sessao.demo)return;if(!confirm("Desconectar esta integração?"))return;
+async function desconectar(sv){if(!confirm("Desconectar esta integração?"))return;
   const d=await api("/api/conexoes",{method:"POST",body:JSON.stringify({acao:"desconectar",servico:sv})});
   msg("app-msg",d.ok?"Desconectado.":(d.erro||"Falha."),d.ok);carregarConexoes();}
 function mensagemPara(e){const oferta=$("b-oferta").value.trim()||$("oferta-padrao").value.trim()||"uma forma de captar mais clientes pelo WhatsApp";
@@ -660,7 +681,6 @@ const telWhats=t=>{let d=String(t||"").replace(/\D/g,"");if(d&&!d.startsWith("55
 async function buscar(ev){ev.preventDefault();
   const fontes=[];if($("f-google").checked)fontes.push("google");if($("f-instagram").checked)fontes.push("instagram");if($("f-facebook").checked)fontes.push("facebook");
   if(!fontes.length)return msg("app-msg","Escolha ao menos uma fonte."),false;
-  if(sessao.demo){resultados=demoEmpresas();renderResultados(["Demonstração: empresas fictícias só para você ver a tela. Na conta real, a busca usa Google Places + Meta oficial com suas chaves."]);return false;}
   const btn=$("btn-buscar");btn.disabled=true;btn.textContent="Buscando...";
   try{const d=await api("/api/conexoes",{method:"POST",body:JSON.stringify({acao:"prospeccao_buscar",
     nicho:$("b-nicho").value,cidade:$("b-cidade").value,estado:$("b-estado").value.toUpperCase(),
@@ -672,13 +692,6 @@ async function buscar(ev){ev.preventDefault();
     if(!resultados.length)msg("app-msg","Nenhuma empresa retornou. Confira as conexões e os avisos abaixo.");
   }catch{msg("app-msg","Falha de conexão na busca.");}
   btn.disabled=false;btn.textContent="🔎 Buscar empresas";return false;}
-function demoEmpresas(){const nicho=$("b-nicho").value||"estética automotiva",cidade=$("b-cidade").value||"Poços de Caldas";
-  return [{id:"demo1",nome:"Exemplo Auto Brilho (fictícia)",fonte:"Demonstração",nicho,cidade,estado:$("b-estado").value||"MG",
-    endereco:"Rua Exemplo, 100 — Centro",telefone:"(35) 99999-0000",email:"contato@exemplo.com.br",site:"",rating:4.1,avaliacoes:18,
-    instagram:"exemplo.autobrilho",facebook:"",seguidores_instagram:842,score:88,sinais:["Sem site no Google","Poucas avaliações"]},
-   {id:"demo2",nome:"Exemplo Studio Car (fictícia)",fonte:"Demonstração",nicho,cidade,estado:$("b-estado").value||"MG",
-    endereco:"Av. Exemplo, 500",telefone:"(35) 98888-0000",email:"",site:"https://exemplo.com.br",rating:4.8,avaliacoes:210,
-    instagram:"exemplo.studiocar",facebook:"exemplostudiocar",seguidores_instagram:3200,seguidores_facebook:1500,score:57,sinais:["Presença forte no Google"]}];}
 function renderResultados(avisos){$("busca-avisos").innerHTML=(avisos||[]).map(a=>`<div class="aviso">${esc(a)}</div>`).join("");
   $("resultados").innerHTML=resultados.map((e,i)=>{const m=encodeURIComponent(mensagemPara(e));const wa=telWhats(e.telefone);
     return `<div class="card emp"><span class="score">${e.score??"–"}</span><h3>${esc(e.nome)}</h3>
@@ -703,17 +716,11 @@ function copiarMsg(i){navigator.clipboard?.writeText(mensagemPara(resultados[i])
 const normTxt=v=>String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/^@/,"").trim();
 const soDig=v=>String(v||"").replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,"");
 function duplicadoLocal(l){return leads.find(x=>(l.instagram&&normTxt(l.instagram)===normTxt(x.instagram))||(l.email&&normTxt(l.email)===normTxt(x.email))||(soDig(l.telefone).length>=10&&soDig(l.telefone)===soDig(x.telefone))||(normTxt(l.empresa)&&normTxt(l.empresa)===normTxt(x.empresa)&&normTxt(l.cidade)===normTxt(x.cidade)));}
-function persistirDemo(){localStorage.setItem("prospectaai_demo_leads",JSON.stringify(leads));localStorage.setItem("prospectaai_demo_eventos",JSON.stringify(eventos));}
 async function salvarLead(i,extra){const e=extra||resultados[i];
   const lead={nome:e.nome,empresa:e.empresa||e.nome,nicho:e.nicho||$("b-nicho").value,cidade:e.cidade||$("b-cidade").value,
     estado:e.estado||$("b-estado").value,telefone:e.telefone||"",email:e.email||"",site:e.site||"",
     instagram:(e.instagram||"").replace(/^@/,""),facebook:e.facebook||"",endereco:e.endereco||"",origem:e.origem||e.fonte||"ProspectaAI",score:e.score||0,
     etapa:e.etapa||"novo",observacao:e.observacao||""};
-  if(sessao.demo){const dup=duplicadoLocal(lead);
-    if(dup){eventos.unshift({id:"ev"+Date.now(),lead_id:dup.id,tipo:"duplicado",detalhe:"Nova captação reconhecida — já estava na carteira.",criado_em:new Date().toISOString()});persistirDemo();tela("crm");abrirFicha(dup.id);return msg("app-msg","Já estava na carteira — abri a ficha, sem duplicar.",true);}
-    const novo={...lead,id:"demo"+Date.now(),criado_em:new Date().toISOString()};leads.unshift(novo);
-    eventos.unshift({id:"ev"+Date.now(),lead_id:novo.id,tipo:"cadastro",detalhe:"Cadastrado na carteira — origem: "+lead.origem,criado_em:new Date().toISOString()});
-    persistirDemo();renderStats();tela("crm");abrirFicha(novo.id);return msg("app-msg","Cliente cadastrado na carteira ✓ (demonstração)",true);}
   const d=await api("/api/dados",{method:"POST",body:JSON.stringify({acao:"lead_salvar",lead})});
   if(!d.ok)return msg("app-msg",d.erro||"Falha ao cadastrar.");
   await carregarLeads();tela("crm");if(d.id)abrirFicha(d.id);
@@ -726,8 +733,6 @@ async function cadastrarManual(ev){ev.preventDefault();
 async function comentaristas(i){const e=resultados[i];$("modal").classList.remove("hidden");
   $("modal-titulo").textContent="Seguidores e comentaristas — "+e.nome;
   $("modal-corpo").innerHTML="<p>Consultando a Meta oficial...</p>";
-  if(sessao.demo){$("modal-corpo").innerHTML=`<p>📸 Seguidores Instagram: <b>${(e.seguidores_instagram??0).toLocaleString("pt-BR")}</b>${e.seguidores_facebook!=null?` · 👍 Facebook: <b>${e.seguidores_facebook.toLocaleString("pt-BR")}</b>`:""}</p>
-    <div class="aviso">Demonstração: na conta real, quem comentou publicamente aparece aqui com botão de captar pra carteira e Direct 1 a 1. Lista de seguidores a Meta não libera.</div>`;return;}
   const d=await api("/api/conexoes",{method:"POST",body:JSON.stringify({acao:"prospeccao_comentaristas",
     nome:e.nome,instagram:e.instagram,instagram_id:e.instagram_id,facebook:e.facebook,facebook_id:e.facebook_id})});
   if(!d.ok){$("modal-corpo").innerHTML=`<div class="aviso">${esc(d.erro||"Não foi possível consultar.")}</div>`;return;}
@@ -765,11 +770,9 @@ function renderCrm(){const q=($("crm-busca").value||"").toLowerCase(),et=$("crm-
     ${l.instagram?`<a target="_blank" rel="noopener" href="https://www.instagram.com/${esc(l.instagram)}/">Direct</a>`:""}
     <button onclick="abrirFicha('${l.id}')">📋 Ficha</button><button onclick="excluirLead('${l.id}')">Excluir</button></div></td></tr>`;}).join("");}
 async function mudarEtapa(id,etapa){const l=leads.find(x=>x.id===id);const antes=l?.etapa;if(l)l.etapa=etapa;renderStats();
-  if(sessao.demo){eventos.unshift({id:"ev"+Date.now(),lead_id:id,tipo:"etapa",detalhe:"Etapa: "+antes+" → "+etapa,criado_em:new Date().toISOString()});persistirDemo();return;}
   const d=await api("/api/dados",{method:"POST",body:JSON.stringify({acao:"lead_atualizar",id,etapa})});if(d?.graficos){graficosServidor=d.graficos;renderStats();}carregarLeads();}
 async function excluirLead(id){if(!confirm("Excluir este cliente da carteira e seu histórico?"))return;
   leads=leads.filter(l=>l.id!==id);renderCrm();renderStats();
-  if(sessao.demo){eventos=eventos.filter(e=>e.lead_id!==id);persistirDemo();return;}
   const d=await api("/api/dados",{method:"POST",body:JSON.stringify({acao:"lead_excluir",id})});if(d?.graficos){graficosServidor=d.graficos;renderStats();}}
 function abrirFicha(id){const l=leads.find(x=>x.id===id);if(!l)return;
   $("modal").classList.remove("hidden");$("modal-titulo").textContent="Ficha — "+(l.empresa||l.nome);
@@ -795,14 +798,11 @@ function abrirFicha(id){const l=leads.find(x=>x.id===id);if(!l)return;
 async function salvarFicha(id){const lead={nome:$("fi-nome").value,empresa:$("fi-nome").value,telefone:$("fi-telefone").value,email:$("fi-email").value,
   instagram:$("fi-instagram").value.replace(/^@/,""),nicho:$("fi-nicho").value,cidade:$("fi-cidade").value,estado:$("fi-estado").value.toUpperCase()};
   const etapa=$("fi-etapa").value,observacao=$("fi-obs").value;
-  if(sessao.demo){const l=leads.find(x=>x.id===id);Object.assign(l,lead,{etapa,observacao});
-    eventos.unshift({id:"ev"+Date.now(),lead_id:id,tipo:"edicao",detalhe:"Ficha atualizada.",criado_em:new Date().toISOString()});persistirDemo();}
-  else{const d=await api("/api/dados",{method:"POST",body:JSON.stringify({acao:"lead_atualizar",id,lead,etapa,observacao})});
+  {const d=await api("/api/dados",{method:"POST",body:JSON.stringify({acao:"lead_atualizar",id,lead,etapa,observacao})});
     if(!d.ok)return msg("app-msg",d.erro||"Falha ao salvar ficha.");await carregarLeads();}
   renderCrm();renderStats();abrirFicha(id);msg("app-msg","Ficha salva ✓",true);}
 async function adicionarNota(id){const nota=$("fi-nota").value.trim();if(!nota)return msg("app-msg","Escreva a anotação.");
-  if(sessao.demo){eventos.unshift({id:"ev"+Date.now(),lead_id:id,tipo:"nota",detalhe:nota,criado_em:new Date().toISOString()});persistirDemo();}
-  else{const d=await api("/api/dados",{method:"POST",body:JSON.stringify({acao:"lead_nota",id,nota})});
+  {const d=await api("/api/dados",{method:"POST",body:JSON.stringify({acao:"lead_nota",id,nota})});
     if(!d.ok)return msg("app-msg",d.erro||"Falha ao anotar.");await carregarLeads();}
   abrirFicha(id);msg("app-msg","Anotação registrada ✓",true);}
 function baixarCsv(nome,linhas){const csv=linhas.map(r=>r.map(v=>'"'+String(v??"").replaceAll('"','""')+'"').join(";")).join("\n");
@@ -886,7 +886,6 @@ async function ativar2fa(ativar){const codigo=$("codigo-2fa").value.trim();
 let ttCampanhas=[],ttMetricas={};
 const fmtMoeda=v=>"R$ "+Number(v||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
 async function carregarTiktok(){
-  if(sessao.demo){$("pill-tiktok").textContent="demonstração";$("tt-vazio").textContent="Na demonstração não conectamos conta real. Crie a conta para ligar seu TikTok Ads.";return;}
   const d=await api("/api/tiktok").catch(()=>null);const st=d?.status;
   const pill=$("pill-tiktok");
   pill.textContent=st?.conectado?"CONECTADO ✓":(st?.configurado?"configurado, teste falhou":"não conectado");
@@ -916,7 +915,6 @@ async function carregarTiktok(){
       <button onclick="statusTiktok('${esc(c.id)}','excluir')">Excluir</button></div></td></tr>`;}).join("");
 }
 async function conectarTiktok(){
-  if(sessao.demo)return msg("app-msg","Na demonstração não salvamos token. Crie a conta para conectar.");
   const corpo={acao:"conectar",advertiser_id:$("tt-advertiser").value.trim(),token:$("tt-token").value.trim(),
     app_id:$("tt-app-id").value.trim(),app_secret:$("tt-app-secret").value.trim(),auth_code:$("tt-auth-code").value.trim()};
   const d=await api("/api/tiktok",{method:"POST",body:JSON.stringify(corpo)});
@@ -925,14 +923,14 @@ async function conectarTiktok(){
   carregarTiktok();
 }
 async function desconectarTiktok(){
-  if(sessao.demo||!confirm("Desconectar o TikTok Ads?"))return;
+  if(!confirm("Desconectar o TikTok Ads?"))return;
   const d=await api("/api/tiktok",{method:"POST",body:JSON.stringify({acao:"desconectar"})});
   msg("app-msg",d.ok?"TikTok Ads desconectado.":(d.erro||"Falha."),d.ok);carregarTiktok();
 }
 async function adsIaTiktok(){
   const corpo={acao:"ads_ia",oferta:$("tt-ia-oferta").value,nicho:$("tt-ia-nicho").value,
     cidade:$("tt-ia-cidade").value,orcamento_mensal:$("tt-ia-mensal").value};
-  const d=sessao.demo?null:await api("/api/tiktok",{method:"POST",body:JSON.stringify(corpo)});
+  const d=await api("/api/tiktok",{method:"POST",body:JSON.stringify(corpo)});
   if(!d?.ok)return msg("app-msg",d?.erro||"Não consegui gerar o plano.");
   const p=d.plano;
   $("tt-nome").value=p.nome;$("tt-objetivo").value=p.objetivo;$("tt-orcamento").value=p.orcamento_dia;
@@ -942,7 +940,6 @@ async function adsIaTiktok(){
   msg("app-msg","Plano preenchido no formulário abaixo ✓ Revise e crie pausada.",true);
 }
 async function criarCampanhaTiktok(){
-  if(sessao.demo)return msg("app-msg","Na demonstração não criamos campanha real.");
   if(!confirm("Criar a campanha PAUSADA no TikTok Ads? Não gasta nada até você ativar."))return;
   const d=await api("/api/tiktok",{method:"POST",body:JSON.stringify({acao:"criar_campanha",
     nome:$("tt-nome").value,objetivo:$("tt-objetivo").value,orcamento_dia:$("tt-orcamento").value})});
@@ -964,35 +961,87 @@ const fmtBRL=c=>"R$ "+(Number(c||0)/100).toLocaleString("pt-BR",{minimumFraction
 const fmtData=v=>v?String(v).slice(0,10).split("-").reverse().join("/"):"–";
 let assinaturaInfo=null;
 function assinarPlano(plano){
-  if(sessao&&sessao.papel==="cliente"&&!sessao.demo){tela("assinatura");return;}
+  if(sessao&&sessao.papel==="cliente"){tela("assinatura");return;}
   localStorage.setItem("prospectaai_plano_pendente",plano);abrirAuth("cadastro");
-  msg("auth-msg","Crie sua conta grátis: em seguida você paga o plano "+plano.toUpperCase()+" via Pix ou cartão e o acesso libera na hora.",true);}
+  msg("auth-msg","Crie sua conta: em seguida cadastre o meio de pagamento automático para liberar os 7 dias grátis do plano "+plano.toUpperCase()+" — ou pague via Pix e entre na hora.",true);}
+function pararPollAssinatura(){if(pollAssinatura){clearInterval(pollAssinatura);pollAssinatura=null;}}
+function iniciarPollAssinatura(){pararPollAssinatura();let tentativas=0;
+  pollAssinatura=setInterval(async()=>{tentativas++;
+    const d=await api("/api/pagamentos",{method:"POST",body:JSON.stringify({acao:"minha_assinatura"})}).catch(()=>null);
+    if(d?.ok&&d.ativa){pararPollAssinatura();aplicarAcesso(true);
+      msg("app-msg","Acesso liberado ✓ Bem-vindo(a) ao ProspectaAI!",true);
+      carregarLeads();carregarConexoes();tela("dashboard");return;}
+    if(tentativas>=60)pararPollAssinatura();},5000);}
+const ROTULO_METODO={cartao:"💳 cartão recorrente",pix_automatico:"⚡ Pix Automático",pix:"⚡ Pix",manual:"manual"};
 async function carregarAssinatura(){
-  if(sessao.demo){$("assinatura-atual").innerHTML='<b>Demonstração</b><p style="color:var(--mut)">Na conta real, aqui aparece seu plano, vencimento e o pagamento via Pix/cartão com liberação automática.</p>';
-    $("assinatura-planos").innerHTML="";$("assinatura-historico").innerHTML='<tr><td colspan="6">Sem pagamentos na demonstração.</td></tr>';return;}
   const d=await api("/api/pagamentos",{method:"POST",body:JSON.stringify({acao:"minha_assinatura"})}).catch(()=>null);
   if(!d?.ok){$("assinatura-atual").innerHTML='<p style="color:var(--mut)">Não foi possível carregar. Atualize a página.</p>';return;}
-  assinaturaInfo=d;const a=d.assinatura;
-  $("assinatura-atual").innerHTML=d.ativa
-    ?`<b>✅ Plano ${esc((a.plano||"").toUpperCase())} ativo</b> até <b>${fmtData(a.fim)}</b>${a.cancelamento_agendado?' <span class="tag">cancelamento agendado</span>':""}
-      <p style="color:var(--mut)">Renove quando quiser: cada pagamento soma +30 dias. ${a.cancelamento_agendado?"":""}</p>
-      <div class="acoes">${a.cancelamento_agendado?"":'<button onclick="cancelarAssinatura()">Cancelar renovação</button>'}</div>`
-    :`<b>Você está no plano gratuito (trial).</b><p style="color:var(--mut)">Escolha um plano abaixo e pague via Pix ou cartão: a liberação é automática, sem esperar aprovação.</p>`;
-  const gw=d.gateway_ativo,metodos=(d.metodos&&d.metodos[gw])||[];
+  assinaturaInfo=d;const a=d.assinatura;aplicarAcesso(!!d.ativa||sessao?.papel==="adm");
+  if(d.ativa){
+    $("assinatura-atual").innerHTML=a.tipo==="trial"
+      ?`<b>🎁 Trial grátis ativo — plano ${esc((a.plano||"").toUpperCase())}</b> até <b>${fmtData(a.fim)}</b>
+        <p style="color:var(--mut)">Meio automático: ${esc(ROTULO_METODO[a.metodo]||a.metodo||"")}. ${a.cancelamento_agendado
+          ?"Cancelado: nenhuma cobrança será feita e o acesso segue até o fim do trial."
+          :"A primeira cobrança cai em <b>"+fmtData(a.proxima_cobranca||a.fim)+"</b> se não cancelar. Cancele quando quiser."}</p>
+        <div class="acoes">${a.cancelamento_agendado?"":'<button onclick="cancelarAssinatura()">Cancelar trial (sem cobrança)</button>'}</div>`
+      :`<b>✅ Plano ${esc((a.plano||"").toUpperCase())} ativo</b> até <b>${fmtData(a.fim)}</b>${a.cancelamento_agendado?' <span class="tag">cancelamento agendado</span>':""}
+        <p style="color:var(--mut)">${a.metodo==="cartao"||a.metodo==="pix_automatico"
+          ?"Renovação automática em <b>"+fmtData(a.proxima_cobranca||a.fim)+"</b>. Cancele quando quiser: o acesso segue até o vencimento."
+          :"Cada pagamento soma +30 dias. Pague via Pix quando quiser renovar: libera na hora."}</p>
+        <div class="acoes">${a.cancelamento_agendado?"":'<button onclick="cancelarAssinatura()">Cancelar assinatura</button>'}</div>`;
+  }else if(a?.status==="pendente"){
+    $("assinatura-atual").innerHTML=`<b>⏳ Autorização pendente — plano ${esc((a.plano||"").toUpperCase())}</b>
+      <p style="color:var(--mut)">Falta autorizar o ${esc(ROTULO_METODO[a.metodo]||"meio de pagamento automático")} no gateway/banco para liberar os 7 dias grátis. Nada é cobrado no trial.</p>
+      <div class="acoes"><button onclick="cancelarAssinatura()">Cancelar esta autorização</button></div>`;
+    iniciarPollAssinatura();
+  }else{
+    $("assinatura-atual").innerHTML=d.trial?.elegivel
+      ?`<b>🎁 Utilize grátis por 7 dias</b><p style="color:var(--mut)">Escolha o plano e cadastre um meio de pagamento automático (cartão ou Pix Automático, conforme o gateway). O acesso libera assim que a autorização for confirmada; nada é cobrado nos 7 dias e você cancela quando quiser. Prefere pagar direto? Pix do plano libera na hora após a confirmação.</p>`
+      :`<b>Sem acesso ativo.</b><p style="color:var(--mut)">Os 7 dias grátis já foram usados nesta conta. Pague um plano via Pix (liberação imediata após a confirmação) ou cartão para voltar.</p>`;
+  }
+  const gw=d.gateway_ativo,metodos=(d.metodos&&d.metodos[gw])||[],
+    automaticos=(d.metodos_automaticos&&d.metodos_automaticos[gw])||[];
   $("assinatura-planos").innerHTML=Object.entries(d.planos||{}).map(([k,p])=>`
     <div class="card" ${k==="pro"?'style="border:2px solid var(--violeta)"':""}><h3>${esc(p.nome)}${k==="pro"?" ⭐":""}</h3>
-    <div class="preco">${fmtBRL(p.preco_centavos)}<small>/30 dias</small></div>
+    <div class="preco">${fmtBRL(p.preco_centavos)}<small>/mês</small></div>
     <div class="acoes">
-      ${metodos.includes("pix")?`<button onclick="pagarPlano('${k}','pix')">⚡ Pagar com Pix</button>`:""}
+      ${d.trial?.elegivel&&automaticos.includes("cartao")?`<button onclick="iniciarTrial('${k}','cartao')">🎁 7 dias grátis no cartão</button>`:""}
+      ${d.trial?.elegivel&&automaticos.includes("pix_automatico")?`<button onclick="iniciarTrial('${k}','pix_automatico')">🎁 7 dias grátis no Pix Automático</button>`:""}
+      ${metodos.includes("pix")?`<button onclick="pagarPlano('${k}','pix')">⚡ Pix agora (libera na hora)</button>`:""}
       ${metodos.includes("cartao")?`<button onclick="pagarPlano('${k}','cartao')">💳 Pagar com cartão</button>`:""}
-      ${!metodos.length?'<span style="color:var(--mut)">Pagamento em configuração pelo ADM.</span>':""}
+      ${d.trial?.elegivel&&!automaticos.length&&metodos.length?'<span style="color:var(--mut);font-size:13px">Neste gateway o trial automático não está disponível: pague via Pix e entre na hora.</span>':""}
+      ${!metodos.length&&!automaticos.length?'<span style="color:var(--mut)">Pagamento em configuração pelo ADM.</span>':""}
     </div></div>`).join("");
   const rot={pendente:"⏳ pendente",pago:"✅ pago",recusado:"❌ recusado",expirado:"⌛ expirado",reembolsado:"↩️ reembolsado"};
   $("assinatura-historico").innerHTML=(d.pagamentos||[]).map(p=>`<tr><td>${fmtData(p.pago_em||p.criado_em)}</td>
-    <td>${esc((p.plano||"").toUpperCase())}</td><td>${fmtBRL(p.valor_centavos)}</td><td>${esc(p.metodo||"")}</td>
+    <td>${esc((p.plano||"").toUpperCase())}</td><td>${fmtBRL(p.valor_centavos)}</td><td>${esc(ROTULO_METODO[p.metodo]||p.metodo||"")}</td>
     <td>${rot[p.status]||esc(p.status)}</td>
     <td>${p.status==="pendente"&&p.checkout_url?`<a target="_blank" rel="noopener" href="${esc(p.checkout_url)}">Pagar</a>`:""}</td></tr>`).join("")
     ||'<tr><td colspan="6">Nenhum pagamento ainda.</td></tr>';}
+async function iniciarTrial(plano,metodo){
+  const documento=$("trial-documento").value.replace(/\D/g,"");
+  if(metodo==="pix_automatico"&&![11,14].includes(documento.length))
+    return msg("app-msg","Para o Pix Automático, informe o CPF ou CNPJ do titular no campo acima.");
+  const box=$("checkout-box");box.classList.remove("hidden");box.innerHTML="<p>Gerando autorização segura...</p>";
+  const d=await api("/api/pagamentos",{method:"POST",body:JSON.stringify({acao:"iniciar_trial",plano,metodo,documento})}).catch(()=>null);
+  if(!d?.ok){box.innerHTML='<div class="aviso">'+esc(d?.erro||"Falha ao iniciar o trial.")+"</div>";return;}
+  if(d.autorizado){aplicarAcesso(true);msg("app-msg",d.mensagem||"7 dias grátis liberados ✓",true);
+    carregarLeads();carregarConexoes();tela("dashboard");return;}
+  box.innerHTML=`<h3 style="margin-top:0">${d.simulado?"🧪 Autorização simulada (teste)":"🎁 Autorize para liberar os 7 dias grátis"} — ${esc(plano.toUpperCase())}</h3>
+    <p style="color:var(--mut)">${esc(d.mensagem||"")} Primeira cobrança prevista: <b>${fmtData(d.proxima_cobranca)}</b> (${fmtBRL(d.preco_centavos)}/mês), só se não cancelar.</p>
+    ${d.pix_copia_cola?`<div class="f"><label>Pix Automático — copia e cola (autorize no app do banco; não é pagamento agora)</label>
+      <input readonly value="${esc(d.pix_copia_cola)}" onclick="this.select()"></div>
+      <div class="acoes"><button onclick="navigator.clipboard?.writeText('${esc(d.pix_copia_cola)}');msg('app-msg','Código copiado ✓ Autorize no app do banco.',true)">Copiar código</button></div>`:""}
+    ${d.checkout_url?`<div class="acoes"><a class="wa" target="_blank" rel="noopener" href="${esc(d.checkout_url)}">🔒 Cadastrar meio de pagamento</a></div>`:""}
+    ${d.simulado?`<div class="acoes"><button onclick="simularTrial('${d.assinatura_id}')">✅ Simular autorização aprovada</button></div>`:""}
+    <p style="color:var(--mut);font-size:13px">Assim que a autorização for confirmada, os 7 dias grátis começam e esta tela libera sozinha.</p>`;
+  iniciarPollAssinatura();
+  if(d.checkout_url)window.open(d.checkout_url,"_blank","noopener");}
+async function simularTrial(id){const d=await api("/api/pagamentos",{method:"POST",body:JSON.stringify({acao:"simular_trial",assinatura_id:id})});
+  if(d.ok&&d.autorizado){pararPollAssinatura();aplicarAcesso(true);
+    msg("app-msg","Autorização simulada aprovada: 7 dias grátis liberados ✓",true);
+    carregarLeads();carregarConexoes();tela("dashboard");}
+  else msg("app-msg",d.erro||"Falha na simulação.");}
 async function pagarPlano(plano,metodo){
   const box=$("checkout-box");box.classList.remove("hidden");box.innerHTML="<p>Gerando checkout seguro...</p>";
   const d=await api("/api/pagamentos",{method:"POST",body:JSON.stringify({acao:"checkout",plano,metodo})}).catch(()=>null);
@@ -1003,11 +1052,16 @@ async function pagarPlano(plano,metodo){
       <div class="acoes"><button onclick="navigator.clipboard?.writeText('${esc(d.pix_copia_cola)}');msg('app-msg','Pix copiado ✓',true)">Copiar Pix</button></div>`:""}
     ${d.checkout_url?`<div class="acoes"><a class="wa" target="_blank" rel="noopener" href="${esc(d.checkout_url)}">🔒 Abrir pagamento seguro</a></div>`:""}
     ${d.simulado?`<div class="acoes"><button onclick="simularPago('${d.pagamento_id}')">✅ Simular pagamento aprovado</button></div>`:""}
-    <p style="color:var(--mut);font-size:13px">Assim que o pagamento for confirmado, o plano é liberado automaticamente. Volte a esta tela para ver o status.</p>`;
+    <p style="color:var(--mut);font-size:13px">Assim que o pagamento for confirmado pelo gateway, o acesso é liberado imediatamente e esta tela entra sozinha.</p>`;
+  iniciarPollAssinatura();
   if(d.checkout_url&&!d.pix_copia_cola)window.open(d.checkout_url,"_blank","noopener");}
 async function simularPago(id){const d=await api("/api/pagamentos",{method:"POST",body:JSON.stringify({acao:"simular_pago",pagamento_id:id})});
-  msg("app-msg",d.ok?"Pagamento simulado aprovado: plano liberado ✓":(d.erro||"Falha na simulação."),d.ok);carregarAssinatura();}
-async function cancelarAssinatura(){if(!confirm("Cancelar a renovação? O acesso continua até o vencimento."))return;
+  if(d.ok){pararPollAssinatura();aplicarAcesso(true);
+    msg("app-msg","Pagamento aprovado: acesso liberado ✓",true);
+    carregarLeads();carregarConexoes();tela("dashboard");}
+  else msg("app-msg",d.erro||"Falha na simulação.");}
+async function cancelarAssinatura(){
+  if(!confirm("Cancelar quando quiser, sem multa: nenhuma cobrança futura será feita e o acesso segue até o fim do período atual. Confirmar cancelamento?"))return;
   const d=await api("/api/pagamentos",{method:"POST",body:JSON.stringify({acao:"cancelar"})});
   msg("app-msg",d.mensagem||d.erro||"Pronto.",d.ok);carregarAssinatura();}
 // ===== ADM: vendas, assinantes e gateway =====
@@ -1017,9 +1071,9 @@ async function carregarVendasAdm(){
   $("adm-receita-mes").textContent=fmtBRL(t.receita_mes);$("adm-receita-total").textContent=fmtBRL(t.receita_total);
   $("adm-assinantes-ativos").textContent=t.assinantes_ativos??0;$("adm-pag-pendentes").textContent=t.pendentes??0;
   $("adm-assinantes").innerHTML=(d.assinantes||[]).map(a=>`<tr><td><b>${esc(a.nome||"")}</b><br><small>${esc(a.email||"")}</small></td>
-    <td>${esc((a.plano||"").toUpperCase())}</td><td>${a.status==="ativa"?"✅ ativa":"⛔ "+esc(a.status)}${a.cancelamento_agendado?" (cancela no fim)":""}</td>
-    <td>${esc(a.gateway||"")}</td><td>${fmtData(a.inicio)}</td><td>${fmtData(a.fim)}</td></tr>`).join("")
-    ||'<tr><td colspan="6">Nenhum assinante ainda. Configure o gateway abaixo e divulgue os planos.</td></tr>';
+    <td>${esc((a.plano||"").toUpperCase())}${a.tipo==="trial"?" 🎁 trial":""}</td><td>${a.status==="ativa"?"✅ ativa":a.status==="pendente"?"⏳ pendente":"⛔ "+esc(a.status)}${a.cancelamento_agendado?" (cancela no fim)":""}</td>
+    <td>${esc(ROTULO_METODO[a.metodo]||a.metodo||"")}</td><td>${esc(a.gateway||"")}</td><td>${fmtData(a.inicio)}</td><td>${fmtData(a.fim)}</td><td>${fmtData(a.proxima_cobranca)}</td></tr>`).join("")
+    ||'<tr><td colspan="8">Nenhum assinante ainda. Configure o gateway abaixo e divulgue os planos.</td></tr>';
   const rot={pendente:"⏳ pendente",pago:"✅ pago",recusado:"❌ recusado",expirado:"⌛ expirado",reembolsado:"↩️ reembolsado"};
   $("adm-pagamentos").innerHTML=(d.pagamentos||[]).map(p=>`<tr><td>${fmtData(p.pago_em||p.criado_em)}</td>
     <td><b>${esc(p.nome||"")}</b><br><small>${esc(p.email||"")}</small></td><td>${esc((p.plano||"").toUpperCase())}</td>
@@ -1052,8 +1106,10 @@ async function revogarPlanoManual(){if(!confirm("Revogar o acesso pago deste cli
   body:JSON.stringify({acao:"adm_revogar",email:$("pag-lib-email").value})});
   msg("app-msg",d.ok?"Acesso revogado.":(d.erro||"Falha."),d.ok);if(d.ok)carregarVendasAdm();}
 
-try{const tk=new URLSearchParams(location.search).get("redefinir");
+try{localStorage.removeItem("prospectaai_demo_leads");localStorage.removeItem("prospectaai_demo_eventos");
+  const tk=new URLSearchParams(location.search).get("redefinir");
   if(tk){tokenRedefinir=tk;abrirAuth("redefinir");}
   else{const salva=JSON.parse(localStorage.getItem("prospectaai_sessao")||"null");
-    if(salva?.token){sessao=salva;mostrarApp();}}}catch{}
+    if(salva?.demo)localStorage.removeItem("prospectaai_sessao");
+    else if(salva?.token){sessao=salva;mostrarApp();}}}catch{}
 </script></body></html>
