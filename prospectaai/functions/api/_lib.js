@@ -221,10 +221,21 @@ export async function assinaturaVigente(env, sessao) {
   if (!sessao) return null;
   if (sessao.papel === "adm") return { adm: true, status: "ativa" };
   try {
+    // Cliente bloqueado pelo ADM não entra nas funções pagas mesmo com
+    // assinatura vigente (continua logando para Minha assinatura/Suporte).
     return await env.DB.prepare(
-      "SELECT * FROM assinaturas WHERE usuario_id=? AND status='ativa' AND fim>datetime('now') ORDER BY fim DESC LIMIT 1")
+      `SELECT a.* FROM assinaturas a JOIN usuarios u ON u.id = a.usuario_id
+       WHERE a.usuario_id=? AND a.status='ativa' AND a.fim>datetime('now')
+         AND COALESCE(u.bloqueado,0)=0 ORDER BY a.fim DESC LIMIT 1`)
       .bind(sessao.id).first();
-  } catch { return null; }
+  } catch {
+    // D1 ainda sem a migração de suporte/assinantes: mantém o comportamento anterior.
+    try {
+      return await env.DB.prepare(
+        "SELECT * FROM assinaturas WHERE usuario_id=? AND status='ativa' AND fim>datetime('now') ORDER BY fim DESC LIMIT 1")
+        .bind(sessao.id).first();
+    } catch { return null; }
+  }
 }
 export async function exigirAcesso(env, sessao) {
   if (await assinaturaVigente(env, sessao)) return null;

@@ -632,6 +632,12 @@ export async function onRequestPost({ request, env }) {
     const sessao = await lerSessao(env, request);
     if (!sessao) return json({ ok: false, erro: "Sessão expirada. Entre novamente." }, 401);
     const ehAdm = sessao.papel === "adm";
+    if (!ehAdm && ["iniciar_trial", "checkout"].includes(acao)) {
+      const u = await env.DB.prepare("SELECT COALESCE(bloqueado,0) AS bloqueado FROM usuarios WHERE id=?")
+        .bind(sessao.id).first().catch(() => null);
+      if (u?.bloqueado) return json({ ok: false, bloqueado: true,
+        erro: "Sua conta está bloqueada pelo ADM. Abra um chamado em Suporte para resolver." }, 403);
+    }
 
     if (acao === "iniciar_trial") {
       if (ehAdm) return json({ ok: false, erro: "Trial é da conta do cliente." }, 400);
@@ -645,8 +651,9 @@ export async function onRequestPost({ request, env }) {
         return json({ ok: false, erro: "Este gateway não autoriza " +
           (metodo === "pix_automatico" ? "Pix Automático" : "cartão recorrente") +
           " antes da primeira cobrança, então não dá pra liberar o trial por ele. Pague o plano via Pix (libera na hora) ou peça ao ADM um gateway com trial." }, 400);
-      const usuario = await env.DB.prepare("SELECT id,nome,email,empresa,plano FROM usuarios WHERE id=?").bind(sessao.id).first();
+      const usuario = await env.DB.prepare("SELECT id,nome,email,empresa,plano,COALESCE(bloqueado,0) AS bloqueado FROM usuarios WHERE id=?").bind(sessao.id).first();
       if (!usuario) return erroGenerico();
+      if (usuario.bloqueado) return json({ ok: false, bloqueado: true, erro: "Sua conta está bloqueada pelo ADM. Abra um chamado em Suporte para resolver." }, 403);
       const vigente = await env.DB.prepare(
         "SELECT * FROM assinaturas WHERE usuario_id=? AND status='ativa' AND fim>datetime('now') ORDER BY fim DESC LIMIT 1")
         .bind(sessao.id).first();
@@ -707,8 +714,9 @@ export async function onRequestPost({ request, env }) {
         return json({ ok: false, erro: "Pagamento ainda não configurado pelo ADM. Tente mais tarde ou fale com o suporte." }, 503);
       if (!METODOS[gateway].includes(metodo))
         return json({ ok: false, erro: "Este gateway aceita só " + METODOS[gateway].join(" / ") + "." }, 400);
-      const usuario = await env.DB.prepare("SELECT id,nome,email,plano FROM usuarios WHERE id=?").bind(sessao.id).first();
+      const usuario = await env.DB.prepare("SELECT id,nome,email,plano,COALESCE(bloqueado,0) AS bloqueado FROM usuarios WHERE id=?").bind(sessao.id).first();
       if (!usuario) return erroGenerico();
+      if (usuario.bloqueado) return json({ ok: false, bloqueado: true, erro: "Sua conta está bloqueada pelo ADM. Abra um chamado em Suporte para resolver." }, 403);
       const pag = { id: uid(), usuario_id: sessao.id, plano, metodo, gateway,
         valor_centavos: cfg.precos[plano] };
       await env.DB.prepare(`INSERT INTO pagamentos (id,usuario_id,plano,valor_centavos,metodo,gateway,status,expira_em)
@@ -738,8 +746,9 @@ export async function onRequestPost({ request, env }) {
       return json({ ok: true, simulado: true, ...r });
     }
     if (acao === "minha_assinatura") {
-      if (ehAdm) return json({ ok: true, adm: true, ...cfgPublica(cfg) });
-      const usuario = await env.DB.prepare("SELECT nome,email,empresa,plano,criado_em FROM usuarios WHERE id=?").bind(sessao.id).first();
+      // Minha assinatura é só do cliente; ADM gerencia em Vendas e assinantes.
+      if (ehAdm) return json({ ok: false, erro: "Minha assinatura é só para clientes. No ADM, gerencie em Vendas e assinantes." }, 403);
+      const usuario = await env.DB.prepare("SELECT nome,email,empresa,plano,criado_em,COALESCE(bloqueado,0) AS bloqueado,motivo_bloqueio FROM usuarios WHERE id=?").bind(sessao.id).first();
       const assinatura = await env.DB.prepare(
         `SELECT * FROM assinaturas WHERE usuario_id=?
          ORDER BY (status='ativa' AND fim>datetime('now')) DESC, (status='pendente') DESC, criado_em DESC LIMIT 1`)
@@ -750,15 +759,18 @@ export async function onRequestPost({ request, env }) {
       const pagamentos = (await env.DB.prepare(
         "SELECT id,plano,valor_centavos,metodo,gateway,status,checkout_url,criado_em,pago_em FROM pagamentos WHERE usuario_id=? ORDER BY criado_em DESC LIMIT 30")
         .bind(sessao.id).all()).results || [];
-      const ativa = !!(assinatura && assinatura.status === "ativa" &&
+      const bloqueado = !!usuario?.bloqueado;
+      const ativa = !bloqueado && !!(assinatura && assinatura.status === "ativa" &&
         new Date(String(assinatura.fim).replace(" ", "T") + "Z") > new Date());
-      return json({ ok: true, usuario, assinatura, ativa, acesso_liberado: ativa, pagamentos,
-        trial: { dias: TRIAL_DIAS, elegivel: !ativa && !trialUsado,
+      return json({ ok: true, usuario, assinatura, ativa, acesso_liberado: ativa, bloqueado,
+        motivo_bloqueio: usuario?.motivo_bloqueio || "", pagamentos,
+        trial: { dias: TRIAL_DIAS, elegivel: !bloqueado && !ativa && !trialUsado,
           pendente: assinatura?.status === "pendente" ? assinatura : null,
           em_trial: !!(ativa && assinatura?.tipo === "trial") },
         ...cfgPublica(cfg) });
     }
     if (acao === "cancelar") {
+      if (ehAdm) return json({ ok: false, erro: "Cancelamento é da conta do cliente. No ADM, use bloquear/revogar em Vendas e assinantes." }, 403);
       const assinatura = await env.DB.prepare(
         `SELECT * FROM assinaturas WHERE usuario_id=? AND status IN ('ativa','pendente')
          ORDER BY (status='ativa') DESC, fim DESC LIMIT 1`).bind(sessao.id).first();
@@ -829,8 +841,8 @@ export async function onRequestPost({ request, env }) {
         SUM(CASE WHEN status='pendente' THEN 1 ELSE 0 END) pendentes FROM pagamentos`);
       const assinantesAtivos = await um(
         "SELECT COUNT(DISTINCT usuario_id) c FROM assinaturas WHERE status='ativa' AND fim > datetime('now')");
-      const assinantes = await q(`SELECT a.id,a.plano,a.status,a.tipo,a.metodo,a.gateway,a.inicio,a.fim,a.proxima_cobranca,a.cancelamento_agendado,
-        u.nome,u.email,u.empresa FROM assinaturas a JOIN usuarios u ON u.id=a.usuario_id
+      const assinantes = await q(`SELECT a.id,a.usuario_id,a.plano,a.status,a.tipo,a.metodo,a.gateway,a.inicio,a.fim,a.proxima_cobranca,a.cancelamento_agendado,
+        u.nome,u.email,u.empresa,u.plano AS usuario_plano,COALESCE(u.bloqueado,0) AS bloqueado,u.motivo_bloqueio FROM assinaturas a JOIN usuarios u ON u.id=a.usuario_id
         ORDER BY a.criado_em DESC LIMIT 200`);
       const pagamentos = await q(`SELECT p.id,p.plano,p.valor_centavos,p.metodo,p.gateway,p.status,p.criado_em,p.pago_em,
         u.nome,u.email FROM pagamentos p LEFT JOIN usuarios u ON u.id=p.usuario_id
@@ -865,6 +877,80 @@ export async function onRequestPost({ request, env }) {
       await env.DB.prepare("UPDATE usuarios SET plano='pausado' WHERE id=?").bind(usuario.id).run();
       await log(env, "adm", "assinatura_revogada", ipDe(request), email);
       return json({ ok: true });
+    }
+    if (acao === "adm_assinante_alterar") {
+      // ADM altera plano/status/vencimento de um assinante específico.
+      const assinatura = b.assinatura_id ? await buscarAssinatura(env, b.assinatura_id) : null;
+      if (!assinatura) return json({ ok: false, erro: "Assinatura não encontrada." }, 404);
+      const plano = PLANOS[b.plano] ? b.plano : assinatura.plano;
+      const status = ["pendente", "ativa", "cancelada", "expirada"].includes(b.status)
+        ? b.status : assinatura.status;
+      const tipo = ["trial", "paga"].includes(b.tipo) ? b.tipo : assinatura.tipo;
+      let fim = assinatura.fim;
+      const fimPedido = limparTexto(b.fim, 30);
+      if (/^\d{4}-\d{2}-\d{2}/.test(fimPedido)) {
+        const d = new Date(fimPedido.slice(0, 10) + "T23:59:59Z");
+        if (!isNaN(d)) fim = d.toISOString().replace("T", " ").slice(0, 19);
+      } else if (Number(b.dias) > 0) {
+        fim = maisDias(new Date(), Math.min(730, Math.round(Number(b.dias))));
+      }
+      if (status === "ativa" && !(parseData(fim) > new Date()))
+        fim = maisDias(new Date(), PLANOS[plano].dias);
+      if (["cancelada", "expirada"].includes(status) && assinatura.status !== status) {
+        try { await cancelarNoGateway(cfg, assinatura); } catch {}
+      }
+      const cancelAgendado = b.cancelamento_agendado == null
+        ? assinatura.cancelamento_agendado : (b.cancelamento_agendado ? 1 : 0);
+      await env.DB.prepare(`UPDATE assinaturas SET plano=?, status=?, tipo=?, fim=?,
+          proxima_cobranca=CASE WHEN ?='ativa' THEN ? ELSE proxima_cobranca END,
+          cancelamento_agendado=?,
+          cancelada_em=CASE WHEN ?='cancelada' THEN datetime('now') ELSE cancelada_em END,
+          atualizado_em=datetime('now') WHERE id=?`)
+        .bind(plano, status, tipo, fim, status, fim, cancelAgendado, status, assinatura.id).run();
+      if (status === "ativa")
+        await env.DB.prepare("UPDATE usuarios SET plano=?, ativo=1 WHERE id=?")
+          .bind(plano, assinatura.usuario_id).run();
+      else {
+        const outra = await env.DB.prepare(
+          "SELECT plano FROM assinaturas WHERE usuario_id=? AND status='ativa' AND fim>datetime('now') ORDER BY fim DESC LIMIT 1")
+          .bind(assinatura.usuario_id).first();
+        await env.DB.prepare("UPDATE usuarios SET plano=? WHERE id=?")
+          .bind(outra?.plano || "pausado", assinatura.usuario_id).run();
+      }
+      await log(env, "adm", "assinante_alterado", ipDe(request),
+        `${assinatura.usuario_id} ${plano}/${status} até ${fim}`);
+      return json({ ok: true, assinatura: await buscarAssinatura(env, assinatura.id) });
+    }
+    if (acao === "adm_bloquear") {
+      // Bloquear: corta o acesso pago e cancela recorrência, mas o cliente
+      // ainda loga para ver Minha assinatura e abrir chamado no Suporte.
+      const email = limparTexto(b.email, 140).toLowerCase();
+      const usuario = b.usuario_id
+        ? await env.DB.prepare("SELECT id,email FROM usuarios WHERE id=?").bind(limparTexto(b.usuario_id, 80)).first()
+        : email
+          ? await env.DB.prepare("SELECT id,email FROM usuarios WHERE email=?").bind(email).first()
+          : null;
+      if (!usuario) return json({ ok: false, erro: "Cliente não encontrado." }, 404);
+      const bloquear = b.bloqueado !== false && b.bloqueado !== 0 && b.bloqueado !== "0";
+      const motivo = limparTexto(b.motivo, 300);
+      if (bloquear) {
+        const ativas = (await env.DB.prepare(
+          "SELECT * FROM assinaturas WHERE usuario_id=? AND status IN ('ativa','pendente')")
+          .bind(usuario.id).all()).results || [];
+        for (const a of ativas) { try { await cancelarNoGateway(cfg, a); } catch {} }
+        await env.DB.prepare(`UPDATE assinaturas SET status='cancelada', cancelamento_agendado=1,
+            cancelada_em=datetime('now'), atualizado_em=datetime('now')
+            WHERE usuario_id=? AND status IN ('ativa','pendente')`).bind(usuario.id).run();
+        await env.DB.prepare(`UPDATE usuarios SET bloqueado=1, bloqueado_em=datetime('now'),
+            motivo_bloqueio=?, plano='pausado' WHERE id=?`)
+          .bind(motivo || null, usuario.id).run();
+      } else {
+        await env.DB.prepare(`UPDATE usuarios SET bloqueado=0, bloqueado_em=NULL,
+            motivo_bloqueio=NULL WHERE id=?`).bind(usuario.id).run();
+      }
+      await log(env, "adm", bloquear ? "cliente_bloqueado" : "cliente_desbloqueado",
+        ipDe(request), usuario.email + (motivo ? " — " + motivo : ""));
+      return json({ ok: true, bloqueado: bloquear, usuario_id: usuario.id });
     }
     return erroGenerico();
   } catch { return erroGenerico(); }
