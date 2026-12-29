@@ -52,7 +52,8 @@ label{font-size:13px;font-weight:600;color:var(--mut);display:block;margin:0 0 5
 .authbox{max-width:430px;margin:38px auto;padding:0 16px}
 .tabs{display:flex;gap:8px;margin:16px 0}.tabs button{flex:1;padding:10px;border-radius:10px;border:1px solid var(--bd);background:#fff;font-weight:700}
 .tabs button.on{background:var(--grafite);color:#fff}
-.f{margin-bottom:12px}.msg{padding:11px 13px;border-radius:10px;font-size:14px;margin:12px 0;display:none}
+.f{margin-bottom:12px}.turnstile-box{margin:12px 0;min-height:65px;display:flex;justify-content:center;align-items:center}
+.msg{padding:11px 13px;border-radius:10px;font-size:14px;margin:12px 0;display:none}
 .msg.err{display:block;background:#FEF2F2;color:var(--err);border:1px solid #FECACA}
 .msg.ok{display:block;background:#ECFDF5;color:var(--ok);border:1px solid #A7F3D0}
 .app{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
@@ -158,6 +159,7 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
       <div class="f"><label>E-mail ou usuário</label><input name="email" type="text" required autocomplete="username" placeholder="seu@email.com"></div>
       <div class="f"><label>Senha</label><input name="senha" type="password" required autocomplete="current-password"></div>
       <div class="f hidden" id="adm-2fa-box"><label>Código 2FA (6 dígitos)</label><input name="codigo" inputmode="numeric" maxlength="6" placeholder="000000"></div>
+      <div id="turnstile-login" class="turnstile-box turnstile-auth hidden" aria-label="Verificação de segurança Turnstile"></div>
       <button class="btn" style="width:100%">Entrar</button>
       <p style="text-align:center;font-size:13px"><a href="#" onclick="return recuperar(event)">Esqueci minha senha</a></p>
     </form>
@@ -167,7 +169,15 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
       <div class="f"><label>Seu nicho</label><input name="nicho" placeholder="Ex.: sites para comércios"></div>
       <div class="f"><label>E-mail</label><input name="email" type="email" required autocomplete="email"></div>
       <div class="f"><label>Senha (mín. 8 caracteres)</label><input name="senha" type="password" required minlength="8" autocomplete="new-password"></div>
+      <div id="turnstile-cadastro" class="turnstile-box turnstile-auth hidden" aria-label="Verificação de segurança Turnstile"></div>
       <button class="btn" style="width:100%">Criar conta grátis</button>
+    </form>
+    <form id="form-redefinir" class="hidden" onsubmit="return enviarRedefinir(event)">
+      <p style="color:var(--mut);font-size:14px;margin-top:0">🔐 Crie a nova senha da sua conta. O link vale 30 minutos e é de uso único.</p>
+      <div class="f"><label>Nova senha (mín. 8 caracteres)</label><input name="senha" type="password" required minlength="8" autocomplete="new-password"></div>
+      <div class="f"><label>Repita a nova senha</label><input name="senha2" type="password" required minlength="8" autocomplete="new-password"></div>
+      <div id="turnstile-redefinir" class="turnstile-box turnstile-auth hidden" aria-label="Verificação de segurança Turnstile"></div>
+      <button class="btn" style="width:100%">Redefinir senha</button>
     </form>
     <button class="btn sec" style="width:100%;margin-top:10px" onclick="entrarDemo()">Entrar em demonstração (sem conta)</button>
     <p style="text-align:center;font-size:13px"><a href="#" onclick="voltarLanding();return false">← Voltar</a></p>
@@ -416,6 +426,32 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
       <div class="card" style="overflow:auto;margin-bottom:14px"><h3 style="margin-top:0">Pagamentos recentes</h3>
         <table><thead><tr><th>Data</th><th>Cliente</th><th>Plano</th><th>Valor</th><th>Método</th><th>Gateway</th><th>Status</th></tr></thead>
         <tbody id="adm-pagamentos"></tbody></table></div>
+      <div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">✉️ E-mail (SMTP) — recuperação de senha</h3>
+        <p style="color:var(--mut);font-size:14px">Configure o servidor de e-mail que envia o link “Esqueci minha senha” (vale 30 minutos, uso único). A senha fica cifrada e nunca é exibida de volta; campo vazio mantém a salva.</p>
+        <p id="smtp-status" style="font-weight:700">–</p>
+        <div class="formgrid">
+          <div><label>Servidor (host)</label><input id="smtp-host" placeholder="smtp.gmail.com"></div>
+          <div><label>Porta</label><input id="smtp-porta" type="number" value="587"></div>
+          <div><label>Segurança</label><select id="smtp-seguranca"><option value="starttls">STARTTLS (587)</option><option value="tls">TLS direto (465)</option><option value="nenhuma">Sem criptografia (não recomendado)</option></select></div>
+          <div><label>Usuário SMTP</label><input id="smtp-usuario" autocomplete="off" placeholder="seu@email.com"></div>
+          <div><label>Senha SMTP</label><input id="smtp-senha" type="password" autocomplete="new-password" placeholder="•••••••• (vazio mantém)"></div>
+          <div><label>Nome do remetente</label><input id="smtp-nome" value="ProspectaAI"></div>
+          <div><label>E-mail remetente</label><input id="smtp-remetente" type="email" placeholder="contato@suaempresa.com.br"></div>
+          <div><label>Enviar teste para</label><input id="smtp-teste" type="email" placeholder="seu@email.com"></div>
+        </div>
+        <div class="acoes"><button onclick="salvarSmtp()">Salvar SMTP</button><button onclick="testarSmtp()">Enviar e-mail de teste</button><button onclick="removerSmtp()">Remover</button></div>
+      </div>
+      <div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">🛡️ Turnstile Cloudflare — login, cadastro e recuperação</h3>
+        <p style="color:var(--mut);font-size:14px">Protege <b>Entrar</b>, <b>Criar conta</b>, <b>Esqueci minha senha</b> e <b>Redefinir senha</b>. Crie um widget Turnstile na Cloudflare autorizando o domínio deste site, cole a Sitekey e a Secret Key aqui. A secret fica cifrada no servidor e nunca é exibida de volta; campo vazio mantém a salva. Só ativa depois que a verificação de teste conferir o par — assim ninguém fica travado fora do login.</p>
+        <p id="turnstile-status" style="font-weight:700">–</p>
+        <div class="formgrid">
+          <div><label>Sitekey (pública)</label><input id="turnstile-sitekey" autocomplete="off" placeholder="0x4AAAA..."></div>
+          <div><label>Secret Key (só backend)</label><input id="turnstile-secret" type="password" autocomplete="new-password" placeholder="cole a Secret Key"></div>
+        </div>
+        <div class="acoes"><button onclick="testarTurnstileAdm()">1) Gerar verificação de teste</button><button id="turnstile-salvar" onclick="salvarTurnstileAdm()" disabled>2) Salvar e ativar</button><button onclick="removerTurnstileAdm()">Remover</button></div>
+        <div id="turnstile-adm-teste" class="turnstile-box hidden" aria-label="Verificação de teste do Turnstile"></div>
+        <p style="color:var(--mut);font-size:13px">Alternativa: variáveis <b>TURNSTILE_SITEKEY</b> + <b>TURNSTILE_SECRET</b> no Cloudflare Pages têm prioridade sobre este card.</p>
+      </div>
       <div class="card"><h3 style="margin-top:0">Segurança (2FA)</h3>
         <p style="color:var(--mut);font-size:14px">Gere o segredo, cadastre no app autenticador e ative com o código de 6 dígitos.</p>
         <div class="acoes"><button onclick="gerar2fa()">Gerar segredo 2FA</button></div>
@@ -448,24 +484,97 @@ async function api(caminho,opcoes={}){
   return d;
 }
 function voltarLanding(){$("auth").classList.add("hidden");$("app").classList.add("hidden");$("landing").classList.remove("hidden");}
-function abrirAuth(qual){if(!["login","cadastro"].includes(qual))qual="login";$("landing").classList.add("hidden");$("app").classList.add("hidden");$("auth").classList.remove("hidden");
-  for(const t of["login","cadastro"]){$("form-"+t).classList.toggle("hidden",t!==qual);$("tab-"+t).classList.toggle("on",t===qual);}}
+// ===== Turnstile Cloudflare (login, cadastro e recuperação) =====
+// A sitekey vem do backend (configurável no ADM ou por variável); a secret nunca vem pra tela.
+let turnstileCfg=null,turnstileScriptPromise=null;
+const turnstileWidgets={},turnstileTokens={};
+async function carregarConfigTurnstile(){
+  try{const r=await fetch("/api/auth?config=turnstile");const d=await r.json().catch(()=>null);
+    const nova=d?.turnstile||{ativo:false,sitekey:""};
+    if(turnstileCfg?.sitekey&&nova.sitekey!==turnstileCfg.sitekey){
+      for(const form of Object.keys(turnstileWidgets)){
+        try{if(window.turnstile)turnstile.remove(turnstileWidgets[form]);}catch(e){}
+        delete turnstileWidgets[form];delete turnstileTokens[form];
+        const el=$("turnstile-"+form);if(el)el.innerHTML="";}
+    }
+    turnstileCfg=nova;
+  }catch(e){turnstileCfg={ativo:false,sitekey:""};}
+  return turnstileCfg;
+}
+function carregarScriptTurnstile(){
+  if(window.turnstile)return Promise.resolve();
+  if(!turnstileScriptPromise)turnstileScriptPromise=new Promise((resolve,reject)=>{
+    window.__prospectaaiTurnstileReady=()=>resolve();
+    const s=document.createElement("script");
+    s.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=__prospectaaiTurnstileReady";
+    s.async=true;s.defer=true;s.onerror=()=>{turnstileScriptPromise=null;reject(new Error("script"));};
+    document.head.appendChild(s);});
+  return turnstileScriptPromise;
+}
+function renderizarTurnstile(form){
+  if(turnstileWidgets[form]!=null||!window.turnstile||!turnstileCfg?.ativo)return;
+  const el=$("turnstile-"+form);if(!el)return;
+  try{turnstileWidgets[form]=turnstile.render(el,{sitekey:turnstileCfg.sitekey,action:form,theme:"light",language:"pt-BR",
+    size:(el.clientWidth&&el.clientWidth<300)?"compact":"normal",
+    callback:t=>{turnstileTokens[form]=t;},
+    "expired-callback":()=>resetarTurnstile(form),
+    "error-callback":()=>{delete turnstileTokens[form];}});}catch(e){}
+}
+async function prepararTurnstile(form){
+  const cfg=await carregarConfigTurnstile();
+  document.querySelectorAll(".turnstile-auth").forEach(el=>el.classList.toggle("hidden",!cfg.ativo));
+  if(!cfg.ativo||!form)return cfg;
+  try{await carregarScriptTurnstile();renderizarTurnstile(form);}
+  catch(e){msg("auth-msg","Não foi possível carregar a verificação de segurança. Confira sua conexão e recarregue a página.");}
+  return cfg;
+}
+function resetarTurnstile(form){delete turnstileTokens[form];
+  try{if(window.turnstile&&turnstileWidgets[form]!=null)turnstile.reset(turnstileWidgets[form]);}catch(e){}}
+async function exigirTurnstile(form){
+  const cfg=await prepararTurnstile(form);
+  if(!cfg.ativo)return "";
+  const token=turnstileTokens[form]||"";
+  if(!token){msg("auth-msg","Complete a verificação de segurança (Turnstile) e tente novamente.");
+    const el=$("turnstile-"+form);if(el)el.scrollIntoView({behavior:"smooth",block:"center"});return null;}
+  return token;
+}
+function abrirAuth(qual){if(!["login","cadastro","redefinir"].includes(qual))qual="login";$("landing").classList.add("hidden");$("app").classList.add("hidden");$("auth").classList.remove("hidden");
+  for(const t of["login","cadastro","redefinir"])$("form-"+t).classList.toggle("hidden",t!==qual);
+  for(const t of["login","cadastro"])$("tab-"+t).classList.toggle("on",t===qual);
+  prepararTurnstile(qual);}
 async function enviarAuth(ev,acao){ev.preventDefault();const f=ev.target;const dados=Object.fromEntries(new FormData(f).entries());
+  const eh2fa=acao==="login"&&desafio2fa&&dados.codigo;
+  let turnstileToken="";
+  if(!eh2fa){turnstileToken=await exigirTurnstile(acao);if(turnstileToken===null)return false;}
   try{
-    if(acao==="login"&&desafio2fa&&dados.codigo){
+    if(eh2fa){
       const d=await api("/api/auth",{method:"POST",body:JSON.stringify({acao:"adm_2fa",desafio:desafio2fa,codigo:dados.codigo})});
       if(!d.ok)throw new Error(d.erro||"Código inválido.");return entrar(d);
     }
-    const d=await api("/api/auth",{method:"POST",body:JSON.stringify({acao,...dados})});
+    const d=await api("/api/auth",{method:"POST",body:JSON.stringify({acao,...dados,turnstileToken})});
     if(d.precisa2fa){desafio2fa=d.desafio;$("adm-2fa-box").classList.remove("hidden");msg("auth-msg","Digite o código 2FA do autenticador e confirme.",true);return false;}
     if(!d.ok)throw new Error(d.erro||"Não foi possível entrar.");
     entrar(d);
   }catch(e){msg("auth-msg",e.message||"Falha de conexão com o servidor. Se abriu o arquivo direto, use a demonstração.");}
+  finally{if(!eh2fa)resetarTurnstile(acao);}
   return false;}
-async function recuperar(ev){ev.preventDefault();const email=document.querySelector('#form-login [name=email]').value;
-  if(!email){msg("auth-msg","Digite seu e-mail no campo acima e clique de novo.");return false;}
-  const d=await api("/api/auth",{method:"POST",body:JSON.stringify({acao:"recuperar",email})}).catch(()=>null);
-  msg("auth-msg",d?.mensagem||"Se o e-mail existir, enviaremos um link temporário.",true);return false;}
+async function recuperar(ev){ev.preventDefault();const email=document.querySelector('#form-login [name=email]').value.trim();
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){msg("auth-msg","Digite seu e-mail no campo acima e clique de novo em Esqueci minha senha.");return false;}
+  const turnstileToken=await exigirTurnstile("login");if(turnstileToken===null)return false;
+  try{const d=await api("/api/auth",{method:"POST",body:JSON.stringify({acao:"recuperar",email,turnstileToken})}).catch(()=>null);
+    if(d?.ok)msg("auth-msg",d.mensagem||"Se o e-mail existir, enviaremos um link temporário.",true);
+    else msg("auth-msg",d?.erro||"Não foi possível pedir a recuperação agora. Tente novamente.");}
+  finally{resetarTurnstile("login");}
+  return false;}
+let tokenRedefinir=null;
+async function enviarRedefinir(ev){ev.preventDefault();const f=ev.target;const senha=f.senha.value;
+  if(senha!==f.senha2.value){msg("auth-msg","As senhas não conferem. Digite a mesma senha nos dois campos.");return false;}
+  const turnstileToken=await exigirTurnstile("redefinir");if(turnstileToken===null)return false;
+  try{const d=await api("/api/auth",{method:"POST",body:JSON.stringify({acao:"redefinir",token:tokenRedefinir,senha,turnstileToken})}).catch(()=>null);
+    if(d?.ok){tokenRedefinir=null;history.replaceState(null,"",location.pathname);abrirAuth("login");msg("auth-msg",d.mensagem||"Senha redefinida ✓ Entre com a nova senha.",true);}
+    else msg("auth-msg",d?.erro||"Link inválido ou expirado. Peça um novo em Esqueci minha senha.");}
+  finally{resetarTurnstile("redefinir");}
+  return false;}
 function entrar(d){sessao={token:d.token,papel:d.papel,usuario:d.usuario||{}};localStorage.setItem("prospectaai_sessao",JSON.stringify(sessao));mostrarApp();}
 function entrarDemo(){graficosServidor=null;sessao={demo:true,papel:"cliente",usuario:{nome:"Demonstração",email:"demo@prospectaai"}};
   leads=JSON.parse(localStorage.getItem("prospectaai_demo_leads")||"[]");eventos=JSON.parse(localStorage.getItem("prospectaai_demo_eventos")||"[]");mostrarApp();
@@ -713,7 +822,57 @@ async function carregarAdm(){if(sessao.papel!=="adm")return;
     $("adm-users").innerHTML=(d.usuarios||[]).map(u=>`<tr><td><b>${esc(u.nome)}</b></td><td>${esc(u.email)}</td><td>${esc(u.empresa||"")}</td><td>${esc(u.plano)}</td><td>${esc(u.criado_em||"")}</td><td>${esc(u.ultimo_login||"–")}</td></tr>`).join("")||'<tr><td colspan="6">Nenhum usuário ainda.</td></tr>';
     $("adm-logs").innerHTML=(d.logs||[]).map(l=>`<tr><td>${esc(l.criado_em||"")}</td><td>${esc(l.acao)}</td><td>${esc(l.detalhe||"")}</td></tr>`).join("");}
   carregarVendasAdm();const s=await api("/api/auth",{method:"POST",body:JSON.stringify({acao:"adm_seguranca"})}).catch(()=>null);
-  if(s?.ok)$("adm-2fa").textContent=s.totpAtivo?"ativo ✓":"inativo";}
+  if(s?.ok)$("adm-2fa").textContent=s.totpAtivo?"ativo ✓":"inativo";carregarSmtp();carregarTurnstileAdm();}
+async function carregarSmtp(){const d=await api("/api/auth",{method:"POST",body:JSON.stringify({acao:"adm_smtp_get"})}).catch(()=>null);if(!d?.ok)return;
+  $("smtp-status").textContent=d.configurado?("✅ Configurado: "+d.host+":"+d.porta+" · remetente "+d.remetenteEmail+(d.temSenha?" · senha salva ✓":" · ⚠️ sem senha")):"⚠️ Não configurado — a recuperação de senha não envia e-mail até salvar aqui.";
+  if(d.host)$("smtp-host").value=d.host;$("smtp-porta").value=d.porta||587;$("smtp-seguranca").value=d.seguranca||"starttls";
+  $("smtp-usuario").value=d.usuario||"";$("smtp-nome").value=d.remetenteNome||"ProspectaAI";$("smtp-remetente").value=d.remetenteEmail||"";}
+async function salvarSmtp(){const d=await api("/api/auth",{method:"POST",body:JSON.stringify({acao:"adm_smtp_salvar",
+  host:$("smtp-host").value.trim(),porta:Number($("smtp-porta").value)||587,seguranca:$("smtp-seguranca").value,
+  usuario:$("smtp-usuario").value.trim(),senha:$("smtp-senha").value,remetenteNome:$("smtp-nome").value.trim(),remetenteEmail:$("smtp-remetente").value.trim()})});
+  if(d.ok)$("smtp-senha").value="";msg("app-msg",d.ok?"SMTP salvo ✓ Agora envie o e-mail de teste.":(d.erro||"Falha ao salvar SMTP."),d.ok);if(d.ok)carregarSmtp();}
+async function testarSmtp(){const email=$("smtp-teste").value.trim()||$("smtp-remetente").value.trim();
+  msg("app-msg","Enviando e-mail de teste…",true);
+  const d=await api("/api/auth",{method:"POST",body:JSON.stringify({acao:"adm_smtp_testar",email})}).catch(()=>null);
+  msg("app-msg",d?.ok?d.mensagem:(d?.erro||"Falha no teste de e-mail."),!!d?.ok);}
+async function removerSmtp(){if(!confirm("Remover a configuração SMTP? A recuperação de senha para de enviar e-mail."))return;
+  const d=await api("/api/auth",{method:"POST",body:JSON.stringify({acao:"adm_smtp_remover"})});
+  msg("app-msg",d.ok?"SMTP removido.":(d.erro||"Falha ao remover."),d.ok);if(d.ok)carregarSmtp();}
+let turnstileAdmWidget=null,turnstileAdmToken="";
+async function carregarTurnstileAdm(){const d=await api("/api/auth",{method:"POST",body:JSON.stringify({acao:"adm_turnstile_get"})}).catch(()=>null);if(!d?.ok)return;
+  $("turnstile-status").textContent=d.ativo?("✅ Ativo no login, cadastro e recuperação"+(d.fonte==="env"?" (variáveis do Cloudflare Pages)":" (configurado aqui no ADM)")+(d.temSecret?" · secret salva ✓":""))
+    :(d.envIncompleto?"⚠️ Variáveis do Cloudflare incompletas (falta TURNSTILE_SITEKEY ou TURNSTILE_SECRET) — complete o par ou configure aqui abaixo."
+    :"⚠️ Não configurado — login, cadastro e recuperação estão sem Turnstile até ativar aqui.");
+  if(d.sitekey)$("turnstile-sitekey").value=d.sitekey;
+  $("turnstile-secret").placeholder=d.temSecret?"•••••••• (vazio mantém)":"cole a Secret Key";
+  const viaEnv=d.fonte==="env";
+  $("turnstile-sitekey").disabled=viaEnv;$("turnstile-secret").disabled=viaEnv;}
+async function testarTurnstileAdm(){const sitekey=$("turnstile-sitekey").value.trim();
+  if(!/^[A-Za-z0-9_-]{10,100}$/.test(sitekey))return msg("app-msg","Cole a Sitekey do widget Turnstile primeiro.");
+  try{await carregarScriptTurnstile();}catch(e){return msg("app-msg","Não foi possível carregar o Turnstile. Confira sua conexão e tente de novo.");}
+  const el=$("turnstile-adm-teste");el.classList.remove("hidden");el.innerHTML="";
+  turnstileAdmToken="";$("turnstile-salvar").disabled=true;
+  try{if(turnstileAdmWidget!=null)turnstile.remove(turnstileAdmWidget);}catch(e){}
+  try{turnstileAdmWidget=turnstile.render(el,{sitekey,action:"adm-teste",theme:"light",language:"pt-BR",
+    size:(el.clientWidth&&el.clientWidth<300)?"compact":"normal",
+    callback:t=>{turnstileAdmToken=t;$("turnstile-salvar").disabled=false;
+      msg("app-msg","Verificação de teste gerada ✓ Agora clique em “Salvar e ativar”.",true);},
+    "expired-callback":()=>{turnstileAdmToken="";$("turnstile-salvar").disabled=true;},
+    "error-callback":()=>{turnstileAdmToken="";$("turnstile-salvar").disabled=true;
+      msg("app-msg","O widget de teste falhou. Confira a Sitekey e se o domínio deste site está autorizado no widget.");}});}
+  catch(e){msg("app-msg","Não foi possível montar o widget de teste. Confira a Sitekey.");}}
+async function salvarTurnstileAdm(){
+  const d=await api("/api/auth",{method:"POST",body:JSON.stringify({acao:"adm_turnstile_salvar",
+    sitekey:$("turnstile-sitekey").value.trim(),secret:$("turnstile-secret").value,tokenTeste:turnstileAdmToken})}).catch(()=>null);
+  turnstileAdmToken="";$("turnstile-salvar").disabled=true;
+  try{if(window.turnstile&&turnstileAdmWidget!=null)turnstile.reset(turnstileAdmWidget);}catch(e){}
+  if(d?.ok){$("turnstile-secret").value="";turnstileCfg=null;
+    msg("app-msg","Turnstile ativado ✓ Login, cadastro e recuperação já estão protegidos.",true);carregarTurnstileAdm();}
+  else msg("app-msg",d?.erro||"Falha ao ativar o Turnstile. Gere uma nova verificação de teste e tente de novo.");}
+async function removerTurnstileAdm(){if(!confirm("Remover o Turnstile? Login, cadastro e recuperação ficam sem essa verificação."))return;
+  const d=await api("/api/auth",{method:"POST",body:JSON.stringify({acao:"adm_turnstile_remover"})}).catch(()=>null);
+  if(d?.ok){turnstileCfg=null;$("turnstile-secret").value="";}
+  msg("app-msg",d?.ok?"Turnstile removido.":(d?.erro||"Falha ao remover o Turnstile."),!!d?.ok);if(d?.ok)carregarTurnstileAdm();}
 async function gerar2fa(){const d=await api("/api/auth",{method:"POST",body:JSON.stringify({acao:"adm_totp_gerar"})});
   if(!d.ok)return msg("app-msg",d.erro||"Falha ao gerar 2FA.");
   $("segredo-2fa").classList.remove("hidden");$("segredo-valor").value=d.segredo;
@@ -893,6 +1052,8 @@ async function revogarPlanoManual(){if(!confirm("Revogar o acesso pago deste cli
   body:JSON.stringify({acao:"adm_revogar",email:$("pag-lib-email").value})});
   msg("app-msg",d.ok?"Acesso revogado.":(d.erro||"Falha."),d.ok);if(d.ok)carregarVendasAdm();}
 
-try{const salva=JSON.parse(localStorage.getItem("prospectaai_sessao")||"null");
-  if(salva?.token){sessao=salva;mostrarApp();}}catch{}
+try{const tk=new URLSearchParams(location.search).get("redefinir");
+  if(tk){tokenRedefinir=tk;abrirAuth("redefinir");}
+  else{const salva=JSON.parse(localStorage.getItem("prospectaai_sessao")||"null");
+    if(salva?.token){sessao=salva;mostrarApp();}}}catch{}
 </script></body></html>
