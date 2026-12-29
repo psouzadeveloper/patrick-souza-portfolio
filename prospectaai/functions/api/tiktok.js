@@ -1,31 +1,38 @@
-// ProspectaAI — TikTok Ads global do ADM (Marketing API oficial v1.3)
+// ProspectaAI — TikTok Ads POR USUÁRIO (Marketing API oficial v1.3)
+// Cada um conecta a PRÓPRIA conta: a do ADM é só dele, cliente nunca usa
+// nem vê a conta do ADM (gasto de anúncio sai da conta de quem ativou).
 // Conectar conta (OAuth auth_code ou access token + advertiser_id), criar
 // campanha SEMPRE pausada (operation_status=DISABLE), listar, métricas e
 // pausar/excluir. Ativar exige confirmação explícita de gasto. Sem scraping,
 // sem senha do TikTok: só token oficial, cifrado AES-GCM no KV, nunca exibido.
 import { json, lerSessao, exigirAcesso, limparTexto, log, ipDe, cifrarSegredo, decifrarSegredo } from "./_lib.js";
 const BASE = "https://business-api.tiktok.com/open_api/v1.3";
-const CHAVE_GLOBAL = "api:global:tiktok_ads";
+// Chave por usuário. A antiga chave global (quando o TikTok era do ADM para
+// todos) migra SÓ para a conta do ADM — cliente jamais lê a conta do ADM.
+const chaveDe = (s) => `conexao:${s.papel}:${s.id}:tiktok_ads`;
+const CHAVE_GLOBAL_ANTIGA = "api:global:tiktok_ads";
 const CHAVE_LEGADA_ADM = "conexao:adm:adm:tiktok_ads";
 async function lerCfg(env, s) {
   if (!env.PROSPECTAAI_KV) return null;
-  try { let raw = await env.PROSPECTAAI_KV.get(CHAVE_GLOBAL);
-    if (!raw) { raw = await env.PROSPECTAAI_KV.get(CHAVE_LEGADA_ADM);
-      if (raw) await env.PROSPECTAAI_KV.put(CHAVE_GLOBAL, raw); }
+  try { let raw = await env.PROSPECTAAI_KV.get(chaveDe(s));
+    if (!raw && s.papel === "adm") {
+      raw = await env.PROSPECTAAI_KV.get(CHAVE_GLOBAL_ANTIGA) ||
+            await env.PROSPECTAAI_KV.get(CHAVE_LEGADA_ADM);
+      if (raw) await env.PROSPECTAAI_KV.put(chaveDe(s), raw); }
     if (!raw) return null;
     const t = await decifrarSegredo(env, raw); return t ? JSON.parse(t) : null; } catch { return null; }
 }
 async function salvarCfg(env, s, cfg) {
-  await env.PROSPECTAAI_KV.put(CHAVE_GLOBAL, await cifrarSegredo(env, JSON.stringify(cfg)));
+  await env.PROSPECTAAI_KV.put(chaveDe(s), await cifrarSegredo(env, JSON.stringify(cfg)));
 }
-const statusDe = (cfg, papel) => ({ servico: "tiktok_ads", global: true,
-  pode_configurar: papel === "adm", conectado: !!(cfg && cfg.testado_ok),
+const statusDe = (cfg, papel) => ({ servico: "tiktok_ads", global: false,
+  pode_configurar: true, conectado: !!(cfg && cfg.testado_ok),
   configurado: !!cfg,
-  advertiser_id: papel === "adm" ? (cfg?.advertiser_id || "") : "",
-  conta_nome: papel === "adm" ? (cfg?.conta_nome || "") : "",
-  moeda: papel === "adm" ? (cfg?.moeda || "") : "",
-  fuso: papel === "adm" ? (cfg?.fuso || "") : "",
-  testado_em: cfg?.testado_em || null, erro: papel === "adm" ? (cfg?.erro || null) : null });
+  advertiser_id: cfg?.advertiser_id || "",
+  conta_nome: cfg?.conta_nome || "",
+  moeda: cfg?.moeda || "",
+  fuso: cfg?.fuso || "",
+  testado_em: cfg?.testado_em || null, erro: cfg?.erro || null });
 
 async function ttFetch(token, caminho, { metodo = "GET", corpo = null, params = null } = {}) {
   const qs = params ? "?" + new URLSearchParams(params).toString() : "";
@@ -184,12 +191,14 @@ export async function onRequestPost({ request, env }) {
 
   if (acao === "ads_ia") return json(adsIa(b));
 
+  // Cada um configura e comanda a PRÓPRIA conta (ativar gasta dela, com
+  // confirmação explícita em mudarStatus). Ninguém toca na conta alheia.
   if (acao === "conectar" || acao === "desconectar") {
-    if (sessao.papel !== "adm")
-      return json({ ok: false, erro: "Só o ADM configura a API global do TikTok Ads." }, 403);
-    if (acao === "desconectar") { await env.PROSPECTAAI_KV.delete(CHAVE_GLOBAL);
-      await env.PROSPECTAAI_KV.delete(CHAVE_LEGADA_ADM);
-      await log(env, sessao.id, "tiktok_global_desconectar", ipDe(request), "ok");
+    if (acao === "desconectar") { await env.PROSPECTAAI_KV.delete(chaveDe(sessao));
+      if (sessao.papel === "adm") { // não ressuscita pela chave antiga
+        await env.PROSPECTAAI_KV.delete(CHAVE_GLOBAL_ANTIGA);
+        await env.PROSPECTAAI_KV.delete(CHAVE_LEGADA_ADM); }
+      await log(env, sessao.id, "tiktok_desconectar", ipDe(request), "ok");
       return json({ ok: true, status: statusDe(null, sessao.papel) }); }
     const anterior = await lerCfg(env, sessao);
     let token = String(b.token || "").trim() || anterior?.token || "";
@@ -211,13 +220,13 @@ export async function onRequestPost({ request, env }) {
       testado_em: new Date().toISOString(), erro: teste.erro || null,
       conta_nome: teste.conta_nome || "", moeda: teste.moeda || "", fuso: teste.fuso || "" };
     await salvarCfg(env, sessao, cfg);
-    await log(env, sessao.id, "tiktok_global_conectar", ipDe(request), teste.ok ? "ok" : "falha");
+    await log(env, sessao.id, "tiktok_conectar", ipDe(request), teste.ok ? "ok" : "falha");
     return json({ ok: teste.ok, status: statusDe(cfg, sessao.papel), erro: teste.erro || null }, teste.ok ? 200 : 400);
   }
 
   const cfg = await lerCfg(env, sessao);
   if (!cfg?.token || !cfg?.advertiser_id)
-    return json({ ok: false, erro: sessao.papel === "adm" ? "TikTok Ads global não conectado. Conecte a conta na aba Tráfego TikTok." : "TikTok Ads ainda não foi configurado pelo ADM." }, 400);
+    return json({ ok: false, erro: "Sua conta TikTok Ads não está conectada. Conecte a sua própria conta na aba Tráfego TikTok (a conta do ADM é só dele)." }, 400);
   let r;
   if (acao === "criar_campanha") r = await criarCampanhaPausada(cfg, b);
   else if (acao === "listar") r = await listarCampanhas(cfg);
