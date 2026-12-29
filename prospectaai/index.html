@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ProspectaAI — Encontre empresas. Conquiste clientes.</title>
+<meta name="description" content="ProspectaAI: encontre empresas por cidade e nicho no Google, Instagram e Facebook, capte comentaristas públicos e organize no CRM.">
+<link rel="icon" href="assets/logo-prospectaai.svg">
+<style>
+:root{--grafite:#0B1220;--violeta:#7C3AED;--ciano:#06B6D4;--lima:#A3E635;--bg:#F4F6FB;--card:#fff;--txt:#111827;--mut:#64748B;--bd:#E2E8F0;--ok:#059669;--err:#DC2626}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt)}
+a{color:var(--violeta)}button{font:inherit;cursor:pointer}
+.btn{background:linear-gradient(90deg,var(--violeta),var(--ciano));color:#fff;border:0;border-radius:10px;padding:11px 18px;font-weight:700}
+.btn.sec{background:#fff;color:var(--txt);border:1px solid var(--bd)}.btn.small{padding:7px 12px;font-size:13px;border-radius:8px}
+.btn:disabled{opacity:.55;cursor:wait}
+input,select,textarea{width:100%;padding:11px 12px;border:1px solid var(--bd);border-radius:10px;font:inherit;background:#fff}
+label{font-size:13px;font-weight:600;color:var(--mut);display:block;margin:0 0 5px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:18px}
+.logo{display:flex;align-items:center;gap:11px}.logo img{width:44px;height:44px}.logo b{font-size:22px;letter-spacing:-.5px}.logo b span{color:var(--ciano)}
+.logo small{display:block;color:var(--mut);font-size:11px;font-weight:600}
+/* landing */
+.hero{background:radial-gradient(900px 480px at 85% -10%,#164E63 0,transparent 60%),radial-gradient(700px 420px at 0 110%,#3B1470 0,transparent 55%),var(--grafite);color:#fff;padding:22px 20px 64px}
+.hero .top{max-width:1080px;margin:auto;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.hero .logo small{color:#CBD5E1}.hero h1{max-width:1080px;margin:52px auto 12px;font-size:clamp(32px,6vw,56px);line-height:1.05;letter-spacing:-1px}
+.hero h1 em{font-style:normal;background:linear-gradient(90deg,#A78BFA,#22D3EE,#A3E635);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p.sub{max-width:1080px;margin:0 auto 26px;color:#CBD5E1;font-size:18px;max-width:760px;margin-left:max(0px,calc((100% - 1080px)/2))}
+.hero .cta{max-width:1080px;margin:auto;display:flex;gap:12px;flex-wrap:wrap}
+.wrap{max-width:1080px;margin:auto;padding:26px 20px 60px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:-38px}
+.grid3 .card{box-shadow:0 12px 32px rgba(11,18,32,.10)}.grid3 h3{margin:8px 0 6px}.grid3 p{color:var(--mut);margin:0;font-size:14px;line-height:1.5}
+.ic{font-size:26px}.planos{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;margin-top:16px}
+/* infografico fluxo */
+.fluxo{background:radial-gradient(700px 340px at 90% -10%,#164E63 0,transparent 60%),radial-gradient(560px 320px at 0 115%,#3B1470 0,transparent 55%),var(--grafite);color:#fff;border-radius:22px;padding:30px 24px 24px;margin-top:34px}
+.fluxo h2{margin:0 0 6px;font-size:clamp(24px,4vw,34px);letter-spacing:-.5px}.fluxo h2 em{font-style:normal;background:linear-gradient(90deg,#A78BFA,#22D3EE,#A3E635);-webkit-background-clip:text;background-clip:text;color:transparent}
+.fluxo .fsub{color:#CBD5E1;margin:0 0 22px;font-size:15px}
+.passos{display:grid;grid-template-columns:repeat(5,1fr);gap:22px;list-style:none;margin:0;padding:0}
+.passo{position:relative;background:#131E33;border:1px solid #334155;border-top:5px solid var(--violeta);border-radius:16px;padding:16px 14px}
+.passo:nth-child(2),.passo:nth-child(5){border-top-color:var(--ciano)}.passo:nth-child(3){border-top-color:var(--lima)}
+.passo:not(:last-child)::after{content:"›";position:absolute;right:-19px;top:46%;width:24px;height:24px;border-radius:50%;background:var(--grafite);border:2px solid var(--ciano);color:var(--lima);font-weight:800;display:flex;align-items:center;justify-content:center;z-index:2}
+.passo .num{display:inline-flex;width:34px;height:34px;border-radius:50%;background:var(--violeta);color:#fff;font-weight:800;align-items:center;justify-content:center;margin-right:7px}
+.passo:nth-child(2) .num,.passo:nth-child(5) .num{background:var(--ciano)}.passo:nth-child(3) .num{background:var(--lima);color:var(--grafite)}
+.passo .kick{font-size:11px;font-weight:800;letter-spacing:.08em;color:#A78BFA}.passo:nth-child(2) .kick,.passo:nth-child(5) .kick{color:#22D3EE}.passo:nth-child(3) .kick{color:var(--lima)}
+.passo .pic{font-size:32px;margin:14px 0 6px}.passo h3{margin:0 0 6px;font-size:17px}.passo p{color:#CBD5E1;font-size:13px;line-height:1.5;margin:0 0 10px}
+.passo ul{list-style:none;margin:0;padding:10px 0 0;border-top:1px solid #334155}.passo li{font-size:12.5px;line-height:1.45;padding-left:15px;position:relative;margin-bottom:6px}
+.passo li::before{content:"";position:absolute;left:0;top:7px;width:7px;height:7px;border-radius:50%;background:var(--lima)}
+.fluxo .resultado{background:linear-gradient(90deg,var(--violeta),var(--ciano));border-radius:16px;text-align:center;padding:18px 14px;margin-top:22px}
+.fluxo .resultado b{font-size:clamp(17px,3vw,23px);display:block}.fluxo .resultado span{font-size:13px;color:#E0F2FE}
+.fluxo .baixar{display:inline-block;margin-top:14px;color:#22D3EE;font-weight:700;font-size:14px}
+@media(max-width:900px){.passos{grid-template-columns:repeat(2,1fr)}.passo:not(:last-child)::after{display:none}.passo:last-child{grid-column:1/-1}}
+@media(max-width:560px){.passos{grid-template-columns:1fr}.fluxo{padding:24px 16px 18px}}
+.preco{font-size:34px;font-weight:800}.preco small{font-size:14px;color:var(--mut)}
+/* auth + app */
+.hidden{display:none!important}
+.authbox{max-width:430px;margin:38px auto;padding:0 16px}
+.tabs{display:flex;gap:8px;margin:16px 0}.tabs button{flex:1;padding:10px;border-radius:10px;border:1px solid var(--bd);background:#fff;font-weight:700}
+.tabs button.on{background:var(--grafite);color:#fff}
+.f{margin-bottom:12px}.msg{padding:11px 13px;border-radius:10px;font-size:14px;margin:12px 0;display:none}
+.msg.err{display:block;background:#FEF2F2;color:var(--err);border:1px solid #FECACA}
+.msg.ok{display:block;background:#ECFDF5;color:var(--ok);border:1px solid #A7F3D0}
+.app{display:grid;grid-template-columns:230px 1fr;min-height:100vh}
+.side{background:var(--grafite);color:#fff;padding:20px 14px;display:flex;flex-direction:column;gap:6px}
+.side .logo{padding:2px 8px 16px}.side .logo small{color:#94A3B8}
+.side button{text-align:left;background:transparent;border:0;color:#CBD5E1;padding:11px 12px;border-radius:10px;font-weight:600}
+.side button.on{background:linear-gradient(90deg,var(--violeta),var(--ciano));color:#fff}
+.side .sp{flex:1}.side .quem{font-size:13px;color:#94A3B8;padding:8px}
+.main{padding:24px;max-width:1180px;width:100%;margin:auto}
+.main h2{margin:0 0 4px;font-size:26px}.main .sub{color:var(--mut);margin:0 0 18px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:16px}
+.stat b{font-size:30px;display:block}.stat span{color:var(--mut);font-size:13px;font-weight:600}
+.formgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.checks{display:flex;gap:16px;flex-wrap:wrap;padding:8px 0}.checks label{display:flex;gap:7px;align-items:center;color:var(--txt);font-size:14px;margin:0}
+.checks input{width:auto}
+.empresas{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin-top:16px}
+.emp h3{margin:0 0 4px;font-size:17px}.emp .meta{color:var(--mut);font-size:13px;line-height:1.55}
+.score{float:right;background:#F0FDF4;color:var(--ok);border:1px solid #BBF7D0;font-weight:800;border-radius:999px;padding:3px 10px;font-size:13px}
+.tag{display:inline-block;background:#F1F5F9;border:1px solid var(--bd);border-radius:999px;padding:2px 9px;font-size:12px;margin:2px 2px 0 0;color:#334155}
+.acoes{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
+.acoes a,.acoes button{text-decoration:none;font-size:13px;font-weight:700;border:1px solid var(--bd);background:#fff;color:var(--txt);border-radius:8px;padding:7px 11px}
+.acoes a.wa{background:#25D366;color:#fff;border-color:#25D366}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--bd);vertical-align:top}
+th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:800}
+.pill.on{background:#ECFDF5;color:var(--ok)}.pill.off{background:#FEF2F2;color:var(--err)}
+.aviso{background:#FFFBEB;border:1px solid #FDE68A;color:#92400E;border-radius:12px;padding:12px 14px;font-size:14px;margin:12px 0;line-height:1.5}
+.modal{position:fixed;inset:0;background:rgba(11,18,32,.6);display:flex;align-items:flex-end;justify-content:center;z-index:50}
+.modal .box{background:#fff;width:100%;max-width:760px;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:20px}
+
+/* graficos andamento */
+.graficos{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px}
+.graf-card h3{margin:0 0 2px;font-size:16px}.graf-card .gsub{color:var(--mut);font-size:13px;margin:0 0 14px}
+.graf-dia{grid-column:1/-1}.graf-head{display:flex;justify-content:space-between;align-items:start;gap:12px;flex-wrap:wrap}
+.graf-head select{width:auto;padding:8px 10px}
+.kpis{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}.kpi{background:#F8FAFC;border:1px solid var(--bd);border-radius:12px;padding:9px 12px;font-size:13px;color:var(--mut)}
+.kpi b{color:var(--txt);font-size:17px;margin-right:4px}
+.barras-dia{display:flex;align-items:flex-end;gap:6px;height:190px;border-bottom:2px solid var(--bd);padding-top:22px;overflow-x:auto}
+.dia-col{flex:1 0 34px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:5px}
+.dia-val{font-size:12px;font-weight:800}.dia-bar{width:min(34px,78%);border-radius:7px 7px 0 0;background:linear-gradient(180deg,var(--ciano),var(--violeta));min-height:3px;transition:height .35s}
+.dia-bar.hoje{background:linear-gradient(180deg,var(--lima),var(--ok))}.dia-rot{font-size:11px;color:var(--mut);white-space:nowrap}
+.hbar{display:grid;grid-template-columns:minmax(92px,150px) 1fr 64px;gap:10px;align-items:center;margin:10px 0;font-size:13px}
+.hbar .rot{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hbar .trilho{height:16px;background:#EEF2F7;border-radius:999px;overflow:hidden}
+.hbar .fill{height:100%;border-radius:999px;min-width:0;transition:width .35s}
+.hbar .val{text-align:right;font-weight:800}.hbar .val small{color:var(--mut);font-weight:600}
+.graf-vazio{color:var(--mut);background:#F8FAFC;border:1px dashed var(--bd);border-radius:12px;padding:16px;text-align:center}
+@media(max-width:820px){.graficos{grid-template-columns:1fr}.graf-dia{grid-column:auto}.hbar{grid-template-columns:minmax(78px,110px) 1fr 58px}}
+@media(max-width:760px){.app{grid-template-columns:1fr}.side{flex-direction:row;flex-wrap:wrap;align-items:center}.side .sp{display:none}.main{padding:16px}}
+</style></head><body>
+
+<!-- LANDING -->
+<section id="landing">
+  <div class="hero">
+    <div class="top">
+      <div class="logo"><img src="assets/logo-prospectaai.svg" alt="ProspectaAI"><div><b>Prospecta<span>AI</span></b><small>Encontre empresas. Conquiste clientes.</small></div></div>
+      <div style="display:flex;gap:10px"><button class="btn sec" onclick="abrirAuth('login')">Entrar</button><button class="btn" onclick="abrirAuth('cadastro')">Criar conta grátis</button></div>
+    </div>
+    <h1>Encontre empresas por <em>cidade e nicho</em>.<br>Conquiste clientes no WhatsApp.</h1>
+    <p class="sub">Busca no Google, Instagram e Facebook com telefone, e-mail, endereço e seguidores públicos — comentaristas que viram lead, CRM e abordagem 1 a 1 pronta.</p>
+    <div class="cta"><button class="btn" onclick="abrirAuth('cadastro')">Começar agora</button><button class="btn sec" onclick="entrarDemo()">Ver demonstração</button></div>
+  </div>
+  <div class="wrap">
+    <div class="grid3">
+      <div class="card"><div class="ic">🔎</div><h3>Google por cidade + nicho</h3><p>Empresas com telefone, endereço, site, avaliação e score de oportunidade. E-mail e redes quando a empresa expõe no próprio site.</p></div>
+      <div class="card"><div class="ic">📸</div><h3>Instagram e Facebook</h3><p>Perfis profissionais via API oficial da Meta, quantidade de seguidores e quem comentou nas publicações — captável pro CRM.</p></div>
+      <div class="card"><div class="ic">💬</div><h3>Abordagem 1 a 1</h3><p>Mensagem pronta personalizada e botões de WhatsApp, e-mail e Direct. Sem spam, sem blast: contato humano, um por um.</p></div>
+    </div>
+    <div class="fluxo" role="img" aria-label="Infográfico ProspectaAI: busca por cidade e nicho, empresa com perfil completo, comentarista público, CRM organizado e abordagem 1 a 1 até conquistar o cliente.">
+      <h2>Do nicho ao cliente, <em>em 5 passos</em></h2>
+      <p class="fsub">Um fluxo só: você busca, a ProspectaAI organiza a oportunidade e você aborda 1 a 1.</p>
+      <ol class="passos">
+        <li class="passo"><span class="num">1</span><span class="kick">BUSCA</span><div class="pic">🔎</div><h3>Cidade + nicho</h3><p>Google, Instagram e Facebook juntos.</p><ul><li>Ex.: estética automotiva</li><li>em Poços de Caldas / MG</li></ul></li>
+        <li class="passo"><span class="num">2</span><span class="kick">EMPRESA</span><div class="pic">🏢</div><h3>Perfil completo</h3><p>Contato público e sinais de oportunidade.</p><ul><li>Telefone • e-mail</li><li>Endereço • site • avaliação</li><li>Seguidores • score</li></ul></li>
+        <li class="passo"><span class="num">3</span><span class="kick">COMENTARISTA</span><div class="pic">💬</div><h3>Quem já interagiu</h3><p>Pessoas reais que comentaram no perfil.</p><ul><li>Quem comentou (público)</li><li>Quantidade de seguidores</li><li>Sem lista de seguidores</li></ul></li>
+        <li class="passo"><span class="num">4</span><span class="kick">CRM</span><div class="pic">🗂️</div><h3>Lead organizado</h3><p>Nada se perde entre a busca e a venda.</p><ul><li>Salvar sem duplicar</li><li>Etapas: novo até fechado</li><li>Busca, filtro e CSV</li></ul></li>
+        <li class="passo"><span class="num">5</span><span class="kick">ABORDAGEM</span><div class="pic">✉️</div><h3>Contato 1 a 1</h3><p>Mensagem pronta, envio humano.</p><ul><li>WhatsApp / e-mail / Direct</li><li>Texto personalizado</li><li>Sem spam, sem blast</li></ul></li>
+      </ol>
+      <div class="resultado"><b>Empresa certa › conversa certa › cliente conquistado</b><span>APIs oficiais do Google e da Meta • só dados públicos • abordagem individual, sem spam</span></div>
+      <a class="baixar" href="assets/infografico-prospectaai.png" download>⬇ Baixar o infográfico (PNG)</a>
+    </div>
+    <h2 style="margin:38px 0 0">Planos</h2>
+    <div class="planos">
+      <div class="card"><h3>Start</h3><div class="preco">R$ 49<small>/mês</small></div><p style="color:var(--mut)">Busca Google + CRM + abordagem WhatsApp.</p><button class="btn sec" onclick="abrirAuth('cadastro')">Começar</button></div>
+      <div class="card" style="border:2px solid var(--violeta)"><h3>Pro ⭐</h3><div class="preco">R$ 99<small>/mês</small></div><p style="color:var(--mut)">Google + Instagram/Facebook + comentaristas + exportação.</p><button class="btn" onclick="abrirAuth('cadastro')">Começar</button></div>
+      <div class="card"><h3>Premium</h3><div class="preco">R$ 199<small>/mês</small></div><p style="color:var(--mut)">Tudo do Pro + mais buscas e equipe.</p><button class="btn sec" onclick="abrirAuth('cadastro')">Começar</button></div>
+    </div>
+    <p style="color:var(--mut);font-size:13px;margin-top:26px">ProspectaAI usa APIs oficiais (Google Places e Meta). Não extraímos lista de seguidores nem contatos de grupos: só dados públicos da empresa e de quem interage publicamente, com abordagem individual.</p>
+  </div>
+</section>
+
+<!-- AUTH -->
+<section id="auth" class="hidden"><div class="authbox">
+  <div class="logo" style="justify-content:center"><img src="assets/logo-prospectaai.svg" alt=""><div><b>Prospecta<span>AI</span></b><small>Encontre empresas. Conquiste clientes.</small></div></div>
+  <div class="card" style="margin-top:18px">
+    <div class="tabs">
+      <button id="tab-login" onclick="abrirAuth('login')">Entrar</button>
+      <button id="tab-cadastro" onclick="abrirAuth('cadastro')">Criar conta</button>
+      <button id="tab-adm" onclick="abrirAuth('adm')">ADM</button>
+    </div>
+    <div id="auth-msg" class="msg"></div>
+    <form id="form-login" onsubmit="return enviarAuth(event,'login')">
+      <div class="f"><label>E-mail</label><input name="email" type="email" required autocomplete="email"></div>
+      <div class="f"><label>Senha</label><input name="senha" type="password" required autocomplete="current-password"></div>
+      <button class="btn" style="width:100%">Entrar</button>
+      <p style="text-align:center;font-size:13px"><a href="#" onclick="return recuperar(event)">Esqueci minha senha</a></p>
+    </form>
+    <form id="form-cadastro" class="hidden" onsubmit="return enviarAuth(event,'cadastro')">
+      <div class="f"><label>Seu nome</label><input name="nome" required autocomplete="name"></div>
+      <div class="f"><label>Sua empresa</label><input name="empresa" placeholder="Ex.: Minha Agência"></div>
+      <div class="f"><label>Seu nicho</label><input name="nicho" placeholder="Ex.: sites para comércios"></div>
+      <div class="f"><label>E-mail</label><input name="email" type="email" required autocomplete="email"></div>
+      <div class="f"><label>Senha (mín. 8 caracteres)</label><input name="senha" type="password" required minlength="8" autocomplete="new-password"></div>
+      <button class="btn" style="width:100%">Criar conta grátis</button>
+    </form>
+    <form id="form-adm" class="hidden" onsubmit="return enviarAuth(event,'adm')">
+      <div class="f"><label>Usuário ADM</label><input name="usuario" required autocomplete="username"></div>
+      <div class="f"><label>Senha ADM</label><input name="senha" type="password" required autocomplete="current-password"></div>
+      <div class="f hidden" id="adm-2fa-box"><label>Código 2FA (6 dígitos)</label><input name="codigo" inputmode="numeric" maxlength="6" placeholder="000000"></div>
+      <button class="btn" style="width:100%">Entrar como ADM</button>
+    </form>
+    <button class="btn sec" style="width:100%;margin-top:10px" onclick="entrarDemo()">Entrar em demonstração (sem conta)</button>
+    <p style="text-align:center;font-size:13px"><a href="#" onclick="voltarLanding();return false">← Voltar</a></p>
+  </div>
+</div></section>
+
+<!-- APP -->
+<section id="app" class="hidden"><div class="app">
+  <aside class="side">
+    <div class="logo"><img src="assets/logo-prospectaai.svg" alt=""><div><b style="color:#fff">Prospecta<span>AI</span></b><small id="papel-label">Cliente</small></div></div>
+    <button data-tela="dashboard" class="on" onclick="tela('dashboard')">🏠 Dashboard</button>
+    <button data-tela="buscar" onclick="tela('buscar')">🔎 Buscar empresas</button>
+    <button data-tela="crm" onclick="tela('crm')">👥 Carteira de clientes</button>
+    <button data-tela="conexoes" onclick="tela('conexoes')">🔌 Conexões</button>
+    <button data-tela="abordagem" onclick="tela('abordagem')">💬 Abordagem</button>
+    <button data-tela="adm" id="menu-adm" class="hidden" onclick="tela('adm')">🛡️ ADM</button>
+    <div class="sp"></div>
+    <div class="quem" id="quem"></div>
+    <button onclick="sair()">🚪 Sair</button>
+  </aside>
+  <main class="main">
+    <div id="app-msg" class="msg"></div>
+
+    <div id="tela-dashboard">
+      <h2>Dashboard</h2><p class="sub">Sua prospecção em um olhar.</p>
+      <div class="stats">
+        <div class="card stat"><b id="st-leads">0</b><span>Clientes na carteira</span></div>
+        <div class="card stat"><b id="st-contatados">0</b><span>Já contatados</span></div>
+        <div class="card stat"><b id="st-fechados">0</b><span>Fechados</span></div>
+        <div class="card stat"><b id="st-conexoes">–</b><span>Conexões ativas</span></div>
+      </div>
+<div class="graficos" aria-label="Gráficos do andamento da prospecção">
+        <div class="card graf-card graf-dia"><div class="graf-head"><div><h3>📈 Andamento da prospecção</h3><p class="gsub">Captados por dia — muda conforme você cadastra na carteira.</p></div><select id="graf-periodo" onchange="renderGraficosDashboard()"><option value="7">7 dias</option><option value="14" selected>14 dias</option><option value="30">30 dias</option></select></div>
+          <div class="kpis" id="graf-kpis"></div><div id="graf-dia"></div></div>
+        <div class="card graf-card"><h3>🧭 Por etapa</h3><p class="gsub">Onde cada cliente da carteira está agora.</p><div id="graf-etapa"></div></div>
+        <div class="card graf-card"><h3>🎯 Por fonte</h3><p class="gsub">De onde veio a captação.</p><div id="graf-fonte"></div></div>
+        <div class="card graf-card graf-dia"><h3>📍 Por cidade</h3><p class="gsub">Cidades com mais clientes captados (top 8).</p><div id="graf-cidade"></div></div>
+      </div>
+      <div class="card"><h3 style="margin-top:0">Próximo passo</h3>
+        <p style="color:var(--mut)">1) Conecte Google Places e Meta em <b>Conexões</b>. 2) Busque por cidade + nicho. 3) Cadastre na carteira e aborde 1 a 1 no WhatsApp.</p>
+        <button class="btn" onclick="tela('buscar')">🔎 Buscar empresas agora</button></div>
+    </div>
+
+    <div id="tela-buscar" class="hidden">
+      <h2>Buscar empresas</h2><p class="sub">Cidade + nicho no Google, Instagram e Facebook (APIs oficiais).</p>
+      <form class="card" onsubmit="return buscar(event)">
+        <div class="formgrid">
+          <div><label>Nicho *</label><input id="b-nicho" required placeholder="Ex.: estética automotiva"></div>
+          <div><label>Cidade *</label><input id="b-cidade" required placeholder="Ex.: Poços de Caldas"></div>
+          <div><label>UF</label><input id="b-estado" maxlength="2" placeholder="MG" style="text-transform:uppercase"></div>
+          <div><label>@ Instagram exato (opcional)</label><input id="b-handle" placeholder="@empresa"></div>
+          <div><label>Quantidade</label><select id="b-limite"><option>10</option><option>20</option><option>5</option></select></div>
+        </div>
+        <div class="checks">
+          <label><input type="checkbox" id="f-google" checked> Google</label>
+          <label><input type="checkbox" id="f-instagram" checked> Instagram</label>
+          <label><input type="checkbox" id="f-facebook" checked> Facebook</label>
+        </div>
+        <div class="f"><label>Sua oferta (entra na mensagem)</label><input id="b-oferta" placeholder="Ex.: um site profissional com agendamento pelo WhatsApp"></div>
+        <button class="btn" id="btn-buscar">🔎 Buscar empresas</button>
+        <button class="btn sec" type="button" onclick="exportarResultados()">⬇ Exportar CSV</button>
+      </form>
+      <div id="busca-avisos"></div>
+      <div id="resultados" class="empresas"></div>
+    </div>
+
+    <div id="tela-crm" class="hidden">
+      <h2>Carteira de clientes</h2><p class="sub">Todo captado da prospecção entra aqui: ficha, etapa, histórico e abordagem no mesmo lugar.</p>
+      <form class="card" style="margin-bottom:14px" onsubmit="return cadastrarManual(event)"><h3 style="margin-top:0">➕ Cadastrar cliente manualmente</h3>
+<div class="formgrid">
+<div><label>Nome / empresa *</label><input id="m-nome" required></div>
+<div><label>Telefone / WhatsApp</label><input id="m-telefone" inputmode="tel"></div>
+<div><label>E-mail</label><input id="m-email" type="email"></div>
+<div><label>Instagram (@)</label><input id="m-instagram"></div>
+<div><label>Nicho</label><input id="m-nicho"></div>
+<div><label>Cidade</label><input id="m-cidade"></div>
+<div><label>UF</label><input id="m-estado" maxlength="2"></div>
+<div><label>Etapa inicial</label><select id="m-etapa"></select></div>
+</div><div class="f"><label>Observação</label><input id="m-obs" placeholder="Ex.: pediu orçamento, retornar sexta"></div>
+<button class="btn">Cadastrar na carteira</button></form>
+<div class="card" style="margin-bottom:14px"><div class="formgrid">
+        <div><label>Buscar na carteira</label><input id="crm-busca" oninput="renderCrm()" placeholder="Nome, empresa, cidade, telefone, @..."></div>
+        <div><label>Etapa</label><select id="crm-etapa" onchange="renderCrm()"><option value="">Todas</option></select></div>
+        <div style="align-self:end"><button class="btn sec" onclick="exportarCrm()">⬇ Exportar CSV</button></div>
+      </div></div>
+      <div class="card" style="overflow:auto"><table><thead><tr><th>Cliente</th><th>Contato</th><th>Origem</th><th>Score</th><th>Etapa</th><th>Ações</th></tr></thead><tbody id="crm-body"></tbody></table>
+      <p id="crm-vazio" style="color:var(--mut)" class="hidden">Nenhum cliente na carteira ainda. Busque empresas, capte comentaristas ou cadastre manualmente acima.</p></div>
+    </div>
+
+    <div id="tela-conexoes" class="hidden">
+      <h2>Conexões</h2><p class="sub">Chaves ficam cifradas no servidor e nunca são exibidas de volta.</p>
+      <div class="empresas" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+        <div class="card"><h3 style="margin-top:0">🗺️ Google Places <span class="pill off" id="pill-google_places">não conectado</span></h3>
+          <p style="color:var(--mut);font-size:14px">Chave da Places API (New) do Google Cloud (com faturamento ativo; há franquia mensal).</p>
+          <div class="f"><label>Chave da API</label><input id="cx-google_places" type="password" placeholder="Cole a chave (fica cifrada)"></div>
+          <div class="acoes"><button onclick="salvarConexao('google_places')">Salvar e testar</button><button onclick="desconectar('google_places')">Desconectar</button></div>
+          <p style="font-size:13px"><a href="https://console.cloud.google.com/apis/library/places-backend.googleapis.com" target="_blank" rel="noopener">Ativar Places API (New) ↗</a> · <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Criar chave ↗</a></p></div>
+        <div class="card"><h3 style="margin-top:0">📸 Meta (Instagram/Facebook) <span class="pill off" id="pill-meta_api">não conectado</span></h3>
+          <p style="color:var(--mut);font-size:14px">Token oficial com <code>instagram_basic</code>, <code>instagram_manage_comments</code>, <code>pages_read_engagement</code>, <code>pages_read_user_content</code>.</p>
+          <div class="f"><label>Token Meta</label><input id="cx-meta_api" type="password" placeholder="Cole o token (fica cifrado)"></div>
+          <div class="acoes"><button onclick="salvarConexao('meta_api')">Salvar e testar</button><button onclick="desconectar('meta_api')">Desconectar</button></div>
+          <p style="font-size:13px"><a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener">Graph API Explorer ↗</a> · <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener">Meus apps Meta ↗</a></p></div>
+      </div>
+      <div class="aviso">Limite honesto da Meta: não existe lista de seguidores nem busca aberta de empresas na API oficial. Entregamos contas conectadas, Instagram profissional por @ exato, quantidade de seguidores e nomes públicos de quem comentou (quando a API libera). Seguidor vira lead quando interage ou entra por captura opt-in.</div>
+    </div>
+
+    <div id="tela-abordagem" class="hidden">
+      <h2>Abordagem</h2><p class="sub">Mensagem pronta 1 a 1. Use <code>{empresa}</code> <code>{nicho}</code> <code>{cidade}</code> <code>{oferta}</code>.</p>
+      <div class="card">
+        <div class="f"><label>Modelo de mensagem</label><textarea id="modelo" rows="6">Olá, {empresa}! Vi vocês aqui em {cidade} trabalhando com {nicho} e tive uma ideia: {oferta}. Posso te mostrar como ficaria, sem compromisso?</textarea></div>
+        <div class="f"><label>Oferta padrão</label><input id="oferta-padrao" placeholder="Ex.: um site profissional com agendamento pelo WhatsApp"></div>
+        <button class="btn" onclick="salvarModelo()">Salvar modelo</button>
+        <div class="aviso">Abordagem sempre individual e manual: o botão abre o WhatsApp/Direct com a mensagem pronta pra você revisar e enviar. Nada de disparo em massa.</div>
+      </div>
+    </div>
+
+    <div id="tela-adm" class="hidden">
+      <h2>ADM</h2><p class="sub">Usuários, totais e segurança do ProspectaAI.</p>
+      <div class="stats">
+        <div class="card stat"><b id="adm-usuarios">–</b><span>Usuários</span></div>
+        <div class="card stat"><b id="adm-leads">–</b><span>Clientes nas carteiras</span></div>
+        <div class="card stat"><b id="adm-buscas">–</b><span>Buscas feitas</span></div>
+        <div class="card stat"><b id="adm-2fa">–</b><span>2FA do ADM</span></div>
+      </div>
+<div class="graficos" aria-label="Gráficos do andamento da prospecção">
+        <div class="card graf-card graf-dia"><div class="graf-head"><div><h3>📈 Andamento geral da prospecção</h3><p class="gsub">Todas as carteiras somadas — captados por dia (14 dias).</p></div></div>
+          <div class="kpis" id="adm-graf-kpis"></div><div id="adm-graf-dia"></div></div>
+        <div class="card graf-card"><h3>🧭 Por etapa</h3><p class="gsub">Onde cada cliente da carteira está agora.</p><div id="adm-graf-etapa"></div></div>
+        <div class="card graf-card"><h3>🎯 Por fonte</h3><p class="gsub">De onde veio a captação.</p><div id="adm-graf-fonte"></div></div>
+        <div class="card graf-card graf-dia"><h3>📍 Por cidade</h3><p class="gsub">Cidades com mais clientes captados (top 8).</p><div id="adm-graf-cidade"></div></div>
+      </div>
+      <div class="card" style="overflow:auto;margin-bottom:14px"><h3 style="margin-top:0">Usuários</h3>
+        <table><thead><tr><th>Nome</th><th>E-mail</th><th>Empresa</th><th>Plano</th><th>Cadastro</th><th>Último login</th></tr></thead><tbody id="adm-users"></tbody></table></div>
+      <div class="card"><h3 style="margin-top:0">Segurança (2FA)</h3>
+        <p style="color:var(--mut);font-size:14px">Gere o segredo, cadastre no app autenticador e ative com o código de 6 dígitos.</p>
+        <div class="acoes"><button onclick="gerar2fa()">Gerar segredo 2FA</button></div>
+        <div id="segredo-2fa" class="hidden"><div class="f" style="margin-top:12px"><label>Segredo (guarde no autenticador)</label><input id="segredo-valor" readonly></div>
+        <div class="f"><label>Código de 6 dígitos</label><input id="codigo-2fa" inputmode="numeric" maxlength="6"></div>
+        <div class="acoes"><button onclick="ativar2fa(true)">Ativar 2FA</button><button onclick="ativar2fa(false)">Desativar 2FA</button></div></div>
+      </div>
+      <div class="card" style="overflow:auto;margin-top:14px"><h3 style="margin-top:0">Registros recentes</h3>
+        <table><thead><tr><th>Quando</th><th>Ação</th><th>Detalhe</th></tr></thead><tbody id="adm-logs"></tbody></table></div>
+    </div>
+  </main>
+</div></section>
+
+<div id="modal" class="modal hidden"><div class="box">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+    <h3 id="modal-titulo" style="margin:0">Seguidores e comentaristas</h3>
+    <button class="btn sec small" onclick="fecharModal()">Fechar ✕</button></div>
+  <div id="modal-corpo" style="margin-top:14px"></div>
+</div></div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let sessao=null, resultados=[], leads=[], eventos=[], desafio2fa=null, graficosServidor=null, graficosAdm=null;
+const ETAPAS=[["novo","Novo"],["contatado","Contatado"],["respondeu","Respondeu"],["reuniao","Reunião"],["proposta","Proposta"],["fechado","Fechado"],["perdido","Perdido"]];
+function msg(el,texto,ok){const m=$(el);m.textContent=texto;m.className="msg "+(ok?"ok":"err");if(ok)setTimeout(()=>m.className="msg",5000);}
+async function api(caminho,opcoes={}){
+  const r=await fetch(caminho,{...opcoes,headers:{"content-type":"application/json",...(sessao?.token?{authorization:"Bearer "+sessao.token}:{}),...(opcoes.headers||{})}});
+  const d=await r.json().catch(()=>({ok:false,erro:"Resposta inválida do servidor."}));
+  if(r.status===401&&sessao&&!sessao.demo){sair();msg("auth-msg","Sessão expirada. Entre novamente.");}
+  return d;
+}
+function voltarLanding(){$("auth").classList.add("hidden");$("app").classList.add("hidden");$("landing").classList.remove("hidden");}
+function abrirAuth(qual){$("landing").classList.add("hidden");$("app").classList.add("hidden");$("auth").classList.remove("hidden");
+  for(const t of["login","cadastro","adm"]){$("form-"+t).classList.toggle("hidden",t!==qual);$("tab-"+t).classList.toggle("on",t===qual);}}
+async function enviarAuth(ev,acao){ev.preventDefault();const f=ev.target;const dados=Object.fromEntries(new FormData(f).entries());
+  try{
+    if(acao==="adm"&&desafio2fa&&dados.codigo){
+      const d=await api("/api/auth",{method:"POST",body:JSON.stringify({acao:"adm_2fa",desafio:desafio2fa,codigo:dados.codigo})});
+      if(!d.ok)throw new Error(d.erro||"Código inválido.");return entrar(d);
+    }
+    const d=await api("/api/auth",{method:"POST",body:JSON.stringify({acao,...dados})});
+    if(d.precisa2fa){desafio2fa=d.desafio;$("adm-2fa-box").classList.remove("hidden");msg("auth-msg","Digite o código 2FA do autenticador e confirme.",true);return false;}
+    if(!d.ok)throw new Error(d.erro||"Não foi possível entrar.");
+    entrar(d);
+  }catch(e){msg("auth-msg",e.message||"Falha de conexão com o servidor. Se abriu o arquivo direto, use a demonstração.");}
+  return false;}
+async function recuperar(ev){ev.preventDefault();const email=document.querySelector('#form-login [name=email]').value;
+  if(!email){msg("auth-msg","Digite seu e-mail no campo acima e clique de novo.");return false;}
+  const d=await api("/api/auth",{method:"POST",body:JSON.stringify({acao:"recuperar",email})}).catch(()=>null);
+  msg("auth-msg",d?.mensagem||"Se o e-mail existir, enviaremos um link temporário.",true);return false;}
+function entrar(d){sessao={token:d.token,papel:d.papel,usuario:d.usuario||{}};localStorage.setItem("prospectaai_sessao",JSON.stringify(sessao));mostrarApp();}
+function entrarDemo(){graficosServidor=null;sessao={demo:true,papel:"cliente",usuario:{nome:"Demonstração",email:"demo@prospectaai"}};
+  leads=JSON.parse(localStorage.getItem("prospectaai_demo_leads")||"[]");eventos=JSON.parse(localStorage.getItem("prospectaai_demo_eventos")||"[]");mostrarApp();
+  msg("app-msg","Modo demonstração: dados ficam neste aparelho. Busca real exige conta + chaves conectadas.",true);}
+function sair(){sessao=null;desafio2fa=null;localStorage.removeItem("prospectaai_sessao");voltarLanding();}
+function mostrarApp(){$("landing").classList.add("hidden");$("auth").classList.add("hidden");$("app").classList.remove("hidden");
+  $("papel-label").textContent=sessao.papel==="adm"?"Administrador":(sessao.demo?"Demonstração":"Cliente");
+  $("quem").textContent=(sessao.usuario?.nome||"")+(sessao.usuario?.email?" · "+sessao.usuario.email:"");
+  $("menu-adm").classList.toggle("hidden",sessao.papel!=="adm");
+  $("m-etapa").innerHTML=ETAPAS.map(e=>`<option value="${e[0]}">${e[1]}</option>`).join("");$("crm-etapa").innerHTML='<option value="">Todas</option>'+ETAPAS.map(e=>`<option value="${e[0]}">${e[1]}</option>`).join("");
+  const m=localStorage.getItem("prospectaai_modelo");if(m)$("modelo").value=m;
+  const o=localStorage.getItem("prospectaai_oferta");if(o){$("oferta-padrao").value=o;$("b-oferta").value=o;}
+  tela("dashboard");carregarLeads();carregarConexoes();}
+function tela(nome){for(const t of["dashboard","buscar","crm","conexoes","abordagem","adm"])$("tela-"+t).classList.toggle("hidden",t!==nome);
+  document.querySelectorAll(".side button[data-tela]").forEach(b=>b.classList.toggle("on",b.dataset.tela===nome));
+  if(nome==="crm")renderCrm();if(nome==="adm")carregarAdm();if(nome==="dashboard")renderStats();}
+function renderStats(){$("st-leads").textContent=leads.length;
+  $("st-contatados").textContent=leads.filter(l=>!["novo","perdido"].includes(l.etapa)).length;
+  $("st-fechados").textContent=leads.filter(l=>l.etapa==="fechado").length;renderGraficosDashboard();}
+const CORES_ETAPA={novo:"#7C3AED",contatado:"#06B6D4",respondeu:"#0EA5E9",reuniao:"#F59E0B",proposta:"#EC4899",fechado:"#059669",perdido:"#94A3B8"};
+const CORES_FONTE={"Google":"#4285F4","Instagram":"#E1306C","Facebook":"#1877F2","Mista (Google/Meta)":"#7C3AED","Cadastro manual":"#F59E0B","Outra":"#64748B","Sem fonte":"#94A3B8"};
+function fonteDeLead(origem){const o=String(origem||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+  if(!o)return "Sem fonte";if(o.includes("manual"))return "Cadastro manual";
+  const f=[];if(o.includes("google"))f.push("Google");if(o.includes("instagram"))f.push("Instagram");if(o.includes("facebook"))f.push("Facebook");
+  return f.length>1?"Mista (Google/Meta)":(f[0]||"Outra");}
+function diaLocal(v){const d=new Date(v);if(isNaN(d))return "";return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function graficosLocais(){const hoje=diaLocal(new Date()),sete=new Date();sete.setDate(sete.getDate()-6);
+  const porDia={},porFonte={},porCidade={};
+  for(const l of leads){const dia=diaLocal(l.criado_em);if(dia)porDia[dia]=(porDia[dia]||0)+1;
+    const f=fonteDeLead(l.origem);porFonte[f]=(porFonte[f]||0)+1;
+    const c=l.cidade?l.cidade+(l.estado?"/"+String(l.estado).toUpperCase():""):"Sem cidade";porCidade[c]=(porCidade[c]||0)+1;}
+  const fechados=leads.filter(l=>l.etapa==="fechado").length;
+  return {total:leads.length,hoje:porDia[hoje]||0,ultimos7:leads.filter(l=>diaLocal(l.criado_em)>=diaLocal(sete)).length,
+    fechados,conversao:leads.length?Math.round(fechados/leads.length*1000)/10:0,
+    por_dia:Object.entries(porDia).map(([dia,total])=>({dia,total})),
+    por_etapa:ETAPAS.map(([etapa])=>({etapa,total:leads.filter(l=>l.etapa===etapa).length})),
+    por_fonte:Object.entries(porFonte).map(([fonte,total])=>({fonte,total})).sort((a,b)=>b.total-a.total),
+    por_cidade:Object.entries(porCidade).map(([rotulo,total])=>({rotulo,total})).sort((a,b)=>b.total-a.total)};}
+function barrasH(itens,total,corDe){if(!itens.length||!total)return '<div class="graf-vazio">Sem dados ainda — cadastre o primeiro cliente na carteira.</div>';
+  const max=Math.max(...itens.map(i=>i.total),1);
+  return itens.map(i=>`<div class="hbar"><span class="rot" title="${esc(i.rotulo)}">${esc(i.rotulo)}</span>
+    <span class="trilho"><span class="fill" style="display:block;width:${Math.max(i.total?4:0,i.total/max*100)}%;background:${corDe(i)}"></span></span>
+    <span class="val">${i.total} <small>${Math.round(i.total/total*100)}%</small></span></div>`).join("");}
+function renderGraficos(prefixo,g,periodo){if(!$(prefixo+"-dia"))return;g=g||graficosLocais();
+  const dias=+periodo||14,mapa=Object.fromEntries((g.por_dia||[]).map(d=>[d.dia,d.total])),serie=[];
+  for(let i=dias-1;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const chave=diaLocal(d);
+    serie.push({chave,total:mapa[chave]||0,rotulo:String(d.getDate()).padStart(2,"0")+"/"+String(d.getMonth()+1).padStart(2,"0"),hoje:i===0});}
+  const maxDia=Math.max(...serie.map(d=>d.total),1),somaPeriodo=serie.reduce((a,d)=>a+d.total,0);
+  $(prefixo+"-kpis").innerHTML=`<span class="kpi"><b>${g.hoje||0}</b>hoje</span><span class="kpi"><b>${g.ultimos7||0}</b>últimos 7 dias</span>
+    <span class="kpi"><b>${somaPeriodo}</b>no período</span><span class="kpi"><b>${g.total||0}</b>na carteira</span>
+    <span class="kpi"><b>${String(g.conversao||0).replace(".",",")}%</b>fechados</span>`;
+  $(prefixo+"-dia").innerHTML=g.total?`<div class="barras-dia" role="img" aria-label="Captados por dia nos últimos ${dias} dias: ${serie.map(d=>d.rotulo+" "+d.total).join(", ")}">
+    ${serie.map(d=>`<div class="dia-col" title="${d.rotulo}: ${d.total} captado(s)"><span class="dia-val">${d.total||""}</span>
+      <span class="dia-bar${d.hoje?" hoje":""}" style="height:${Math.max(d.total?7:2,d.total/maxDia*118)}px"></span><span class="dia-rot">${d.hoje?"hoje":d.rotulo}</span></div>`).join("")}</div>`
+    :'<div class="graf-vazio">Nenhum cliente captado ainda. Busque empresas e cadastre na carteira — o gráfico nasce aqui.</div>';
+  const rotEtapa=Object.fromEntries(ETAPAS);
+  $(prefixo+"-etapa").innerHTML=barrasH((g.por_etapa||[]).map(e=>({rotulo:rotEtapa[e.etapa]||e.etapa,total:e.total,chave:e.etapa})),g.total,i=>CORES_ETAPA[i.chave]||"#7C3AED");
+  $(prefixo+"-fonte").innerHTML=barrasH((g.por_fonte||[]).map(f=>({rotulo:f.fonte,total:f.total})),g.total,i=>CORES_FONTE[i.rotulo]||"#06B6D4");
+  const cidades=(g.por_cidade||[]).slice(0,8),resto=(g.por_cidade||[]).slice(8).reduce((a,c)=>a+c.total,0);
+  if(resto)cidades.push({rotulo:"Outras cidades",total:resto});
+  $(prefixo+"-cidade").innerHTML=barrasH(cidades,g.total,()=> "linear-gradient(90deg,#7C3AED,#06B6D4)");}
+function renderGraficosDashboard(){renderGraficos("graf",sessao?.demo?graficosLocais():(graficosServidor||graficosLocais()),$("graf-periodo")?.value);}
+async function carregarLeads(){if(sessao.demo){renderStats();return;}
+  const d=await api("/api/dados").catch(()=>null);if(d?.ok){leads=d.leads||[];eventos=d.eventos||[];graficosServidor=d.graficos||null;renderStats();if(!$("tela-crm").classList.contains("hidden"))renderCrm();}}
+async function carregarConexoes(){if(sessao.demo){$("st-conexoes").textContent="demo";return;}
+  const d=await api("/api/conexoes").catch(()=>null);if(!d?.ok)return;
+  let ativas=0;for(const c of d.conexoes||[]){const p=$("pill-"+c.servico);if(!p)continue;
+    p.textContent=c.conectado?"CONECTADO ✓":(c.configurado?"configurado, teste falhou":"não conectado");
+    p.className="pill "+(c.conectado?"on":"off");if(c.conectado)ativas++;}
+  $("st-conexoes").textContent=ativas+"/2";}
+async function salvarConexao(sv){if(sessao.demo)return msg("app-msg","Na demonstração não salvamos chaves. Crie a conta para conectar.");
+  const token=$("cx-"+sv).value.trim();
+  const d=await api("/api/conexoes",{method:"POST",body:JSON.stringify({acao:"salvar",servico:sv,token})});
+  msg("app-msg",d.ok?"Conectado ✓ Status salvo no servidor.":(d.erro||"Falha ao conectar."),d.ok);
+  if(d.ok)$("cx-"+sv).value="";carregarConexoes();}
+async function desconectar(sv){if(sessao.demo)return;if(!confirm("Desconectar esta integração?"))return;
+  const d=await api("/api/conexoes",{method:"POST",body:JSON.stringify({acao:"desconectar",servico:sv})});
+  msg("app-msg",d.ok?"Desconectado.":(d.erro||"Falha."),d.ok);carregarConexoes();}
+function mensagemPara(e){const oferta=$("b-oferta").value.trim()||$("oferta-padrao").value.trim()||"uma forma de captar mais clientes pelo WhatsApp";
+  return $("modelo").value.replaceAll("{empresa}",e.nome||"").replaceAll("{nicho}",e.nicho||$("b-nicho").value)
+    .replaceAll("{cidade}",e.cidade||$("b-cidade").value).replaceAll("{oferta}",oferta);}
+const telWhats=t=>{let d=String(t||"").replace(/\D/g,"");if(d&&!d.startsWith("55"))d="55"+d;return d;};
+async function buscar(ev){ev.preventDefault();
+  const fontes=[];if($("f-google").checked)fontes.push("google");if($("f-instagram").checked)fontes.push("instagram");if($("f-facebook").checked)fontes.push("facebook");
+  if(!fontes.length)return msg("app-msg","Escolha ao menos uma fonte."),false;
+  if(sessao.demo){resultados=demoEmpresas();renderResultados(["Demonstração: empresas fictícias só para você ver a tela. Na conta real, a busca usa Google Places + Meta oficial com suas chaves."]);return false;}
+  const btn=$("btn-buscar");btn.disabled=true;btn.textContent="Buscando...";
+  try{const d=await api("/api/conexoes",{method:"POST",body:JSON.stringify({acao:"prospeccao_buscar",
+    nicho:$("b-nicho").value,cidade:$("b-cidade").value,estado:$("b-estado").value.toUpperCase(),
+    handle:$("b-handle").value,limite:+$("b-limite").value,fontes})});
+    resultados=d.empresas||[];
+    const avisos=[...(d.avisos||[]),...Object.values(d.erros||{}).filter(Boolean)];
+    if(!d.ok&&d.erro)avisos.unshift(d.erro);
+    renderResultados(avisos);
+    if(!resultados.length)msg("app-msg","Nenhuma empresa retornou. Confira as conexões e os avisos abaixo.");
+  }catch{msg("app-msg","Falha de conexão na busca.");}
+  btn.disabled=false;btn.textContent="🔎 Buscar empresas";return false;}
+function demoEmpresas(){const nicho=$("b-nicho").value||"estética automotiva",cidade=$("b-cidade").value||"Poços de Caldas";
+  return [{id:"demo1",nome:"Exemplo Auto Brilho (fictícia)",fonte:"Demonstração",nicho,cidade,estado:$("b-estado").value||"MG",
+    endereco:"Rua Exemplo, 100 — Centro",telefone:"(35) 99999-0000",email:"contato@exemplo.com.br",site:"",rating:4.1,avaliacoes:18,
+    instagram:"exemplo.autobrilho",facebook:"",seguidores_instagram:842,score:88,sinais:["Sem site no Google","Poucas avaliações"]},
+   {id:"demo2",nome:"Exemplo Studio Car (fictícia)",fonte:"Demonstração",nicho,cidade,estado:$("b-estado").value||"MG",
+    endereco:"Av. Exemplo, 500",telefone:"(35) 98888-0000",email:"",site:"https://exemplo.com.br",rating:4.8,avaliacoes:210,
+    instagram:"exemplo.studiocar",facebook:"exemplostudiocar",seguidores_instagram:3200,seguidores_facebook:1500,score:57,sinais:["Presença forte no Google"]}];}
+function renderResultados(avisos){$("busca-avisos").innerHTML=(avisos||[]).map(a=>`<div class="aviso">${esc(a)}</div>`).join("");
+  $("resultados").innerHTML=resultados.map((e,i)=>{const m=encodeURIComponent(mensagemPara(e));const wa=telWhats(e.telefone);
+    return `<div class="card emp"><span class="score">${e.score??"–"}</span><h3>${esc(e.nome)}</h3>
+    <div class="meta">${esc(e.fonte||"")}${e.categoria?" · "+esc(e.categoria):""}<br>
+    ${e.endereco?"📍 "+esc(e.endereco)+"<br>":""}${e.telefone?"📞 "+esc(e.telefone)+"<br>":""}${e.email?"✉️ "+esc(e.email)+"<br>":""}
+    ${e.rating!=null?"⭐ "+e.rating+" ("+(e.avaliacoes??0)+" avaliações)<br>":""}
+    ${e.instagram?"📸 @"+esc(e.instagram)+(e.seguidores_instagram!=null?" · "+Number(e.seguidores_instagram).toLocaleString("pt-BR")+" seguidores":"")+"<br>":""}
+    ${e.facebook?"👍 Facebook"+(e.seguidores_facebook!=null?" · "+Number(e.seguidores_facebook).toLocaleString("pt-BR")+" seguidores":"")+"<br>":""}
+    ${e.bio?esc(String(e.bio).slice(0,160))+"<br>":""}</div>
+    <div>${(e.sinais||[]).map(s=>`<span class="tag">${esc(s)}</span>`).join("")}</div>
+    <div class="acoes">
+      ${wa?`<a class="wa" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${m}">💬 WhatsApp</a>`:""}
+      ${e.email?`<a href="mailto:${esc(e.email)}?subject=${encodeURIComponent("Ideia para "+e.nome)}&body=${m}">✉️ E-mail</a>`:""}
+      ${e.instagram?`<a target="_blank" rel="noopener" href="https://www.instagram.com/${esc(e.instagram)}/" onclick="copiarMsg(${i})">📸 Direct (copia msg)</a>`:""}
+      ${e.facebook?`<a target="_blank" rel="noopener" href="${esc(e.facebook_url||("https://www.facebook.com/"+e.facebook))}" onclick="copiarMsg(${i})">👍 Messenger</a>`:""}
+      ${e.site?`<a target="_blank" rel="noopener" href="${esc(e.site)}">🌐 Site</a>`:""}
+      ${e.maps_url?`<a target="_blank" rel="noopener" href="${esc(e.maps_url)}">🗺️ Maps</a>`:""}
+      ${(e.instagram||e.facebook)?`<button onclick="comentaristas(${i})">👥 Seguidores e comentaristas</button>`:""}
+      <button onclick="salvarLead(${i})">➕ Cadastrar na carteira</button>
+    </div></div>`;}).join("")||'<p style="color:var(--mut)">Sem resultados ainda.</p>';}
+function copiarMsg(i){navigator.clipboard?.writeText(mensagemPara(resultados[i]));msg("app-msg","Mensagem copiada: cole no Direct/Messenger e revise antes de enviar.",true);}
+const normTxt=v=>String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/^@/,"").trim();
+const soDig=v=>String(v||"").replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,"");
+function duplicadoLocal(l){return leads.find(x=>(l.instagram&&normTxt(l.instagram)===normTxt(x.instagram))||(l.email&&normTxt(l.email)===normTxt(x.email))||(soDig(l.telefone).length>=10&&soDig(l.telefone)===soDig(x.telefone))||(normTxt(l.empresa)&&normTxt(l.empresa)===normTxt(x.empresa)&&normTxt(l.cidade)===normTxt(x.cidade)));}
+function persistirDemo(){localStorage.setItem("prospectaai_demo_leads",JSON.stringify(leads));localStorage.setItem("prospectaai_demo_eventos",JSON.stringify(eventos));}
+async function salvarLead(i,extra){const e=extra||resultados[i];
+  const lead={nome:e.nome,empresa:e.empresa||e.nome,nicho:e.nicho||$("b-nicho").value,cidade:e.cidade||$("b-cidade").value,
+    estado:e.estado||$("b-estado").value,telefone:e.telefone||"",email:e.email||"",site:e.site||"",
+    instagram:(e.instagram||"").replace(/^@/,""),facebook:e.facebook||"",endereco:e.endereco||"",origem:e.origem||e.fonte||"ProspectaAI",score:e.score||0,
+    etapa:e.etapa||"novo",observacao:e.observacao||""};
+  if(sessao.demo){const dup=duplicadoLocal(lead);
+    if(dup){eventos.unshift({id:"ev"+Date.now(),lead_id:dup.id,tipo:"duplicado",detalhe:"Nova captação reconhecida — já estava na carteira.",criado_em:new Date().toISOString()});persistirDemo();tela("crm");abrirFicha(dup.id);return msg("app-msg","Já estava na carteira — abri a ficha, sem duplicar.",true);}
+    const novo={...lead,id:"demo"+Date.now(),criado_em:new Date().toISOString()};leads.unshift(novo);
+    eventos.unshift({id:"ev"+Date.now(),lead_id:novo.id,tipo:"cadastro",detalhe:"Cadastrado na carteira — origem: "+lead.origem,criado_em:new Date().toISOString()});
+    persistirDemo();renderStats();tela("crm");abrirFicha(novo.id);return msg("app-msg","Cliente cadastrado na carteira ✓ (demonstração)",true);}
+  const d=await api("/api/dados",{method:"POST",body:JSON.stringify({acao:"lead_salvar",lead})});
+  if(!d.ok)return msg("app-msg",d.erro||"Falha ao cadastrar.");
+  await carregarLeads();tela("crm");if(d.id)abrirFicha(d.id);
+  msg("app-msg",d.duplicado?("Já estava na carteira ("+(d.motivo||"duplicado")+"), sem duplicar — ficha aberta."):"Cliente cadastrado na carteira ✓",true);}
+async function cadastrarManual(ev){ev.preventDefault();
+  await salvarLead(null,{nome:$("m-nome").value,empresa:$("m-nome").value,telefone:$("m-telefone").value,email:$("m-email").value,
+   instagram:$("m-instagram").value,nicho:$("m-nicho").value,cidade:$("m-cidade").value,estado:$("m-estado").value.toUpperCase(),
+   etapa:$("m-etapa").value,observacao:$("m-obs").value,origem:"Cadastro manual",score:0});
+  ev.target.reset();return false;}
+async function comentaristas(i){const e=resultados[i];$("modal").classList.remove("hidden");
+  $("modal-titulo").textContent="Seguidores e comentaristas — "+e.nome;
+  $("modal-corpo").innerHTML="<p>Consultando a Meta oficial...</p>";
+  if(sessao.demo){$("modal-corpo").innerHTML=`<p>📸 Seguidores Instagram: <b>${(e.seguidores_instagram??0).toLocaleString("pt-BR")}</b>${e.seguidores_facebook!=null?` · 👍 Facebook: <b>${e.seguidores_facebook.toLocaleString("pt-BR")}</b>`:""}</p>
+    <div class="aviso">Demonstração: na conta real, quem comentou publicamente aparece aqui com botão de captar pra carteira e Direct 1 a 1. Lista de seguidores a Meta não libera.</div>`;return;}
+  const d=await api("/api/conexoes",{method:"POST",body:JSON.stringify({acao:"prospeccao_comentaristas",
+    nome:e.nome,instagram:e.instagram,instagram_id:e.instagram_id,facebook:e.facebook,facebook_id:e.facebook_id})});
+  if(!d.ok){$("modal-corpo").innerHTML=`<div class="aviso">${esc(d.erro||"Não foi possível consultar.")}</div>`;return;}
+  window._comentaristas=d.comentaristas||[];window._empresaAtual=e;
+  $("modal-corpo").innerHTML=`
+    <p>${d.seguidores?.instagram!=null?"📸 Instagram: <b>"+Number(d.seguidores.instagram).toLocaleString("pt-BR")+" seguidores</b>":""}
+    ${d.seguidores?.facebook!=null?" · 👍 Facebook: <b>"+Number(d.seguidores.facebook).toLocaleString("pt-BR")+" seguidores</b>":""}</p>
+    ${(d.avisos||[]).map(a=>`<div class="aviso">${esc(a)}</div>`).join("")}
+    <h4>Quem comentou (${window._comentaristas.length})</h4>
+    ${window._comentaristas.map((c,j)=>`<div class="card" style="margin-bottom:10px"><b>${esc(c.nome)}</b>
+      <span class="tag">${esc(c.rede)}</span><span class="tag">${c.comentarios} comentário(s)</span>
+      <div class="meta" style="color:var(--mut);font-size:13px">“${esc(c.ultimo_comentario||"")}”</div>
+      <div class="acoes">
+        ${c.perfil_url?`<a target="_blank" rel="noopener" href="${esc(c.perfil_url)}">Ver perfil</a>`:""}
+        ${c.publicacao_url?`<a target="_blank" rel="noopener" href="${esc(c.publicacao_url)}">Publicação</a>`:""}
+        <button onclick="captarComentarista(${j})">➕ Captar pra carteira</button>
+        ${c.perfil_url?`<a target="_blank" rel="noopener" href="${esc(c.perfil_url)}" onclick="copiarMsgComentarista(${j})">💬 Direct (copia msg)</a>`:""}
+      </div></div>`).join("")||'<p style="color:var(--mut)">Nenhum comentarista retornado pela API oficial nesta consulta.</p>'}`;}
+function fecharModal(){$("modal").classList.add("hidden");}
+function captarComentarista(j){const c=window._comentaristas[j],e=window._empresaAtual||{};
+  salvarLead(null,{nome:c.nome,empresa:c.nome,instagram:c.rede==="Instagram"?c.usuario:"",facebook:c.rede==="Facebook"?c.usuario:"",
+    cidade:e.cidade,estado:e.estado,nicho:e.nicho,origem:"Comentário público "+c.rede+" — "+(e.nome||""),score:70});}
+function copiarMsgComentarista(j){const c=window._comentaristas[j];
+  navigator.clipboard?.writeText("Olá, "+c.nome+"! Vi seu comentário e achei que posso te ajudar. Posso te mostrar uma ideia rapidinho?");
+  msg("app-msg","Mensagem copiada: cole no Direct e revise antes de enviar.",true);}
+function renderCrm(){const q=($("crm-busca").value||"").toLowerCase(),et=$("crm-etapa").value;
+  const lista=leads.filter(l=>(!et||l.etapa===et)&&(!q||JSON.stringify(l).toLowerCase().includes(q)));
+  $("crm-vazio").classList.toggle("hidden",lista.length>0);
+  $("crm-body").innerHTML=lista.map(l=>{const m=encodeURIComponent(mensagemPara(l));const wa=telWhats(l.telefone);
+    return `<tr><td><b>${esc(l.empresa||l.nome)}</b><br><small>${esc(l.nicho||"")} ${l.cidade?"· "+esc(l.cidade)+"/"+esc(l.estado||""):""}</small></td>
+    <td>${l.telefone?"📞 "+esc(l.telefone)+"<br>":""}${l.email?"✉️ "+esc(l.email)+"<br>":""}${l.instagram?"📸 @"+esc(l.instagram):""}</td>
+    <td>${esc(l.origem||"")}</td><td>${l.score||"–"}</td>
+    <td><select onchange="mudarEtapa('${l.id}',this.value)">${ETAPAS.map(e=>`<option value="${e[0]}" ${l.etapa===e[0]?"selected":""}>${e[1]}</option>`).join("")}</select></td>
+    <td><div class="acoes" style="margin:0">${wa?`<a class="wa" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${m}">WhatsApp</a>`:""}
+    ${l.instagram?`<a target="_blank" rel="noopener" href="https://www.instagram.com/${esc(l.instagram)}/">Direct</a>`:""}
+    <button onclick="abrirFicha('${l.id}')">📋 Ficha</button><button onclick="excluirLead('${l.id}')">Excluir</button></div></td></tr>`;}).join("");}
+async function mudarEtapa(id,etapa){const l=leads.find(x=>x.id===id);const antes=l?.etapa;if(l)l.etapa=etapa;renderStats();
+  if(sessao.demo){eventos.unshift({id:"ev"+Date.now(),lead_id:id,tipo:"etapa",detalhe:"Etapa: "+antes+" → "+etapa,criado_em:new Date().toISOString()});persistirDemo();return;}
+  const d=await api("/api/dados",{method:"POST",body:JSON.stringify({acao:"lead_atualizar",id,etapa})});if(d?.graficos){graficosServidor=d.graficos;renderStats();}carregarLeads();}
+async function excluirLead(id){if(!confirm("Excluir este cliente da carteira e seu histórico?"))return;
+  leads=leads.filter(l=>l.id!==id);renderCrm();renderStats();
+  if(sessao.demo){eventos=eventos.filter(e=>e.lead_id!==id);persistirDemo();return;}
+  const d=await api("/api/dados",{method:"POST",body:JSON.stringify({acao:"lead_excluir",id})});if(d?.graficos){graficosServidor=d.graficos;renderStats();}}
+function abrirFicha(id){const l=leads.find(x=>x.id===id);if(!l)return;
+  $("modal").classList.remove("hidden");$("modal-titulo").textContent="Ficha — "+(l.empresa||l.nome);
+  const hist=eventos.filter(e=>e.lead_id===id);
+  const wa=telWhats(l.telefone),m=encodeURIComponent(mensagemPara(l));
+  $("modal-corpo").innerHTML=`<div class="formgrid">
+   <div><label>Nome/empresa</label><input id="fi-nome" value="${esc(l.empresa||l.nome||"")}"></div>
+   <div><label>Telefone/WhatsApp</label><input id="fi-telefone" value="${esc(l.telefone||"")}"></div>
+   <div><label>E-mail</label><input id="fi-email" value="${esc(l.email||"")}"></div>
+   <div><label>Instagram</label><input id="fi-instagram" value="${esc(l.instagram||"")}"></div>
+   <div><label>Nicho</label><input id="fi-nicho" value="${esc(l.nicho||"")}"></div>
+   <div><label>Cidade/UF</label><input id="fi-cidade" value="${esc(l.cidade||"")}"><input id="fi-estado" maxlength="2" value="${esc(l.estado||"")}" style="margin-top:6px"></div>
+   <div><label>Etapa</label><select id="fi-etapa">${ETAPAS.map(e=>`<option value="${e[0]}" ${l.etapa===e[0]?"selected":""}>${e[1]}</option>`).join("")}</select></div>
+   <div><label>Origem</label><input value="${esc(l.origem||"")}" disabled></div></div>
+   <div class="f"><label>Observação</label><textarea id="fi-obs" rows="3">${esc(l.observacao||"")}</textarea></div>
+   <div class="acoes"><button onclick="salvarFicha('${l.id}')">💾 Salvar ficha</button>
+   ${wa?`<a class="wa" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${m}">💬 WhatsApp</a>`:""}
+   ${l.email?`<a href="mailto:${esc(l.email)}">✉️ E-mail</a>`:""}
+   ${l.instagram?`<a target="_blank" rel="noopener" href="https://www.instagram.com/${esc(l.instagram)}/">📸 Direct</a>`:""}</div>
+   <h4>Histórico</h4><div class="f"><label>Nova anotação</label><input id="fi-nota" placeholder="Ex.: liguei, pediu retorno amanhã"></div>
+   <div class="acoes"><button onclick="adicionarNota('${l.id}')">➕ Anotar no histórico</button></div>
+   ${hist.map(e=>`<div class="card" style="margin-top:10px"><b>${esc(e.tipo)}</b> <small>${esc(String(e.criado_em||"").slice(0,16).replace("T"," "))}</small><div>${esc(e.detalhe||"")}</div></div>`).join("")||'<p style="color:var(--mut)">Sem histórico ainda.</p>'}`;}
+async function salvarFicha(id){const lead={nome:$("fi-nome").value,empresa:$("fi-nome").value,telefone:$("fi-telefone").value,email:$("fi-email").value,
+  instagram:$("fi-instagram").value.replace(/^@/,""),nicho:$("fi-nicho").value,cidade:$("fi-cidade").value,estado:$("fi-estado").value.toUpperCase()};
+  const etapa=$("fi-etapa").value,observacao=$("fi-obs").value;
+  if(sessao.demo){const l=leads.find(x=>x.id===id);Object.assign(l,lead,{etapa,observacao});
+    eventos.unshift({id:"ev"+Date.now(),lead_id:id,tipo:"edicao",detalhe:"Ficha atualizada.",criado_em:new Date().toISOString()});persistirDemo();}
+  else{const d=await api("/api/dados",{method:"POST",body:JSON.stringify({acao:"lead_atualizar",id,lead,etapa,observacao})});
+    if(!d.ok)return msg("app-msg",d.erro||"Falha ao salvar ficha.");await carregarLeads();}
+  renderCrm();renderStats();abrirFicha(id);msg("app-msg","Ficha salva ✓",true);}
+async function adicionarNota(id){const nota=$("fi-nota").value.trim();if(!nota)return msg("app-msg","Escreva a anotação.");
+  if(sessao.demo){eventos.unshift({id:"ev"+Date.now(),lead_id:id,tipo:"nota",detalhe:nota,criado_em:new Date().toISOString()});persistirDemo();}
+  else{const d=await api("/api/dados",{method:"POST",body:JSON.stringify({acao:"lead_nota",id,nota})});
+    if(!d.ok)return msg("app-msg",d.erro||"Falha ao anotar.");await carregarLeads();}
+  abrirFicha(id);msg("app-msg","Anotação registrada ✓",true);}
+function baixarCsv(nome,linhas){const csv=linhas.map(r=>r.map(v=>'"'+String(v??"").replaceAll('"','""')+'"').join(";")).join("\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"}));a.download=nome;a.click();}
+function exportarResultados(){if(!resultados.length)return msg("app-msg","Busque empresas primeiro.");
+  baixarCsv("prospectaai-empresas.csv",[["Empresa","Nicho","Cidade","UF","Telefone","E-mail","Site","Instagram","Facebook","Endereço","Avaliação","Score","Fonte"],
+   ...resultados.map(e=>[e.nome,e.nicho,e.cidade,e.estado,e.telefone,e.email,e.site,e.instagram,e.facebook,e.endereco,e.rating,e.score,e.fonte])]);}
+function exportarCrm(){if(!leads.length)return msg("app-msg","Carteira vazia.");
+  baixarCsv("prospectaai-carteira.csv",[["Lead","Nicho","Cidade","UF","Telefone","E-mail","Instagram","Origem","Score","Etapa"],
+   ...leads.map(l=>[l.empresa||l.nome,l.nicho,l.cidade,l.estado,l.telefone,l.email,l.instagram,l.origem,l.score,l.etapa])]);}
+function salvarModelo(){localStorage.setItem("prospectaai_modelo",$("modelo").value);
+  localStorage.setItem("prospectaai_oferta",$("oferta-padrao").value);$("b-oferta").value=$("oferta-padrao").value;
+  msg("app-msg","Modelo salvo neste aparelho ✓",true);}
+async function carregarAdm(){if(sessao.papel!=="adm")return;
+  const d=await api("/api/dados",{method:"POST",body:JSON.stringify({acao:"adm_resumo"})}).catch(()=>null);
+  if(d?.ok){graficosAdm=d.graficos||null;renderGraficos("adm-graf",graficosAdm||graficosLocais(),14);$("adm-usuarios").textContent=d.totais.usuarios;$("adm-leads").textContent=d.totais.leads;$("adm-buscas").textContent=d.totais.buscas;
+    $("adm-users").innerHTML=(d.usuarios||[]).map(u=>`<tr><td><b>${esc(u.nome)}</b></td><td>${esc(u.email)}</td><td>${esc(u.empresa||"")}</td><td>${esc(u.plano)}</td><td>${esc(u.criado_em||"")}</td><td>${esc(u.ultimo_login||"–")}</td></tr>`).join("")||'<tr><td colspan="6">Nenhum usuário ainda.</td></tr>';
+    $("adm-logs").innerHTML=(d.logs||[]).map(l=>`<tr><td>${esc(l.criado_em||"")}</td><td>${esc(l.acao)}</td><td>${esc(l.detalhe||"")}</td></tr>`).join("");}
+  const s=await api("/api/auth",{method:"POST",body:JSON.stringify({acao:"adm_seguranca"})}).catch(()=>null);
+  if(s?.ok)$("adm-2fa").textContent=s.totpAtivo?"ativo ✓":"inativo";}
+async function gerar2fa(){const d=await api("/api/auth",{method:"POST",body:JSON.stringify({acao:"adm_totp_gerar"})});
+  if(!d.ok)return msg("app-msg",d.erro||"Falha ao gerar 2FA.");
+  $("segredo-2fa").classList.remove("hidden");$("segredo-valor").value=d.segredo;
+  msg("app-msg","Segredo gerado: cadastre no autenticador e ative com o código.",true);}
+async function ativar2fa(ativar){const codigo=$("codigo-2fa").value.trim();
+  const d=await api("/api/auth",{method:"POST",body:JSON.stringify({acao:ativar?"adm_totp_ativar":"adm_totp_desativar",codigo})});
+  msg("app-msg",d.ok?(ativar?"2FA ativado ✓":"2FA desativado."):(d.erro||"Código inválido."),d.ok);carregarAdm();}
+try{const salva=JSON.parse(localStorage.getItem("prospectaai_sessao")||"null");
+  if(salva?.token){sessao=salva;mostrarApp();}}catch{}
+</script></body></html>
