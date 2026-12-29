@@ -189,6 +189,7 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
     <button data-tela="crm" onclick="tela('crm')">👥 Carteira de clientes</button>
     <button data-tela="conexoes" onclick="tela('conexoes')">🔌 Conexões</button>
     <button data-tela="abordagem" onclick="tela('abordagem')">💬 Abordagem</button>
+    <button data-tela="tiktok" onclick="tela('tiktok')">🎵 Tráfego TikTok</button>
     <button data-tela="assinatura" onclick="tela('assinatura')">💳 Minha assinatura</button>
     <button data-tela="adm" id="menu-adm" class="hidden" onclick="tela('adm')">🛡️ ADM</button>
     <div class="sp"></div>
@@ -291,6 +292,57 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
       </div>
     </div>
 
+
+    <div id="tela-tiktok" class="hidden">
+      <h2>🎵 Tráfego pago — TikTok Ads</h2><p class="sub">API oficial do TikTok for Business. Campanha nasce <b>pausada</b>: nada gasta sem você ativar e confirmar.</p>
+      <div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">🔌 Conectar conta de anúncios <span class="pill off" id="pill-tiktok">não conectado</span></h3>
+        <p style="color:var(--mut);font-size:14px">Precisa de app no TikTok for Business com Marketing API aprovada e a conta de anúncios autorizando o app. Token fica cifrado no servidor e nunca é exibido de volta. Nunca cole sua senha do TikTok aqui.</p>
+        <div class="formgrid">
+          <div><label>Advertiser ID (conta de anúncios)</label><input id="tt-advertiser" inputmode="numeric" placeholder="Ex.: 7123456789012345678"></div>
+          <div><label>Access Token oficial</label><input id="tt-token" type="password" placeholder="Cole o token (fica cifrado)"></div>
+        </div>
+        <details style="margin-top:10px"><summary style="cursor:pointer">Conectar pelo código de autorização (OAuth)</summary>
+          <div class="formgrid" style="margin-top:10px">
+            <div><label>App ID</label><input id="tt-app-id"></div>
+            <div><label>App Secret</label><input id="tt-app-secret" type="password"></div>
+            <div><label>Código de autorização (auth_code)</label><input id="tt-auth-code"></div>
+          </div></details>
+        <div class="acoes"><button onclick="conectarTiktok()">Salvar e testar conexão</button><button onclick="desconectarTiktok()">Desconectar</button></div>
+        <p style="font-size:13px"><a href="https://business-api.tiktok.com/portal" target="_blank" rel="noopener">TikTok for Business — portal de API ↗</a> · <a href="https://ads.tiktok.com/" target="_blank" rel="noopener">TikTok Ads Manager ↗</a></p>
+        <p style="color:var(--mut);font-size:13px" id="tt-conta-info"></p></div>
+
+      <div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">✨ ADS com IA (para quem está começando)</h3>
+        <p style="color:var(--mut);font-size:14px">Descreva a oferta e a IA monta nome, objetivo, orçamento diário, público, gancho, texto e roteiro do vídeo. Você revisa antes de criar.</p>
+        <div class="formgrid">
+          <div><label>Sua oferta *</label><input id="tt-ia-oferta" placeholder="Ex.: site com agendamento pelo WhatsApp"></div>
+          <div><label>Nicho</label><input id="tt-ia-nicho" placeholder="Ex.: estética automotiva"></div>
+          <div><label>Cidade</label><input id="tt-ia-cidade" placeholder="Ex.: Poços de Caldas"></div>
+          <div><label>Orçamento mensal (R$)</label><input id="tt-ia-mensal" inputmode="decimal" placeholder="Ex.: 600"></div>
+        </div>
+        <div class="acoes"><button onclick="adsIaTiktok()">✨ Gerar plano com IA</button></div>
+        <div id="tt-ia-plano"></div></div>
+
+      <div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">➕ Criar campanha (pausada)</h3>
+        <div class="formgrid">
+          <div><label>Nome da campanha *</label><input id="tt-nome"></div>
+          <div><label>Objetivo</label><select id="tt-objetivo">
+            <option value="trafego">Tráfego</option><option value="leads">Leads / mensagens</option>
+            <option value="alcance">Alcance</option><option value="visualizacoes">Visualizações de vídeo</option>
+            <option value="engajamento">Engajamento</option><option value="vendas">Vendas</option>
+            <option value="conversoes">Conversões no site</option></select></div>
+          <div><label>Orçamento diário (moeda da conta) *</label><input id="tt-orcamento" inputmode="decimal" placeholder="Ex.: 50"></div>
+        </div>
+        <div class="acoes"><button onclick="criarCampanhaTiktok()">Criar campanha PAUSADA</button></div>
+        <div class="aviso">Criar não gasta nada: a campanha entra pausada. Grupo de anúncios, vídeo e segmentação fina você completa no Ads Manager; ativar aqui pede confirmação de gasto. Mínimos de orçamento variam por moeda/conta.</div></div>
+
+      <div class="card" style="overflow:auto;margin-bottom:14px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <h3 style="margin:0">📊 Campanhas e métricas (30 dias)</h3>
+        <button class="btn sec small" onclick="carregarTiktok()">Atualizar</button></div>
+        <div class="kpis" id="tt-kpis" style="margin:12px 0"></div>
+        <table><thead><tr><th>Campanha</th><th>Status</th><th>Gasto</th><th>Impressões</th><th>Cliques</th><th>CTR</th><th>CPC</th><th>Conversões</th><th>Ações</th></tr></thead>
+        <tbody id="tt-campanhas"></tbody></table>
+        <p id="tt-vazio" style="color:var(--mut)">Conecte a conta para ver campanhas e métricas reais.</p></div>
+    </div>
 
     <div id="tela-assinatura" class="hidden">
       <h2>Minha assinatura</h2><p class="sub">Pague via Pix ou cartão e o acesso é liberado automaticamente por 30 dias.</p>
@@ -433,9 +485,9 @@ function mostrarApp(){$("landing").classList.add("hidden");$("auth").classList.a
   const m=localStorage.getItem("prospectaai_modelo");if(m)$("modelo").value=m;
   const o=localStorage.getItem("prospectaai_oferta");if(o){$("oferta-padrao").value=o;$("b-oferta").value=o;}
   tela("dashboard");carregarLeads();carregarConexoes();const pp=localStorage.getItem("prospectaai_plano_pendente");if(pp&&sessao.papel==="cliente"&&!sessao.demo){localStorage.removeItem("prospectaai_plano_pendente");tela("assinatura");msg("app-msg","Conta pronta! Escolha Pix ou cartão para ativar o plano "+pp.toUpperCase()+".",true);}}
-function tela(nome){for(const t of["dashboard","buscar","crm","conexoes","abordagem","assinatura","adm"])$("tela-"+t).classList.toggle("hidden",t!==nome);
+function tela(nome){for(const t of["dashboard","buscar","crm","conexoes","abordagem","tiktok","assinatura","adm"])$("tela-"+t).classList.toggle("hidden",t!==nome);
   document.querySelectorAll(".side button[data-tela]").forEach(b=>b.classList.toggle("on",b.dataset.tela===nome));
-  if(nome==="crm")renderCrm();if(nome==="adm")carregarAdm();if(nome==="dashboard")renderStats();if(nome==="assinatura")carregarAssinatura();}
+  if(nome==="crm")renderCrm();if(nome==="adm")carregarAdm();if(nome==="dashboard")renderStats();if(nome==="assinatura")carregarAssinatura();if(nome==="tiktok")carregarTiktok();}
 function renderStats(){$("st-leads").textContent=leads.length;
   $("st-contatados").textContent=leads.filter(l=>!["novo","perdido"].includes(l.etapa)).length;
   $("st-fechados").textContent=leads.filter(l=>l.etapa==="fechado").length;renderGraficosDashboard();}
@@ -675,6 +727,84 @@ async function gerar2fa(){const d=await api("/api/auth",{method:"POST",body:JSON
 async function ativar2fa(ativar){const codigo=$("codigo-2fa").value.trim();
   const d=await api("/api/auth",{method:"POST",body:JSON.stringify({acao:ativar?"adm_totp_ativar":"adm_totp_desativar",codigo})});
   msg("app-msg",d.ok?(ativar?"2FA ativado ✓":"2FA desativado."):(d.erro||"Código inválido."),d.ok);carregarAdm();}
+
+
+// ===== Tráfego pago TikTok Ads (API oficial) =====
+let ttCampanhas=[],ttMetricas={};
+const fmtMoeda=v=>"R$ "+Number(v||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
+async function carregarTiktok(){
+  if(sessao.demo){$("pill-tiktok").textContent="demonstração";$("tt-vazio").textContent="Na demonstração não conectamos conta real. Crie a conta para ligar seu TikTok Ads.";return;}
+  const d=await api("/api/tiktok").catch(()=>null);const st=d?.status;
+  const pill=$("pill-tiktok");
+  pill.textContent=st?.conectado?"CONECTADO ✓":(st?.configurado?"configurado, teste falhou":"não conectado");
+  pill.className="pill "+(st?.conectado?"on":"off");
+  $("tt-conta-info").textContent=st?.conectado?("Conta: "+(st.conta_nome||st.advertiser_id)+(st.moeda?" · "+st.moeda:"")+(st.fuso?" · "+st.fuso:"")):(st?.erro||"");
+  if(st?.advertiser_id&&!$("tt-advertiser").value)$("tt-advertiser").value=st.advertiser_id;
+  if(!st?.conectado)return;
+  const [lista,met]=await Promise.all([
+    api("/api/tiktok",{method:"POST",body:JSON.stringify({acao:"listar"})}),
+    api("/api/tiktok",{method:"POST",body:JSON.stringify({acao:"metricas",dias:30})})]);
+  ttCampanhas=lista?.campanhas||[];ttMetricas={};
+  for(const l of met?.linhas||[])ttMetricas[l.id]=l;
+  const t=met?.total||{gasto:0,impressoes:0,cliques:0,conversoes:0};
+  $("tt-kpis").innerHTML=[["Gasto 30d",fmtMoeda(t.gasto)],["Impressões",t.impressoes.toLocaleString("pt-BR")],
+    ["Cliques",t.cliques.toLocaleString("pt-BR")],["Conversões",t.conversoes]].map(x=>`<div class="kpi"><b>${esc(x[1])}</b><span>${esc(x[0])}</span></div>`).join("");
+  $("tt-vazio").classList.toggle("hidden",ttCampanhas.length>0);
+  if(!ttCampanhas.length)$("tt-vazio").textContent="Nenhuma campanha ainda. Gere o plano com IA acima e crie a primeira (pausada).";
+  $("tt-campanhas").innerHTML=ttCampanhas.map(c=>{const m=ttMetricas[c.id]||{};
+    return `<tr><td><b>${esc(c.nome)}</b><br><small>${esc(c.objetivo)}</small></td>
+    <td><span class="pill ${c.status==="ATIVA"?"on":"off"}">${esc(c.status)}</span></td>
+    <td>${fmtMoeda(m.gasto)}</td><td>${(m.impressoes||0).toLocaleString("pt-BR")}</td>
+    <td>${(m.cliques||0).toLocaleString("pt-BR")}</td><td>${m.ctr?Number(m.ctr).toFixed(2)+"%":"–"}</td>
+    <td>${m.cpc?fmtMoeda(m.cpc):"–"}</td><td>${m.conversoes||0}</td>
+    <td><div class="acoes">${c.status==="ATIVA"
+      ?`<button onclick="statusTiktok('${esc(c.id)}','pausar')">Pausar</button>`
+      :`<button onclick="statusTiktok('${esc(c.id)}','ativar')">Ativar</button>`}
+      <button onclick="statusTiktok('${esc(c.id)}','excluir')">Excluir</button></div></td></tr>`;}).join("");
+}
+async function conectarTiktok(){
+  if(sessao.demo)return msg("app-msg","Na demonstração não salvamos token. Crie a conta para conectar.");
+  const corpo={acao:"conectar",advertiser_id:$("tt-advertiser").value.trim(),token:$("tt-token").value.trim(),
+    app_id:$("tt-app-id").value.trim(),app_secret:$("tt-app-secret").value.trim(),auth_code:$("tt-auth-code").value.trim()};
+  const d=await api("/api/tiktok",{method:"POST",body:JSON.stringify(corpo)});
+  msg("app-msg",d.ok?"TikTok Ads CONECTADO ✓":""+(d.erro||"Falha ao conectar."),d.ok);
+  if(d.ok){$("tt-token").value="";$("tt-app-secret").value="";$("tt-auth-code").value="";}
+  carregarTiktok();
+}
+async function desconectarTiktok(){
+  if(sessao.demo||!confirm("Desconectar o TikTok Ads?"))return;
+  const d=await api("/api/tiktok",{method:"POST",body:JSON.stringify({acao:"desconectar"})});
+  msg("app-msg",d.ok?"TikTok Ads desconectado.":(d.erro||"Falha."),d.ok);carregarTiktok();
+}
+async function adsIaTiktok(){
+  const corpo={acao:"ads_ia",oferta:$("tt-ia-oferta").value,nicho:$("tt-ia-nicho").value,
+    cidade:$("tt-ia-cidade").value,orcamento_mensal:$("tt-ia-mensal").value};
+  const d=sessao.demo?null:await api("/api/tiktok",{method:"POST",body:JSON.stringify(corpo)});
+  if(!d?.ok)return msg("app-msg",d?.erro||"Não consegui gerar o plano.");
+  const p=d.plano;
+  $("tt-nome").value=p.nome;$("tt-objetivo").value=p.objetivo;$("tt-orcamento").value=p.orcamento_dia;
+  $("tt-ia-plano").innerHTML=`<div class="aviso"><b>Plano gerado — revise antes de criar:</b><br>
+    🎯 Público: ${esc(p.publico)}<br>🎬 Gancho: ${esc(p.gancho)}<br>✍️ Texto: ${esc(p.texto)}<br>
+    🔘 CTA: ${esc(p.cta)}<br>📹 Roteiro: ${p.roteiro.map(esc).join(" → ")}<br><small>${esc(d.aviso)}</small></div>`;
+  msg("app-msg","Plano preenchido no formulário abaixo ✓ Revise e crie pausada.",true);
+}
+async function criarCampanhaTiktok(){
+  if(sessao.demo)return msg("app-msg","Na demonstração não criamos campanha real.");
+  if(!confirm("Criar a campanha PAUSADA no TikTok Ads? Não gasta nada até você ativar."))return;
+  const d=await api("/api/tiktok",{method:"POST",body:JSON.stringify({acao:"criar_campanha",
+    nome:$("tt-nome").value,objetivo:$("tt-objetivo").value,orcamento_dia:$("tt-orcamento").value})});
+  msg("app-msg",d.ok?("Campanha criada PAUSADA ✓ "+(d.aviso||"")):(d.erro||"Falha ao criar."),d.ok);
+  if(d.ok)carregarTiktok();
+}
+async function statusTiktok(id,acaoStatus){
+  let confirmacao=false;
+  if(acaoStatus==="ativar"){confirmacao=confirm("ATIVAR gasta dinheiro de verdade no TikTok Ads. Confirma o gasto?");if(!confirmacao)return;}
+  if(acaoStatus==="excluir"&&!confirm("Excluir esta campanha no TikTok Ads?"))return;
+  const d=await api("/api/tiktok",{method:"POST",body:JSON.stringify({acao:"status",campaign_id:id,
+    acao_status:acaoStatus,confirmacao_gasto:confirmacao})});
+  msg("app-msg",d.ok?("Campanha "+d.status.toLowerCase()+" ✓"):(d.erro||"Falha."),d.ok);
+  if(d.ok)carregarTiktok();
+}
 
 // ===== Assinatura / pagamentos automáticos =====
 const fmtBRL=c=>"R$ "+(Number(c||0)/100).toLocaleString("pt-BR",{minimumFractionDigits:2});
