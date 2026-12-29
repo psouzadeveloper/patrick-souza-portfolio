@@ -1036,7 +1036,7 @@ img,video{max-width:100%}
 <section class="admpage" id="adm-campanhas">
  <div class="grid">
  <div class="card"><h3>Meta Ads — plataforma</h3><p id="admMetaStatus" class="mut">Não conectado</p><button class="btn2" onclick="admConectarAds('Meta')">Conectar conta Meta</button></div>
- <div class="card"><h3>Google Ads — plataforma</h3><p id="admGoogleStatus" class="mut">Não conectado</p><button class="btn2" onclick="admConectarAds('Google')">Conectar conta Google</button></div>
+ <div class="card"><h3>Google Ads — plataforma</h3><p id="admGoogleStatus" class="mut">Verificando conexão…</p><button class="btn2" onclick="vtAbrirGoogleForm()">Conectar conta Google</button></div>
  </div>
  <div class="grid" id="admCampKpis" style="margin-top:18px"></div>
  <div class="card" style="margin-top:18px"><h3>Campanhas de todos os clientes</h3>
@@ -2345,7 +2345,7 @@ function admLpSalvar(){vtSet('vendetudo_adm_landing',{objetivo:$('admLpObjetivo'
 function admRenderExtra(){
  var ads=vtGet('vendetudo_adm_ads',{});
  if($('admMetaStatus'))$('admMetaStatus').innerHTML=ads.Meta?' <b>Conectado</b> — conta da plataforma':'Não conectado';
- if($('admGoogleStatus'))$('admGoogleStatus').innerHTML=ads.Google?' <b>Conectado</b> — conta da plataforma':'Não conectado';
+ if($('admGoogleStatus'))$('admGoogleStatus').innerHTML=window._vtGoogleStatusHtml||'Verificando conexão…';
  if($('admFluxos'))$('admFluxos').innerHTML=fluxosVT.map(function(f){return '<p><span class="code">'+esc(f[0])+'</span><br><span class="mut">'+esc(f[1])+'</span></p>';}).join('');
  if($('admLeads')){var origens={};leadsVT.forEach(function(l){origens[l[1]]=(origens[l[1]]||0)+1;});
  $('admLeadKpis').innerHTML='<div class="card"><p class="mut">Leads na plataforma</p><div class="kpi">'+leadsVT.length+'</div></div>'+Object.keys(origens).map(function(o){return '<div class="card"><p class="mut">'+esc(o)+'</p><div class="kpi">'+origens[o]+'</div></div>';}).join('');
@@ -3092,6 +3092,12 @@ document.addEventListener('click',function(ev){
 /* ===== Correções ADM 28/12: conexões reais, prospecção IA, landing captura, loja/agenda, PDV foto, white label, integrações, backup Telegram ===== */
 function vtConnApi(metodo,body){return fetch('/api/conexoes',{method:metodo,headers:{'content-type':'application/json',authorization:'Bearer '+vtApiToken()},body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().catch(function(){return{ok:false,erro:'Resposta inválida'};});}).catch(function(){return{ok:false,erro:'Backend indisponível — entre pelo link Cloudflare com sessão ADM.'};});}
 var VT_SERVICOS={meta_ads:['Meta Ads','Conta de anúncios (act_...)','Token de acesso Meta'],google_ads:['Google Ads','Customer ID','OAuth Google'],meta_api:['API Meta (automação)','Página/Instagram ID','Token Meta'],ecommerce:['E-commerce','Loja/conta','Chave/token'],marketplaces:['Marketplaces','Conta','Chave/token'],open_finance:['Open Finance','Instituição/conta','Chave/token'],api_rest:['API REST','Nome da API','Chave/token'],mcp:['MCP','Servidor MCP','Chave/token'],telegram:['Backup Telegram (1h)','Chat ID','Bot token']};
+function vtGoogleStatusCache(){
+ var cache=null;try{cache=JSON.parse(localStorage.getItem('vendetudo_google_status')||'null');}catch(e){}
+ if(cache&&cache.html){window._vtGoogleStatusHtml=cache.html;
+  var gs=document.getElementById('admGoogleStatus');if(gs)gs.innerHTML=cache.html;
+  var el=document.getElementById('connStatus_google_ads');if(el)el.innerHTML='Status: '+cache.html;}
+}
 function vtGoogleForm(alvo){
  var el=document.getElementById(alvo);if(!el)return;
  var redirect=location.origin+'/api/conexoes';
@@ -3107,7 +3113,7 @@ function vtGoogleForm(alvo){
  +'<label>Refresh token (salvo cifrado, nunca exibido)</label><input type="password" id="connRefresh_google_ads" autocomplete="off" placeholder="Cole aqui">'
  +'<p><button class="btn2" onclick="vtGoogleSalvarRefresh()">Salvar e testar conexão</button></p></details>'
  +'<p class="mut" id="connStatus_google_ads">Status: verificando…</p></div>';
- vtConnStatus();
+ vtGoogleStatusCache();vtConnStatus();
 }
 function vtFmtCustomer(inp){var d=inp.value.replace(/\D/g,'').slice(0,10);inp.value=d.length>6?d.slice(0,3)+'-'+d.slice(3,6)+'-'+d.slice(6):d.length>3?d.slice(0,3)+'-'+d.slice(3):d;}
 function vtCopiarRedirect(){var t=document.getElementById('vtGoogleRedirect').textContent;if(navigator.clipboard)navigator.clipboard.writeText(t).then(function(){toast('URI copiada ✅');});else toast(t);}
@@ -3142,13 +3148,71 @@ function vtGoogleSalvarRefresh(){
  vtConnApi('POST',Object.assign({acao:'google_salvar',refresh_token:rt},d)).then(function(r){
   toast(r.ok?'Google Ads conectado e testado ✅':('Não conectou: '+(r.erro||'confira os dados')));vtConnStatus();});
 }
-function vtGoogleRetorno(){
- var q=new URLSearchParams(location.search);if(!q.has('google_ads'))return;
- var msg=q.get('msg')||'';
- setTimeout(function(){toast(q.get('google_ads')==='ok'?('✅ '+msg):('Google Ads: '+msg));vtInjetarConexoes();vtConnStatus();},600);
- q.delete('google_ads');q.delete('msg');
- history.replaceState(null,'',location.pathname+(q.toString()?'?'+q.toString():'')+location.hash);
+function vtGoogleBanner(estado,msg){
+ var sec=document.getElementById('adm-campanhas');if(!sec)return;
+ var b=document.getElementById('vtGoogleRetornoBanner');
+ if(!b){b=document.createElement('div');b.id='vtGoogleRetornoBanner';sec.insertBefore(b,sec.firstChild);}
+ var ok=estado==='ok',aviso=estado==='aviso';
+ b.className=ok?'okbox':(aviso?'warn':'errorbox');
+ b.style.display='block';b.style.marginBottom='16px';
+ b.innerHTML='<b>'+(ok?'✅ Google Ads CONECTADO':aviso?'⚠️ Google autorizado — falta um passo':'❌ Google Ads não conectou')+'</b><br>'
+  +esc(msg||(ok?'Conexão salva e testada no backend.':aviso?'Confira o formulário abaixo e clique em Testar conexão.':'Tente Conectar com Google de novo no formulário abaixo.'))
+  +'<br><span class="mut">O status abaixo vem do backend e continua aqui ao recarregar a página.</span> '
+  +'<button type="button" class="btn2 mini" onclick="vtGoogleBannerFechar()">Fechar aviso</button>';
 }
+function vtGoogleBannerFechar(){var b=document.getElementById('vtGoogleRetornoBanner');if(b)b.style.display='none';
+ try{sessionStorage.removeItem('vendetudo_google_retorno');}catch(e){}}
+function vtAbrirGoogleForm(){
+ vtInjetarConexoes();
+ var el=document.getElementById('vtConnGoogleAds');
+ if(el)el.scrollIntoView({behavior:'smooth',block:'start'});
+ vtConnStatus();
+}
+function vtAbrirAdmTrafego(estado,msg){
+ if(typeof secSessaoAdmValida==='function'&&secSessaoAdmValida()){
+  enterAdm();
+  var btn=document.querySelector('#admTabs button[onclick*="campanhas"]');
+  admGo('campanhas',btn);
+  vtInjetarConexoes();
+  if(estado)vtGoogleBanner(estado,msg);
+  vtConnStatus();
+  setTimeout(vtAbrirGoogleForm,350);
+  return true;
+ }
+ // Sem sessão ADM válida: pede login e guarda o aviso p/ mostrar após entrar
+ try{sessionStorage.setItem('vendetudo_google_retorno',JSON.stringify({estado:estado,msg:msg}));}catch(e){}
+ if(typeof showAdmLogin==='function')showAdmLogin();
+ toast(estado==='ok'?'✅ Google Ads conectado. Entre no ADM para ver o status.':'Google Ads: '+(msg||'entre no ADM e tente de novo.'));
+ return false;
+}
+function vtGoogleRetorno(){
+ var q=new URLSearchParams(location.search);
+ if(q.has('google_ads')){
+  var estado=q.get('google_ads')==='ok'?'ok':(q.get('google_ads')==='aviso'?'aviso':'erro');
+  var msg=q.get('msg')||'';
+  q.delete('google_ads');q.delete('msg');
+  history.replaceState(null,'',location.pathname+(q.toString()?'?'+q.toString():'')+location.hash);
+  try{sessionStorage.setItem('vendetudo_google_retorno',JSON.stringify({estado:estado,msg:msg}));}catch(e){}
+  vtAbrirAdmTrafego(estado,msg);
+  toast(estado==='ok'?('✅ '+(msg||'Google Ads conectado')):('Google Ads: '+(msg||'não conectou')));
+  return;
+ }
+ // Refresh depois do retorno: banner continua (status real vem do backend)
+ var salvo=null;try{salvo=JSON.parse(sessionStorage.getItem('vendetudo_google_retorno')||'null');}catch(e){}
+ if(salvo&&salvo.estado&&typeof secSessaoAdmValida==='function'&&secSessaoAdmValida()){
+  vtInjetarConexoes();vtGoogleBanner(salvo.estado,salvo.msg);vtConnStatus();
+ }
+}
+/* Ao entrar no ADM / abrir Tráfego: injeta formulários e busca status real */
+var _vtEnterAdm=window.enterAdm;
+if(typeof _vtEnterAdm==='function'){window.enterAdm=function(){_vtEnterAdm();
+ var salvo=null;try{salvo=JSON.parse(sessionStorage.getItem('vendetudo_google_retorno')||'null');}catch(e){}
+ if(salvo&&salvo.estado){var btn=document.querySelector('#admTabs button[onclick*="campanhas"]');admGo('campanhas',btn);vtInjetarConexoes();vtGoogleBanner(salvo.estado,salvo.msg);}
+ else vtInjetarConexoes();
+ vtConnStatus();};}
+var _vtAdmGo=window.admGo;
+if(typeof _vtAdmGo==='function'){window.admGo=function(pagina,btn){_vtAdmGo(pagina,btn);
+ if(pagina==='campanhas'||pagina==='automacao'||pagina==='infra'){vtInjetarConexoes();vtConnStatus();}};}
 function vtConnForm(servico,alvo){
  if(servico==='google_ads')return vtGoogleForm(alvo);
  var s=VT_SERVICOS[servico];var el=document.getElementById(alvo);if(!el)return;
@@ -3161,15 +3225,33 @@ function vtConnForm(servico,alvo){
  +'<p class="mut" id="connStatus_'+servico+'">Status: verificando…</p></div>';
  vtConnStatus();
 }
-function vtConnStatus(){vtConnApi('GET').then(function(d){if(!d.ok)return;(d.conexoes||[]).forEach(function(c){
- if(c.servico==='google_ads'){var ci=document.getElementById('connConta_google_ads');if(ci&&!ci.value&&c.customer_id)ci.value=c.customer_id;var li=document.getElementById('connLogin_google_ads');if(li&&!li.value&&c.login_customer_id)li.value=c.login_customer_id;}var el=document.getElementById('connStatus_'+c.servico);if(el)el.innerHTML='Status: '+(c.conectado?'<b style="color:#059669">Conectado e testado</b> '+esc(c.conta||''):c.configurado?'Configurado'+(c.conta?' ('+esc(c.conta)+')':'')+', teste falhou: '+esc(c.erro||''):'Não conectado');});});}
+function vtConnStatus(){vtConnApi('GET').then(function(d){
+ if(!d.ok){var erro='Não foi possível ler o status: '+esc(d.erro||'sessão expirada — saia e entre no ADM de novo.');
+  document.querySelectorAll('[id^="connStatus_"]').forEach(function(el){el.innerHTML='Status: <b style="color:#991B1B">'+erro+'</b>';});
+  window._vtGoogleStatusHtml='<b style="color:#991B1B">'+erro+'</b>';
+  var gs=document.getElementById('admGoogleStatus');if(gs)gs.innerHTML=window._vtGoogleStatusHtml;
+  return;}
+ (d.conexoes||[]).forEach(function(c){
+ if(c.servico==='google_ads'){var ci=document.getElementById('connConta_google_ads');if(ci&&!ci.value&&c.customer_id)ci.value=c.customer_id;var li=document.getElementById('connLogin_google_ads');if(li&&!li.value&&c.login_customer_id)li.value=c.login_customer_id;}var quando=c.testado_em?(' · testado em '+esc(new Date(c.testado_em).toLocaleString('pt-BR'))):'';
+ var html=c.conectado?'<b style="color:#059669">✅ CONECTADO e testado</b>'+(c.conta?' — conta '+esc(c.conta):'')+quando
+  :c.configurado?'<b style="color:#92400E">Autorizado/configurado, teste falhou:</b> '+esc(c.erro||'clique em Testar conexão')+quando
+  :'Não conectado';
+ var el=document.getElementById('connStatus_'+c.servico);if(el)el.innerHTML='Status: '+html;
+ if(c.servico==='google_ads'){window._vtGoogleStatusHtml=html;var gs=document.getElementById('admGoogleStatus');if(gs)gs.innerHTML=html;
+  try{if(c.conectado||c.configurado)localStorage.setItem('vendetudo_google_status',JSON.stringify({html:html,quando:Date.now()}));
+      else localStorage.removeItem('vendetudo_google_status');}catch(e){}}
+ });});}
 function vtConnSalvar(servico){
  var body={servico:servico,conta:(document.getElementById('connConta_'+servico)||{}).value||'',token:(document.getElementById('connToken_'+servico)||{}).value||'',chat_id:(document.getElementById('connChat_'+servico)||{}).value||'',url:(document.getElementById('connUrl_'+servico)||{}).value||''};
  if(servico==='telegram'&&!body.chat_id)body.chat_id=body.conta;
  toast('Testando conexão…');
  vtConnApi('POST',body).then(function(d){toast(d.ok?'Conectado e testado ✅':('Não conectou: '+(d.erro||'confira a credencial')));vtConnStatus();});
 }
-function vtConnDesconectar(servico){vtConnApi('POST',{acao:'desconectar',servico:servico}).then(function(){toast('Desconectado');vtConnStatus();});}
+function vtConnDesconectar(servico){vtConnApi('POST',{acao:'desconectar',servico:servico}).then(function(){
+ if(servico==='google_ads'){try{localStorage.removeItem('vendetudo_google_status');sessionStorage.removeItem('vendetudo_google_retorno');}catch(e){}
+  window._vtGoogleStatusHtml='Não conectado';var gs=document.getElementById('admGoogleStatus');if(gs)gs.innerHTML='Não conectado';
+  var b=document.getElementById('vtGoogleRetornoBanner');if(b)b.style.display='none';}
+ toast('Desconectado');vtConnStatus();});}
 /* 1) ADM Ads + API Meta automação + integrações + backup: injeta formulários */
 function vtInjetarConexoes(){
  var traf=document.getElementById('adm-trafego')||document.querySelector('#admMetaStatus');
