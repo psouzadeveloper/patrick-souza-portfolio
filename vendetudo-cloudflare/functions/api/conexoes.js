@@ -44,17 +44,29 @@ async function testar(servico, cfg) {
     return { ok: false, erro: "Credencial salva. Informe a URL do endpoint para testar de verdade." };
   } catch { return { ok: false, erro: "Falha de rede ao testar." }; }
 }
-async function backupTelegram(env, sessao) {
+async function backupTelegram(env, sessao, snapshot) {
   const cfg = await lerCfg(env, sessao, "telegram");
-  if (!cfg?.token || !cfg?.chat_id) return { ok: false, erro: "Telegram não configurado (bot token + chat id)." };
+  if (!cfg?.token || !cfg?.chat_id) return { ok: false, erro: "Telegram não conectado. Conecte bot token + chat id em ADM → Infraestrutura → Backup Telegram." };
   let resumo = "Backup VendeTudo " + new Date().toISOString();
   try { const n = await env.DB.prepare("SELECT COUNT(*) c FROM negocios").first();
         const u = await env.DB.prepare("SELECT COUNT(*) c FROM usuarios").first();
         resumo += `\nNegócios: ${n?.c ?? "?"} · Usuários: ${u?.c ?? "?"}`; } catch {}
-  try { const r = await fetch(`https://api.telegram.org/bot${cfg.token}/sendMessage`, { method: "POST",
-    headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: cfg.chat_id, text: resumo }) });
-  const d = await r.json().catch(() => ({}));
-  return d.ok ? { ok: true } : { ok: false, erro: d.description || "Telegram recusou o envio." };
+  try {
+    let r, d;
+    if (snapshot && snapshot.length <= 900000) {
+      const form = new FormData();
+      form.append("chat_id", cfg.chat_id);
+      form.append("caption", resumo);
+      form.append("document", new Blob([snapshot], { type: "application/json" }),
+        "backup-vendetudo-" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + ".json");
+      r = await fetch(`https://api.telegram.org/bot${cfg.token}/sendDocument`, { method: "POST", body: form });
+    } else {
+      r = await fetch(`https://api.telegram.org/bot${cfg.token}/sendMessage`, { method: "POST",
+        headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: cfg.chat_id, text: resumo }) });
+    }
+    d = await r.json().catch(() => ({}));
+    return d.ok ? { ok: true, message_id: d.result?.message_id || null }
+                : { ok: false, erro: d.description || "Telegram recusou o envio. Confira bot token, chat id e se você mandou /start pro bot." };
   } catch { return { ok: false, erro: "Falha de rede ao enviar backup." }; }
 }
 export async function onRequestGet({ request, env }) {
@@ -82,8 +94,7 @@ export async function onRequestPost({ request, env }) {
   if (!env.VENDETUDO_KV || !env.SESSION_SECRET) return json({ ok: false, erro: "Backend sem KV/SESSION_SECRET." }, 503);
   const b = await request.json().catch(() => ({}));
   if (b.acao === "backup_telegram") {
-    if (sessao.papel !== "adm") return json({ ok: false, erro: "Só ADM." }, 403);
-    const r = await backupTelegram(env, sessao);
+    const r = await backupTelegram(env, sessao, typeof b.snapshot === "string" ? b.snapshot : null);
     await log(env, sessao.id, "backup_telegram", ipDe(request), r.ok ? "ok" : r.erro);
     return json(r, r.ok ? 200 : 400);
   }
