@@ -220,7 +220,7 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
         <div class="card graf-card graf-dia"><h3>📍 Por cidade</h3><p class="gsub">Cidades com mais clientes captados (top 8).</p><div id="graf-cidade"></div></div>
       </div>
       <div class="card"><h3 style="margin-top:0">Próximo passo</h3>
-        <p style="color:var(--mut)">1) Conecte Google Places e Meta em <b>Conexões</b>. 2) Busque por cidade + nicho. 3) Cadastre na carteira e aborde 1 a 1 no WhatsApp.</p>
+        <p style="color:var(--mut)">1) Google Places e Meta são configurados pelo ADM e valem para todos. 2) Busque por cidade + nicho. 3) Cadastre na carteira e aborde 1 a 1 no WhatsApp.</p>
         <button class="btn" onclick="tela('buscar')">🔎 Buscar empresas agora</button></div>
     </div>
 
@@ -271,18 +271,19 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
     </div>
 
     <div id="tela-conexoes" class="hidden">
-      <h2>Conexões</h2><p class="sub">Chaves ficam cifradas no servidor e nunca são exibidas de volta.</p>
+      <h2>Conexões</h2><p class="sub">APIs globais configuradas pelo ADM: valem para todos os clientes, ficam cifradas no servidor e nunca são exibidas.</p>
+      <div class="aviso cliente-only">Você não precisa cadastrar chave: o ADM conecta uma vez e você usa direto na busca.</div>
       <div class="empresas" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
         <div class="card"><h3 style="margin-top:0">🗺️ Google Places <span class="pill off" id="pill-google_places">não conectado</span></h3>
-          <p style="color:var(--mut);font-size:14px">Chave da Places API (New) do Google Cloud (com faturamento ativo; há franquia mensal).</p>
-          <div class="f"><label>Chave da API</label><input id="cx-google_places" type="password" placeholder="Cole a chave (fica cifrada)"></div>
-          <div class="acoes"><button onclick="salvarConexao('google_places')">Salvar e testar</button><button onclick="desconectar('google_places')">Desconectar</button></div>
-          <p style="font-size:13px"><a href="https://console.cloud.google.com/apis/library/places-backend.googleapis.com" target="_blank" rel="noopener">Ativar Places API (New) ↗</a> · <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Criar chave ↗</a></p></div>
+          <p style="color:var(--mut);font-size:14px">Chave global da Places API (New) do Google Cloud (com faturamento ativo; há franquia mensal).</p>
+          <div class="f adm-only"><label>Chave da API</label><input id="cx-google_places" type="password" placeholder="Cole a chave (fica cifrada)"></div>
+          <div class="acoes adm-only"><button onclick="salvarConexao('google_places')">Salvar e testar</button><button onclick="desconectar('google_places')">Desconectar</button></div>
+          <p class="adm-only" style="font-size:13px"><a href="https://console.cloud.google.com/apis/library/places-backend.googleapis.com" target="_blank" rel="noopener">Ativar Places API (New) ↗</a> · <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Criar chave ↗</a></p></div>
         <div class="card"><h3 style="margin-top:0">📸 Meta (Instagram/Facebook) <span class="pill off" id="pill-meta_api">não conectado</span></h3>
-          <p style="color:var(--mut);font-size:14px">Token oficial com <code>instagram_basic</code>, <code>instagram_manage_comments</code>, <code>pages_read_engagement</code>, <code>pages_read_user_content</code>.</p>
-          <div class="f"><label>Token Meta</label><input id="cx-meta_api" type="password" placeholder="Cole o token (fica cifrado)"></div>
-          <div class="acoes"><button onclick="salvarConexao('meta_api')">Salvar e testar</button><button onclick="desconectar('meta_api')">Desconectar</button></div>
-          <p style="font-size:13px"><a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener">Graph API Explorer ↗</a> · <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener">Meus apps Meta ↗</a></p></div>
+          <p style="color:var(--mut);font-size:14px">Token global oficial com <code>instagram_basic</code>, <code>instagram_manage_comments</code>, <code>pages_read_engagement</code>, <code>pages_read_user_content</code>.</p>
+          <div class="f adm-only"><label>Token Meta</label><input id="cx-meta_api" type="password" placeholder="Cole o token (fica cifrado)"></div>
+          <div class="acoes adm-only"><button onclick="salvarConexao('meta_api')">Salvar e testar</button><button onclick="desconectar('meta_api')">Desconectar</button></div>
+          <p class="adm-only" style="font-size:13px"><a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener">Graph API Explorer ↗</a> · <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener">Meus apps Meta ↗</a></p></div>
       </div>
       <div class="aviso">Limite honesto da Meta: não existe lista de seguidores nem busca aberta de empresas na API oficial. Entregamos contas conectadas, Instagram profissional por @ exato, quantidade de seguidores e nomes públicos de quem comentou (quando a API libera). Seguidor vira lead quando interage ou entra por captura opt-in.</div>
     </div>
@@ -300,20 +301,21 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
 
     <div id="tela-tiktok" class="hidden">
       <h2>🎵 Tráfego pago — TikTok Ads</h2><p class="sub">API oficial do TikTok for Business. Campanha nasce <b>pausada</b>: nada gasta sem você ativar e confirmar.</p>
-      <div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">🔌 Conectar conta de anúncios <span class="pill off" id="pill-tiktok">não conectado</span></h3>
-        <p style="color:var(--mut);font-size:14px">Precisa de app no TikTok for Business com Marketing API aprovada e a conta de anúncios autorizando o app. Token fica cifrado no servidor e nunca é exibido de volta. Nunca cole sua senha do TikTok aqui.</p>
-        <div class="formgrid">
+      <div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">🔌 Conta global de anúncios <span class="pill off" id="pill-tiktok">não conectado</span></h3>
+        <p class="adm-only" style="color:var(--mut);font-size:14px">Configuração global do ADM: precisa de app no TikTok for Business com Marketing API aprovada e a conta de anúncios autorizando o app. Token fica cifrado, vale para todos os clientes e nunca é exibido de volta. Nunca cole sua senha do TikTok aqui.</p>
+        <p class="cliente-only" style="color:var(--mut);font-size:14px">Conta configurada pelo ADM e válida para todos os clientes. Você usa sem ver token nem Advertiser ID.</p>
+        <div class="formgrid adm-only">
           <div><label>Advertiser ID (conta de anúncios)</label><input id="tt-advertiser" inputmode="numeric" placeholder="Ex.: 7123456789012345678"></div>
           <div><label>Access Token oficial</label><input id="tt-token" type="password" placeholder="Cole o token (fica cifrado)"></div>
         </div>
-        <details style="margin-top:10px"><summary style="cursor:pointer">Conectar pelo código de autorização (OAuth)</summary>
+        <details class="adm-only" style="margin-top:10px"><summary style="cursor:pointer">Conectar pelo código de autorização (OAuth)</summary>
           <div class="formgrid" style="margin-top:10px">
             <div><label>App ID</label><input id="tt-app-id"></div>
             <div><label>App Secret</label><input id="tt-app-secret" type="password"></div>
             <div><label>Código de autorização (auth_code)</label><input id="tt-auth-code"></div>
           </div></details>
-        <div class="acoes"><button onclick="conectarTiktok()">Salvar e testar conexão</button><button onclick="desconectarTiktok()">Desconectar</button></div>
-        <p style="font-size:13px"><a href="https://business-api.tiktok.com/portal" target="_blank" rel="noopener">TikTok for Business — portal de API ↗</a> · <a href="https://ads.tiktok.com/" target="_blank" rel="noopener">TikTok Ads Manager ↗</a></p>
+        <div class="acoes adm-only"><button onclick="conectarTiktok()">Salvar e testar conexão</button><button onclick="desconectarTiktok()">Desconectar</button></div>
+        <p class="adm-only" style="font-size:13px"><a href="https://business-api.tiktok.com/portal" target="_blank" rel="noopener">TikTok for Business — portal de API ↗</a> · <a href="https://ads.tiktok.com/" target="_blank" rel="noopener">TikTok Ads Manager ↗</a></p>
         <p style="color:var(--mut);font-size:13px" id="tt-conta-info"></p></div>
 
       <div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">✨ ADS com IA (para quem está começando)</h3>
@@ -346,7 +348,7 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
         <div class="kpis" id="tt-kpis" style="margin:12px 0"></div>
         <table><thead><tr><th>Campanha</th><th>Status</th><th>Gasto</th><th>Impressões</th><th>Cliques</th><th>CTR</th><th>CPC</th><th>Conversões</th><th>Ações</th></tr></thead>
         <tbody id="tt-campanhas"></tbody></table>
-        <p id="tt-vazio" style="color:var(--mut)">Conecte a conta para ver campanhas e métricas reais.</p></div>
+        <p id="tt-vazio" style="color:var(--mut)">Aguardando o ADM conectar a conta global para ver campanhas e métricas reais.</p></div>
     </div>
 
     <div id="tela-assinatura" class="hidden">
@@ -581,6 +583,9 @@ async function enviarRedefinir(ev){ev.preventDefault();const f=ev.target;const s
     else msg("auth-msg",d?.erro||"Link inválido ou expirado. Peça um novo em Esqueci minha senha.");}
   finally{resetarTurnstile("redefinir");}
   return false;}
+function aplicarPapelApis(){const adm=sessao?.papel==="adm";
+  document.querySelectorAll(".adm-only").forEach(e=>e.classList.toggle("hidden",!adm));
+  document.querySelectorAll(".cliente-only").forEach(e=>e.classList.toggle("hidden",adm));}
 function entrar(d){sessao={token:d.token,papel:d.papel,usuario:d.usuario||{}};localStorage.setItem("prospectaai_sessao",JSON.stringify(sessao));mostrarApp();}
 function sair(){sessao=null;desafio2fa=null;acessoLiberado=null;pararPollAssinatura();localStorage.removeItem("prospectaai_sessao");voltarLanding();}
 function aplicarAcesso(liberado){acessoLiberado=liberado;
@@ -596,7 +601,7 @@ async function verificarAcesso(){
 async function mostrarApp(){$("landing").classList.add("hidden");$("auth").classList.add("hidden");$("app").classList.remove("hidden");
   $("papel-label").textContent=sessao.papel==="adm"?"Administrador":"Cliente";
   $("quem").textContent=(sessao.usuario?.nome||"")+(sessao.usuario?.email?" · "+sessao.usuario.email:"");
-  $("menu-adm").classList.toggle("hidden",sessao.papel!=="adm");
+  $("menu-adm").classList.toggle("hidden",sessao.papel!=="adm");aplicarPapelApis();
   $("m-etapa").innerHTML=ETAPAS.map(e=>`<option value="${e[0]}">${e[1]}</option>`).join("");$("crm-etapa").innerHTML='<option value="">Todas</option>'+ETAPAS.map(e=>`<option value="${e[0]}">${e[1]}</option>`).join("");
   const m=localStorage.getItem("prospectaai_modelo");if(m)$("modelo").value=m;
   const o=localStorage.getItem("prospectaai_oferta");if(o){$("oferta-padrao").value=o;$("b-oferta").value=o;}
@@ -660,7 +665,7 @@ function renderGraficos(prefixo,g,periodo){if(!$(prefixo+"-dia"))return;g=g||gra
 function renderGraficosDashboard(){renderGraficos("graf",graficosServidor||graficosLocais(),$("graf-periodo")?.value);}
 async function carregarLeads(){
   const d=await api("/api/dados").catch(()=>null);if(d?.ok){leads=d.leads||[];eventos=d.eventos||[];graficosServidor=d.graficos||null;renderStats();if(!$("tela-crm").classList.contains("hidden"))renderCrm();}}
-async function carregarConexoes(){
+async function carregarConexoes(){aplicarPapelApis();
   const d=await api("/api/conexoes").catch(()=>null);if(!d?.ok)return;
   let ativas=0;for(const c of d.conexoes||[]){const p=$("pill-"+c.servico);if(!p)continue;
     p.textContent=c.conectado?"CONECTADO ✓":(c.configurado?"configurado, teste falhou":"não conectado");
@@ -669,9 +674,9 @@ async function carregarConexoes(){
 async function salvarConexao(sv){
   const token=$("cx-"+sv).value.trim();
   const d=await api("/api/conexoes",{method:"POST",body:JSON.stringify({acao:"salvar",servico:sv,token})});
-  msg("app-msg",d.ok?"Conectado ✓ Status salvo no servidor.":(d.erro||"Falha ao conectar."),d.ok);
+  msg("app-msg",d.ok?"API global conectada ✓ Vale para todos os clientes.":(d.erro||"Falha ao conectar."),d.ok);
   if(d.ok)$("cx-"+sv).value="";carregarConexoes();}
-async function desconectar(sv){if(!confirm("Desconectar esta integração?"))return;
+async function desconectar(sv){if(!confirm("Desconectar esta API global para todos os clientes?"))return;
   const d=await api("/api/conexoes",{method:"POST",body:JSON.stringify({acao:"desconectar",servico:sv})});
   msg("app-msg",d.ok?"Desconectado.":(d.erro||"Falha."),d.ok);carregarConexoes();}
 function mensagemPara(e){const oferta=$("b-oferta").value.trim()||$("oferta-padrao").value.trim()||"uma forma de captar mais clientes pelo WhatsApp";
@@ -885,12 +890,12 @@ async function ativar2fa(ativar){const codigo=$("codigo-2fa").value.trim();
 // ===== Tráfego pago TikTok Ads (API oficial) =====
 let ttCampanhas=[],ttMetricas={};
 const fmtMoeda=v=>"R$ "+Number(v||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});
-async function carregarTiktok(){
+async function carregarTiktok(){aplicarPapelApis();
   const d=await api("/api/tiktok").catch(()=>null);const st=d?.status;
   const pill=$("pill-tiktok");
   pill.textContent=st?.conectado?"CONECTADO ✓":(st?.configurado?"configurado, teste falhou":"não conectado");
   pill.className="pill "+(st?.conectado?"on":"off");
-  $("tt-conta-info").textContent=st?.conectado?("Conta: "+(st.conta_nome||st.advertiser_id)+(st.moeda?" · "+st.moeda:"")+(st.fuso?" · "+st.fuso:"")):(st?.erro||"");
+  $("tt-conta-info").textContent=st?.conectado?(sessao?.papel==="adm"?("Conta global: "+(st.conta_nome||st.advertiser_id)+(st.moeda?" · "+st.moeda:"")+(st.fuso?" · "+st.fuso:"")):"API global ativa para sua conta ✓"):(sessao?.papel==="adm"?(st?.erro||""):"Aguardando configuração do ADM.");
   if(st?.advertiser_id&&!$("tt-advertiser").value)$("tt-advertiser").value=st.advertiser_id;
   if(!st?.conectado)return;
   const [lista,met]=await Promise.all([
@@ -918,12 +923,12 @@ async function conectarTiktok(){
   const corpo={acao:"conectar",advertiser_id:$("tt-advertiser").value.trim(),token:$("tt-token").value.trim(),
     app_id:$("tt-app-id").value.trim(),app_secret:$("tt-app-secret").value.trim(),auth_code:$("tt-auth-code").value.trim()};
   const d=await api("/api/tiktok",{method:"POST",body:JSON.stringify(corpo)});
-  msg("app-msg",d.ok?"TikTok Ads CONECTADO ✓":""+(d.erro||"Falha ao conectar."),d.ok);
+  msg("app-msg",d.ok?"TikTok Ads global CONECTADO ✓ Vale para todos os clientes.":""+(d.erro||"Falha ao conectar."),d.ok);
   if(d.ok){$("tt-token").value="";$("tt-app-secret").value="";$("tt-auth-code").value="";}
   carregarTiktok();
 }
 async function desconectarTiktok(){
-  if(!confirm("Desconectar o TikTok Ads?"))return;
+  if(!confirm("Desconectar o TikTok Ads global para todos os clientes?"))return;
   const d=await api("/api/tiktok",{method:"POST",body:JSON.stringify({acao:"desconectar"})});
   msg("app-msg",d.ok?"TikTok Ads desconectado.":(d.erro||"Falha."),d.ok);carregarTiktok();
 }
