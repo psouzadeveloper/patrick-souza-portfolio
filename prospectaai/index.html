@@ -136,11 +136,12 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
     </div>
     <h2 style="margin:38px 0 0">Planos</h2>
     <div class="planos">
-      <div class="card"><h3>Start</h3><div class="preco">R$ 49<small>/mês</small></div><p style="color:var(--mut)">Busca Google + CRM + abordagem WhatsApp.</p><button class="btn sec" onclick="abrirAuth('cadastro')">Começar</button></div>
-      <div class="card" style="border:2px solid var(--violeta)"><h3>Pro ⭐</h3><div class="preco">R$ 99<small>/mês</small></div><p style="color:var(--mut)">Google + Instagram/Facebook + comentaristas + exportação.</p><button class="btn" onclick="abrirAuth('cadastro')">Começar</button></div>
-      <div class="card"><h3>Premium</h3><div class="preco">R$ 199<small>/mês</small></div><p style="color:var(--mut)">Tudo do Pro + mais buscas e equipe.</p><button class="btn sec" onclick="abrirAuth('cadastro')">Começar</button></div>
+      <div class="card"><h3>Start</h3><div class="preco">R$ 49<small>/mês</small></div><p style="color:var(--mut)">Busca Google + CRM + abordagem WhatsApp.</p><button class="btn sec" onclick="assinarPlano('start')">Assinar agora</button></div>
+      <div class="card" style="border:2px solid var(--violeta)"><h3>Pro ⭐</h3><div class="preco">R$ 99<small>/mês</small></div><p style="color:var(--mut)">Google + Instagram/Facebook + comentaristas + exportação.</p><button class="btn" onclick="assinarPlano('pro')">Assinar agora</button></div>
+      <div class="card"><h3>Premium</h3><div class="preco">R$ 199<small>/mês</small></div><p style="color:var(--mut)">Tudo do Pro + mais buscas e equipe.</p><button class="btn sec" onclick="assinarPlano('premium')">Assinar agora</button></div>
     </div>
-    <p style="color:var(--mut);font-size:13px;margin-top:26px">ProspectaAI usa APIs oficiais (Google Places e Meta). Não extraímos lista de seguidores nem contatos de grupos: só dados públicos da empresa e de quem interage publicamente, com abordagem individual.</p>
+    <p style="color:var(--mut);font-size:13px;margin-top:14px">💳 Pagamento automático via Pix ou cartão: pagou, o acesso ao plano é liberado na hora por 30 dias.</p>
+    <p style="color:var(--mut);font-size:13px;margin-top:10px">ProspectaAI usa APIs oficiais (Google Places e Meta). Não extraímos lista de seguidores nem contatos de grupos: só dados públicos da empresa e de quem interage publicamente, com abordagem individual.</p>
   </div>
 </section>
 
@@ -188,6 +189,7 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
     <button data-tela="crm" onclick="tela('crm')">👥 Carteira de clientes</button>
     <button data-tela="conexoes" onclick="tela('conexoes')">🔌 Conexões</button>
     <button data-tela="abordagem" onclick="tela('abordagem')">💬 Abordagem</button>
+    <button data-tela="assinatura" onclick="tela('assinatura')">💳 Minha assinatura</button>
     <button data-tela="adm" id="menu-adm" class="hidden" onclick="tela('adm')">🛡️ ADM</button>
     <div class="sp"></div>
     <div class="quem" id="quem"></div>
@@ -289,6 +291,17 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
       </div>
     </div>
 
+
+    <div id="tela-assinatura" class="hidden">
+      <h2>Minha assinatura</h2><p class="sub">Pague via Pix ou cartão e o acesso é liberado automaticamente por 30 dias.</p>
+      <div class="card" id="assinatura-atual" style="margin-bottom:14px"><p style="color:var(--mut);margin:0">Carregando sua assinatura...</p></div>
+      <div class="planos" id="assinatura-planos" style="margin:0 0 14px"></div>
+      <div class="card hidden" id="checkout-box" style="margin-bottom:14px"></div>
+      <div class="card" style="overflow:auto"><h3 style="margin-top:0">Histórico de pagamentos</h3>
+        <table><thead><tr><th>Data</th><th>Plano</th><th>Valor</th><th>Método</th><th>Status</th><th></th></tr></thead>
+        <tbody id="assinatura-historico"></tbody></table></div>
+    </div>
+
     <div id="tela-adm" class="hidden">
       <h2>ADM</h2><p class="sub">Usuários, totais e segurança do ProspectaAI.</p>
       <div class="stats">
@@ -306,6 +319,57 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
       </div>
       <div class="card" style="overflow:auto;margin-bottom:14px"><h3 style="margin-top:0">Usuários</h3>
         <table><thead><tr><th>Nome</th><th>E-mail</th><th>Empresa</th><th>Plano</th><th>Cadastro</th><th>Último login</th></tr></thead><tbody id="adm-users"></tbody></table></div>
+
+      <h3 style="margin:22px 0 4px">💰 Vendas e assinantes</h3>
+      <p class="sub">Checkout automático Pix/cartão: pagou, o webhook libera o plano por 30 dias.</p>
+      <div class="stats">
+        <div class="card stat"><b id="adm-receita-mes">–</b><span>Receita do mês</span></div>
+        <div class="card stat"><b id="adm-receita-total">–</b><span>Receita total</span></div>
+        <div class="card stat"><b id="adm-assinantes-ativos">–</b><span>Assinantes ativos</span></div>
+        <div class="card stat"><b id="adm-pag-pendentes">–</b><span>Pagamentos pendentes</span></div>
+      </div>
+      <div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">⚙️ Gateway de pagamento</h3>
+        <p style="color:var(--mut);font-size:14px">Credenciais ficam cifradas no servidor e nunca são exibidas de volta. Campo vazio mantém o que já está salvo. Sem gateway ativo, o checkout fica desligado.</p>
+        <div class="formgrid">
+          <div><label>Gateway ativo</label><select id="pag-gateway">
+            <option value="">— desligado —</option><option value="mercadopago">Mercado Pago (Pix + cartão)</option>
+            <option value="asaas">Asaas (Pix + cartão)</option><option value="infinitepay">InfinitePay (Pix + cartão)</option>
+            <option value="efi">Efí (Pix)</option><option value="paypal">PayPal (cartão)</option>
+            <option value="simulado">Simulado (teste, sem dinheiro real)</option></select></div>
+          <div><label>Preço Start (R$/mês)</label><input id="pag-preco-start" inputmode="decimal"></div>
+          <div><label>Preço Pro (R$/mês)</label><input id="pag-preco-pro" inputmode="decimal"></div>
+          <div><label>Preço Premium (R$/mês)</label><input id="pag-preco-premium" inputmode="decimal"></div>
+        </div>
+        <div class="formgrid" style="margin-top:10px">
+          <div><label>Mercado Pago — Access Token</label><input id="pag-mp-token" type="password" placeholder="APP_USR-..."></div>
+          <div><label>Mercado Pago — Webhook Secret</label><input id="pag-mp-secret" type="password"></div>
+          <div><label>Asaas — Chave de API</label><input id="pag-asaas-key" type="password" placeholder="$aact_..."></div>
+          <div><label>Asaas — Token do webhook</label><input id="pag-asaas-token" type="password"></div>
+          <div><label>InfinitePay — handle ($usuario)</label><input id="pag-ip-handle" placeholder="seuhandle"></div>
+          <div><label>Efí — Client ID</label><input id="pag-efi-id" type="password"></div>
+          <div><label>Efí — Client Secret</label><input id="pag-efi-secret" type="password"></div>
+          <div><label>Efí — Chave Pix</label><input id="pag-efi-pix"></div>
+          <div><label>PayPal — Client ID</label><input id="pag-pp-id" type="password"></div>
+          <div><label>PayPal — Client Secret</label><input id="pag-pp-secret" type="password"></div>
+          <div><label>PayPal — Webhook ID</label><input id="pag-pp-webhook"></div>
+          <div><label><input type="checkbox" id="pag-modo-teste"> Permitir simulação de pagamento (teste)</label></div>
+        </div>
+        <div class="acoes"><button onclick="salvarGateway()">💾 Salvar gateway e preços</button></div>
+        <p style="color:var(--mut);font-size:13px" id="pag-webhooks"></p>
+      </div>
+      <div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">🎁 Liberar / revogar plano manualmente</h3>
+        <div class="formgrid">
+          <div><label>E-mail do cliente (com conta)</label><input id="pag-lib-email" type="email"></div>
+          <div><label>Plano</label><select id="pag-lib-plano"><option value="start">Start</option><option value="pro">Pro</option><option value="premium">Premium</option></select></div>
+        </div>
+        <div class="acoes"><button onclick="liberarPlanoManual()">Liberar 30 dias</button><button onclick="revogarPlanoManual()">Revogar acesso</button></div>
+      </div>
+      <div class="card" style="overflow:auto;margin-bottom:14px"><h3 style="margin-top:0">Assinantes</h3>
+        <table><thead><tr><th>Cliente</th><th>Plano</th><th>Status</th><th>Gateway</th><th>Início</th><th>Vence</th></tr></thead>
+        <tbody id="adm-assinantes"></tbody></table></div>
+      <div class="card" style="overflow:auto;margin-bottom:14px"><h3 style="margin-top:0">Pagamentos recentes</h3>
+        <table><thead><tr><th>Data</th><th>Cliente</th><th>Plano</th><th>Valor</th><th>Método</th><th>Gateway</th><th>Status</th></tr></thead>
+        <tbody id="adm-pagamentos"></tbody></table></div>
       <div class="card"><h3 style="margin-top:0">Segurança (2FA)</h3>
         <p style="color:var(--mut);font-size:14px">Gere o segredo, cadastre no app autenticador e ative com o código de 6 dígitos.</p>
         <div class="acoes"><button onclick="gerar2fa()">Gerar segredo 2FA</button></div>
@@ -368,10 +432,10 @@ function mostrarApp(){$("landing").classList.add("hidden");$("auth").classList.a
   $("m-etapa").innerHTML=ETAPAS.map(e=>`<option value="${e[0]}">${e[1]}</option>`).join("");$("crm-etapa").innerHTML='<option value="">Todas</option>'+ETAPAS.map(e=>`<option value="${e[0]}">${e[1]}</option>`).join("");
   const m=localStorage.getItem("prospectaai_modelo");if(m)$("modelo").value=m;
   const o=localStorage.getItem("prospectaai_oferta");if(o){$("oferta-padrao").value=o;$("b-oferta").value=o;}
-  tela("dashboard");carregarLeads();carregarConexoes();}
-function tela(nome){for(const t of["dashboard","buscar","crm","conexoes","abordagem","adm"])$("tela-"+t).classList.toggle("hidden",t!==nome);
+  tela("dashboard");carregarLeads();carregarConexoes();const pp=localStorage.getItem("prospectaai_plano_pendente");if(pp&&sessao.papel==="cliente"&&!sessao.demo){localStorage.removeItem("prospectaai_plano_pendente");tela("assinatura");msg("app-msg","Conta pronta! Escolha Pix ou cartão para ativar o plano "+pp.toUpperCase()+".",true);}}
+function tela(nome){for(const t of["dashboard","buscar","crm","conexoes","abordagem","assinatura","adm"])$("tela-"+t).classList.toggle("hidden",t!==nome);
   document.querySelectorAll(".side button[data-tela]").forEach(b=>b.classList.toggle("on",b.dataset.tela===nome));
-  if(nome==="crm")renderCrm();if(nome==="adm")carregarAdm();if(nome==="dashboard")renderStats();}
+  if(nome==="crm")renderCrm();if(nome==="adm")carregarAdm();if(nome==="dashboard")renderStats();if(nome==="assinatura")carregarAssinatura();}
 function renderStats(){$("st-leads").textContent=leads.length;
   $("st-contatados").textContent=leads.filter(l=>!["novo","perdido"].includes(l.etapa)).length;
   $("st-fechados").textContent=leads.filter(l=>l.etapa==="fechado").length;renderGraficosDashboard();}
@@ -602,7 +666,7 @@ async function carregarAdm(){if(sessao.papel!=="adm")return;
   if(d?.ok){graficosAdm=d.graficos||null;renderGraficos("adm-graf",graficosAdm||graficosLocais(),14);$("adm-usuarios").textContent=d.totais.usuarios;$("adm-leads").textContent=d.totais.leads;$("adm-buscas").textContent=d.totais.buscas;
     $("adm-users").innerHTML=(d.usuarios||[]).map(u=>`<tr><td><b>${esc(u.nome)}</b></td><td>${esc(u.email)}</td><td>${esc(u.empresa||"")}</td><td>${esc(u.plano)}</td><td>${esc(u.criado_em||"")}</td><td>${esc(u.ultimo_login||"–")}</td></tr>`).join("")||'<tr><td colspan="6">Nenhum usuário ainda.</td></tr>';
     $("adm-logs").innerHTML=(d.logs||[]).map(l=>`<tr><td>${esc(l.criado_em||"")}</td><td>${esc(l.acao)}</td><td>${esc(l.detalhe||"")}</td></tr>`).join("");}
-  const s=await api("/api/auth",{method:"POST",body:JSON.stringify({acao:"adm_seguranca"})}).catch(()=>null);
+  carregarVendasAdm();const s=await api("/api/auth",{method:"POST",body:JSON.stringify({acao:"adm_seguranca"})}).catch(()=>null);
   if(s?.ok)$("adm-2fa").textContent=s.totpAtivo?"ativo ✓":"inativo";}
 async function gerar2fa(){const d=await api("/api/auth",{method:"POST",body:JSON.stringify({acao:"adm_totp_gerar"})});
   if(!d.ok)return msg("app-msg",d.erro||"Falha ao gerar 2FA.");
@@ -611,6 +675,100 @@ async function gerar2fa(){const d=await api("/api/auth",{method:"POST",body:JSON
 async function ativar2fa(ativar){const codigo=$("codigo-2fa").value.trim();
   const d=await api("/api/auth",{method:"POST",body:JSON.stringify({acao:ativar?"adm_totp_ativar":"adm_totp_desativar",codigo})});
   msg("app-msg",d.ok?(ativar?"2FA ativado ✓":"2FA desativado."):(d.erro||"Código inválido."),d.ok);carregarAdm();}
+
+// ===== Assinatura / pagamentos automáticos =====
+const fmtBRL=c=>"R$ "+(Number(c||0)/100).toLocaleString("pt-BR",{minimumFractionDigits:2});
+const fmtData=v=>v?String(v).slice(0,10).split("-").reverse().join("/"):"–";
+let assinaturaInfo=null;
+function assinarPlano(plano){
+  if(sessao&&sessao.papel==="cliente"&&!sessao.demo){tela("assinatura");return;}
+  localStorage.setItem("prospectaai_plano_pendente",plano);abrirAuth("cadastro");
+  msg("auth-msg","Crie sua conta grátis: em seguida você paga o plano "+plano.toUpperCase()+" via Pix ou cartão e o acesso libera na hora.",true);}
+async function carregarAssinatura(){
+  if(sessao.demo){$("assinatura-atual").innerHTML='<b>Demonstração</b><p style="color:var(--mut)">Na conta real, aqui aparece seu plano, vencimento e o pagamento via Pix/cartão com liberação automática.</p>';
+    $("assinatura-planos").innerHTML="";$("assinatura-historico").innerHTML='<tr><td colspan="6">Sem pagamentos na demonstração.</td></tr>';return;}
+  const d=await api("/api/pagamentos",{method:"POST",body:JSON.stringify({acao:"minha_assinatura"})}).catch(()=>null);
+  if(!d?.ok){$("assinatura-atual").innerHTML='<p style="color:var(--mut)">Não foi possível carregar. Atualize a página.</p>';return;}
+  assinaturaInfo=d;const a=d.assinatura;
+  $("assinatura-atual").innerHTML=d.ativa
+    ?`<b>✅ Plano ${esc((a.plano||"").toUpperCase())} ativo</b> até <b>${fmtData(a.fim)}</b>${a.cancelamento_agendado?' <span class="tag">cancelamento agendado</span>':""}
+      <p style="color:var(--mut)">Renove quando quiser: cada pagamento soma +30 dias. ${a.cancelamento_agendado?"":""}</p>
+      <div class="acoes">${a.cancelamento_agendado?"":'<button onclick="cancelarAssinatura()">Cancelar renovação</button>'}</div>`
+    :`<b>Você está no plano gratuito (trial).</b><p style="color:var(--mut)">Escolha um plano abaixo e pague via Pix ou cartão: a liberação é automática, sem esperar aprovação.</p>`;
+  const gw=d.gateway_ativo,metodos=(d.metodos&&d.metodos[gw])||[];
+  $("assinatura-planos").innerHTML=Object.entries(d.planos||{}).map(([k,p])=>`
+    <div class="card" ${k==="pro"?'style="border:2px solid var(--violeta)"':""}><h3>${esc(p.nome)}${k==="pro"?" ⭐":""}</h3>
+    <div class="preco">${fmtBRL(p.preco_centavos)}<small>/30 dias</small></div>
+    <div class="acoes">
+      ${metodos.includes("pix")?`<button onclick="pagarPlano('${k}','pix')">⚡ Pagar com Pix</button>`:""}
+      ${metodos.includes("cartao")?`<button onclick="pagarPlano('${k}','cartao')">💳 Pagar com cartão</button>`:""}
+      ${!metodos.length?'<span style="color:var(--mut)">Pagamento em configuração pelo ADM.</span>':""}
+    </div></div>`).join("");
+  const rot={pendente:"⏳ pendente",pago:"✅ pago",recusado:"❌ recusado",expirado:"⌛ expirado",reembolsado:"↩️ reembolsado"};
+  $("assinatura-historico").innerHTML=(d.pagamentos||[]).map(p=>`<tr><td>${fmtData(p.pago_em||p.criado_em)}</td>
+    <td>${esc((p.plano||"").toUpperCase())}</td><td>${fmtBRL(p.valor_centavos)}</td><td>${esc(p.metodo||"")}</td>
+    <td>${rot[p.status]||esc(p.status)}</td>
+    <td>${p.status==="pendente"&&p.checkout_url?`<a target="_blank" rel="noopener" href="${esc(p.checkout_url)}">Pagar</a>`:""}</td></tr>`).join("")
+    ||'<tr><td colspan="6">Nenhum pagamento ainda.</td></tr>';}
+async function pagarPlano(plano,metodo){
+  const box=$("checkout-box");box.classList.remove("hidden");box.innerHTML="<p>Gerando checkout seguro...</p>";
+  const d=await api("/api/pagamentos",{method:"POST",body:JSON.stringify({acao:"checkout",plano,metodo})}).catch(()=>null);
+  if(!d?.ok){box.innerHTML='<div class="aviso">'+esc(d?.erro||"Falha ao gerar checkout.")+"</div>";return;}
+  box.innerHTML=`<h3 style="margin-top:0">${d.simulado?"🧪 Checkout simulado (teste)":"Checkout"} — ${esc(plano.toUpperCase())} · ${fmtBRL(d.valor_centavos)}</h3>
+    ${d.pix_qr_base64?`<img alt="QR Code Pix" style="width:220px;max-width:100%" src="data:image/png;base64,${d.pix_qr_base64}">`:""}
+    ${d.pix_copia_cola?`<div class="f"><label>Pix copia e cola</label><input readonly value="${esc(d.pix_copia_cola)}" onclick="this.select()"></div>
+      <div class="acoes"><button onclick="navigator.clipboard?.writeText('${esc(d.pix_copia_cola)}');msg('app-msg','Pix copiado ✓',true)">Copiar Pix</button></div>`:""}
+    ${d.checkout_url?`<div class="acoes"><a class="wa" target="_blank" rel="noopener" href="${esc(d.checkout_url)}">🔒 Abrir pagamento seguro</a></div>`:""}
+    ${d.simulado?`<div class="acoes"><button onclick="simularPago('${d.pagamento_id}')">✅ Simular pagamento aprovado</button></div>`:""}
+    <p style="color:var(--mut);font-size:13px">Assim que o pagamento for confirmado, o plano é liberado automaticamente. Volte a esta tela para ver o status.</p>`;
+  if(d.checkout_url&&!d.pix_copia_cola)window.open(d.checkout_url,"_blank","noopener");}
+async function simularPago(id){const d=await api("/api/pagamentos",{method:"POST",body:JSON.stringify({acao:"simular_pago",pagamento_id:id})});
+  msg("app-msg",d.ok?"Pagamento simulado aprovado: plano liberado ✓":(d.erro||"Falha na simulação."),d.ok);carregarAssinatura();}
+async function cancelarAssinatura(){if(!confirm("Cancelar a renovação? O acesso continua até o vencimento."))return;
+  const d=await api("/api/pagamentos",{method:"POST",body:JSON.stringify({acao:"cancelar"})});
+  msg("app-msg",d.mensagem||d.erro||"Pronto.",d.ok);carregarAssinatura();}
+// ===== ADM: vendas, assinantes e gateway =====
+async function carregarVendasAdm(){
+  const d=await api("/api/pagamentos",{method:"POST",body:JSON.stringify({acao:"adm_vendas"})}).catch(()=>null);
+  if(!d?.ok)return;const t=d.totais||{};
+  $("adm-receita-mes").textContent=fmtBRL(t.receita_mes);$("adm-receita-total").textContent=fmtBRL(t.receita_total);
+  $("adm-assinantes-ativos").textContent=t.assinantes_ativos??0;$("adm-pag-pendentes").textContent=t.pendentes??0;
+  $("adm-assinantes").innerHTML=(d.assinantes||[]).map(a=>`<tr><td><b>${esc(a.nome||"")}</b><br><small>${esc(a.email||"")}</small></td>
+    <td>${esc((a.plano||"").toUpperCase())}</td><td>${a.status==="ativa"?"✅ ativa":"⛔ "+esc(a.status)}${a.cancelamento_agendado?" (cancela no fim)":""}</td>
+    <td>${esc(a.gateway||"")}</td><td>${fmtData(a.inicio)}</td><td>${fmtData(a.fim)}</td></tr>`).join("")
+    ||'<tr><td colspan="6">Nenhum assinante ainda. Configure o gateway abaixo e divulgue os planos.</td></tr>';
+  const rot={pendente:"⏳ pendente",pago:"✅ pago",recusado:"❌ recusado",expirado:"⌛ expirado",reembolsado:"↩️ reembolsado"};
+  $("adm-pagamentos").innerHTML=(d.pagamentos||[]).map(p=>`<tr><td>${fmtData(p.pago_em||p.criado_em)}</td>
+    <td><b>${esc(p.nome||"")}</b><br><small>${esc(p.email||"")}</small></td><td>${esc((p.plano||"").toUpperCase())}</td>
+    <td>${fmtBRL(p.valor_centavos)}</td><td>${esc(p.metodo||"")}</td><td>${esc(p.gateway||"")}</td>
+    <td>${rot[p.status]||esc(p.status)}</td></tr>`).join("")||'<tr><td colspan="7">Nenhum pagamento ainda.</td></tr>';
+  const c=await api("/api/pagamentos",{method:"POST",body:JSON.stringify({acao:"adm_config_get"})}).catch(()=>null);
+  if(c?.ok){$("pag-gateway").value=c.gateway_ativo||"";$("pag-modo-teste").checked=!!c.modo_teste;
+    for(const p of["start","pro","premium"])$("pag-preco-"+p).value=((c.precos||{})[p]/100||"").toString().replace(".",",");
+    $("pag-ip-handle").value=c.campos?.infinitepay?.handle||"";$("pag-efi-pix").value=c.campos?.efi?.pix_key||"";
+    $("pag-pp-webhook").value=c.campos?.paypal?.webhook_id||"";
+    $("pag-webhooks").innerHTML="URLs de webhook (cole no painel do gateway):<br>"+
+      Object.entries(c.webhooks||{}).map(([g,u])=>esc(g)+": <code>"+esc(u)+"</code>").join("<br>");}}
+async function salvarGateway(){
+  const preco=id=>Math.round(parseFloat(String($(id).value).replace(".","").replace(",","."))*100)||0;
+  const body={acao:"adm_config_salvar",gateway_ativo:$("pag-gateway").value,modo_teste:$("pag-modo-teste").checked,
+    precos:{start:preco("pag-preco-start"),pro:preco("pag-preco-pro"),premium:preco("pag-preco-premium")},
+    mercadopago:{access_token:$("pag-mp-token").value,webhook_secret:$("pag-mp-secret").value},
+    asaas:{api_key:$("pag-asaas-key").value,webhook_token:$("pag-asaas-token").value},
+    infinitepay:{handle:$("pag-ip-handle").value.replace(/^@/,"")},
+    efi:{client_id:$("pag-efi-id").value,client_secret:$("pag-efi-secret").value,pix_key:$("pag-efi-pix").value},
+    paypal:{client_id:$("pag-pp-id").value,client_secret:$("pag-pp-secret").value,webhook_id:$("pag-pp-webhook").value}};
+  const d=await api("/api/pagamentos",{method:"POST",body:JSON.stringify(body)});
+  msg("app-msg",d.ok?"Gateway salvo ✓ Ativo: "+(d.gateway_ativo||"nenhum"):(d.erro||"Falha ao salvar."),d.ok);
+  if(d.ok)carregarVendasAdm();}
+async function liberarPlanoManual(){const d=await api("/api/pagamentos",{method:"POST",
+  body:JSON.stringify({acao:"adm_liberar",email:$("pag-lib-email").value,plano:$("pag-lib-plano").value})});
+  msg("app-msg",d.ok?"Plano liberado por 30 dias ✓":(d.erro||"Falha."),d.ok);if(d.ok)carregarVendasAdm();}
+async function revogarPlanoManual(){if(!confirm("Revogar o acesso pago deste cliente agora?"))return;
+  const d=await api("/api/pagamentos",{method:"POST",
+  body:JSON.stringify({acao:"adm_revogar",email:$("pag-lib-email").value})});
+  msg("app-msg",d.ok?"Acesso revogado.":(d.erro||"Falha."),d.ok);if(d.ok)carregarVendasAdm();}
+
 try{const salva=JSON.parse(localStorage.getItem("prospectaai_sessao")||"null");
   if(salva?.token){sessao=salva;mostrarApp();}}catch{}
 </script></body></html>
