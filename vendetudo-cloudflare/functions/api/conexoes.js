@@ -20,6 +20,11 @@ const statusDe = (s, cfg) => ({ servico: s, conectado: !!(cfg && cfg.testado_ok)
   customer_id: s === "google_ads" && cfg ? fmtCustomer(cfg.customer_id) : undefined,
   login_customer_id: s === "google_ads" && cfg ? fmtCustomer(cfg.login_customer_id) : undefined,
   oauth_configurado: s === "google_ads" ? !!(cfg && cfg.client_id && cfg.client_secret && cfg.refresh_token) : undefined,
+  client_id: s === "google_ads" && cfg ? (cfg.client_id || "") : undefined,
+  tem_client_secret: s === "google_ads" ? !!(cfg && cfg.client_secret) : undefined,
+  client_secret_len: s === "google_ads" && cfg?.client_secret ? String(cfg.client_secret).length : undefined,
+  client_secret_gocspx: s === "google_ads" && cfg?.client_secret ? String(cfg.client_secret).startsWith("GOCSPX-") : undefined,
+  credencial_em: s === "google_ads" ? (cfg?.credencial_em || null) : undefined,
   testado_em: cfg?.testado_em || null, erro: cfg?.erro || null });
 
 // ===== Google Ads OAuth real (sem access token manual: expira em ~1h) =====
@@ -35,12 +40,33 @@ function validarCustomerId(valor, rotulo) {
   if (d.length !== 10) return { erro: `${rotulo} inválido: são 10 dígitos no formato XXX-XXX-XXXX (o ID no topo da conta Google Ads). Você informou ${d.length} dígito(s).` };
   return { id: d };
 }
-function erroOAuthGoogle(d, status) {
+// Cola do Google Cloud costuma vir com aspas, quebra de linha ou espaço no meio:
+// ID/Secret/refresh não têm espaço — remove tudo isso. Mascarado (••••/***) é recusado.
+function limparCredencialGoogle(v, max = 600) {
+  let t = String(v ?? "").replace(/[\u200B-\u200D\uFEFF]/g, "").trim();
+  for (let i = 0; i < 3 && t.length >= 2; i++) {
+    const a = t[0], b = t[t.length - 1];
+    if ((a === '"' && b === '"') || (a === "'" && b === "'") || (a === "`" && b === "`")) t = t.slice(1, -1).trim(); else break;
+  }
+  return t.replace(/\s+/g, "").slice(0, max);
+}
+const credencialMascarada = (v) => /[•●*…]/.test(String(v ?? "")) || /^(x{4,}|\.{4,})$/i.test(limparCredencialGoogle(v));
+function diagCredencial(cfg, origemSecret) {
+  // Diagnóstico sem vazar segredo: só ID mascarado, tamanho e formato do secret.
+  const id = String(cfg?.client_id || "");
+  const idMasc = id ? id.slice(0, 8) + "…" + id.slice(-28) : "(sem Client ID)";
+  const sec = String(cfg?.client_secret || "");
+  return ` [usado: Client ID ${idMasc}; secret ${origemSecret || "salvo"}, ${sec.length} caracteres${sec ? (sec.startsWith("GOCSPX-") ? ", formato GOCSPX-" : ", SEM formato GOCSPX- (confira se colou o secret, não outra chave)") : ""}]`;
+}
+function erroOAuthGoogle(d, status, cfg, origemSecret) {
   const cod = d?.error || "";
-  if (cod === "invalid_grant") return "Refresh token revogado/expirado ou código já usado. Clique em Conectar com Google e autorize de novo.";
-  if (cod === "invalid_client" || cod === "unauthorized_client") return "Client ID ou Client Secret incorretos. Confira em Google Cloud → APIs e serviços → Credenciais (cliente OAuth do tipo Aplicativo da Web).";
-  if (cod === "redirect_uri_mismatch") return "URI de redirecionamento não cadastrada no Google Cloud. Cadastre exatamente a URI mostrada no formulário.";
-  return `Google recusou a autorização (${status}${cod ? " " + cod : ""})${d?.error_description ? ": " + d.error_description : ""}.`;
+  const desc = String(d?.error_description || "").replace(/<[^>]*>/g, "").slice(0, 200);
+  const detalhe = desc ? ` Google disse: "${desc}".` : "";
+  if (cod === "invalid_grant") return "Refresh token revogado/expirado ou código já usado. Clique em Conectar com Google e autorize de novo." + detalhe + diagCredencial(cfg, origemSecret);
+  if (cod === "invalid_client" || cod === "unauthorized_client")
+    return "Client ID e Client Secret não formam um par válido no Google (invalid_client): ou o secret é de outro cliente/projeto, foi rotacionado/excluído, ou foi colado mascarado/incompleto. Abra Google Cloud → Credenciais → o MESMO cliente OAuth (Aplicativo da Web), copie ID e Secret juntos e cole os dois de novo — ou clique em Limpar credencial salva e cadastre do zero." + detalhe + diagCredencial(cfg, origemSecret);
+  if (cod === "redirect_uri_mismatch") return "URI de redirecionamento não cadastrada no Google Cloud. Cadastre exatamente a URI mostrada no formulário." + detalhe;
+  return `Google recusou a autorização (${status}${cod ? " " + cod : ""})${detalhe}` + diagCredencial(cfg, origemSecret);
 }
 async function googleTrocarToken(params) {
   const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST",
@@ -52,9 +78,12 @@ async function googleAccessToken(cfg) {
   if (cfg.access_token && cfg.access_exp && cfg.access_exp > Date.now() + 60000) return { ok: true, token: cfg.access_token };
   if (!cfg.client_id || !cfg.client_secret || !cfg.refresh_token)
     return { ok: false, erro: "OAuth do Google incompleto: faltam Client ID, Client Secret ou autorização. Clique em Conectar com Google." };
+  cfg.client_id = limparCredencialGoogle(cfg.client_id, 200);
+  cfg.client_secret = limparCredencialGoogle(cfg.client_secret, 300);
+  cfg.refresh_token = limparCredencialGoogle(cfg.refresh_token, 600);
   const t = await googleTrocarToken({ client_id: cfg.client_id, client_secret: cfg.client_secret,
     refresh_token: cfg.refresh_token, grant_type: "refresh_token" });
-  if (!t.ok) return { ok: false, erro: erroOAuthGoogle(t.d, t.status) };
+  if (!t.ok) return { ok: false, erro: erroOAuthGoogle(t.d, t.status, cfg, cfg._origem_secret) };
   cfg.access_token = t.d.access_token;
   cfg.access_exp = Date.now() + (Number(t.d.expires_in) || 3600) * 1000;
   return { ok: true, token: cfg.access_token, renovado: true };
@@ -102,6 +131,7 @@ async function salvarGoogle(env, sessao, cfg) {
   const teste = await testarGoogleAds(cfg);
   cfg.testado_ok = teste.ok; cfg.testado_em = new Date().toISOString(); cfg.erro = teste.erro || null;
   delete cfg.token; // access token manual antigo não é mais usado
+  delete cfg._origem_secret;
   await salvarCfg(env, sessao, "google_ads", cfg);
   await log(env, sessao.id, "conexao_google_ads", ipDeCache, teste.ok ? "ok" : "falha");
   return { ok: teste.ok, oauth_ok: !!teste.oauth_ok, status: statusDe("google_ads", cfg), erro: teste.erro || null };
@@ -173,14 +203,27 @@ export async function onRequestGet({ request, env }) {
     if (!pend) return voltar(false, "Não foi possível validar a autorização. Tente de novo.");
     const sessao = { papel: pend.papel, id: pend.id };
     ipDeCache = ipDe(request);
+    const pendCfg = { ...(pend.cfg || {}) };
+    pendCfg.client_id = limparCredencialGoogle(pendCfg.client_id, 200);
+    pendCfg.client_secret = limparCredencialGoogle(pendCfg.client_secret, 300);
     const t = await googleTrocarToken({ code: url.searchParams.get("code") || "",
-      client_id: pend.cfg.client_id, client_secret: pend.cfg.client_secret,
+      client_id: pendCfg.client_id, client_secret: pendCfg.client_secret,
       redirect_uri: `${url.origin}/api/conexoes`, grant_type: "authorization_code" });
-    if (!t.ok) return voltar(false, erroOAuthGoogle(t.d, t.status));
+    if (!t.ok) {
+      // Grava o erro na credencial NOVA (já salva antes do OAuth): status não fica o antigo.
+      const erro = erroOAuthGoogle(t.d, t.status, pendCfg, pendCfg._origem_secret);
+      const atual = await lerCfg(env, sessao, "google_ads");
+      if (atual && atual.client_id === pendCfg.client_id)
+        await salvarCfg(env, sessao, "google_ads", { ...atual, testado_ok: false, testado_em: new Date().toISOString(), erro });
+      return voltar(false, erro);
+    }
     const anterior = await lerCfg(env, sessao, "google_ads");
-    const cfg = { ...(anterior || {}), ...pend.cfg,
-      refresh_token: t.d.refresh_token || anterior?.refresh_token || "",
+    const mesmoCliente = anterior && anterior.client_id === pendCfg.client_id;
+    const cfg = { ...(mesmoCliente ? anterior : {}), ...pendCfg,
+      // refresh antigo só vale se for do MESMO Client ID; cliente novo = refresh novo ou nada
+      refresh_token: t.d.refresh_token || (mesmoCliente ? anterior.refresh_token : "") || "",
       access_token: t.d.access_token, access_exp: Date.now() + (Number(t.d.expires_in) || 3600) * 1000 };
+    delete cfg._origem_secret;
     if (!cfg.refresh_token) return voltar(false, "Google não devolveu refresh token. Revogue o acesso do app em myaccount.google.com/permissions e conecte de novo.");
     const r = await salvarGoogle(env, sessao, cfg);
     if (r.ok) return voltar("ok", `Google Ads CONECTADO${r.status.conta ? ": conta " + r.status.conta : ""}. Status salvo no backend.`);
@@ -218,6 +261,11 @@ export async function onRequestPost({ request, env }) {
     return json(r, r.ok ? 200 : 400);
   }
   ipDeCache = ipDe(request);
+  if (b.acao === "google_limpar" || (limparTexto(b.servico, 30) === "google_ads" && b.acao === "desconectar")) {
+    await env.VENDETUDO_KV.delete(chave(sessao, "google_ads"));
+    await log(env, sessao.id, "conexao_google_ads_limpar", ipDe(request), "ok");
+    return json({ ok: true, limpo: true, status: statusDe("google_ads", null) });
+  }
   if (b.acao === "google_oauth_url" || b.acao === "google_salvar" || b.acao === "google_testar" ||
       (limparTexto(b.servico, 30) === "google_ads" && b.acao !== "desconectar")) {
     const anterior = await lerCfg(env, sessao, "google_ads");
@@ -225,9 +273,29 @@ export async function onRequestPost({ request, env }) {
     if (b.customer_id !== undefined) cfg.customer_id = String(b.customer_id || "").replace(/\D/g, "");
     else if (b.conta !== undefined && b.acao !== "google_testar") cfg.customer_id = String(b.conta || "").replace(/\D/g, "");
     if (b.login_customer_id !== undefined) cfg.login_customer_id = String(b.login_customer_id || "").replace(/\D/g, "");
-    if (String(b.client_id || "").trim()) cfg.client_id = String(b.client_id).trim().slice(0, 200);
-    if (String(b.client_secret || "").trim()) cfg.client_secret = String(b.client_secret).trim().slice(0, 300);
-    if (String(b.refresh_token || "").trim()) { cfg.refresh_token = String(b.refresh_token).trim().slice(0, 600); cfg.access_token = ""; cfg.access_exp = 0; }
+    const novoId = limparCredencialGoogle(b.client_id, 200);
+    const novoSecretBruto = String(b.client_secret ?? "");
+    const novoSecret = limparCredencialGoogle(novoSecretBruto, 300);
+    const novoRefreshBruto = String(b.refresh_token ?? "");
+    if (credencialMascarada(novoSecretBruto) && novoSecret)
+      return json({ ok: false, erro: "Você colou o Client Secret MASCARADO (••••/***) — isso não é o secret. No Google Cloud → Credenciais → seu cliente OAuth, clique para revelar/copiar o secret de verdade (começa com GOCSPX-) e cole de novo." }, 400);
+    if (credencialMascarada(novoRefreshBruto) && limparCredencialGoogle(novoRefreshBruto))
+      return json({ ok: false, erro: "Refresh token mascarado (••••/***) não vale. Cole o token completo ou use Conectar com Google." }, 400);
+    const idMudou = !!novoId && novoId !== (anterior?.client_id || "");
+    // Par ID+Secret: ID novo sem secret novo reutilizaria o secret ANTIGO (de outro
+    // cliente) = invalid_client garantido. Exige os dois juntos.
+    if (idMudou && !novoSecret)
+      return json({ ok: false, erro: "Client ID novo exige o Client Secret NOVO do mesmo cliente — sem ele o sistema reutilizaria o secret antigo salvo, que é de outro cliente e o Google recusa (invalid_client). Cole ID e Secret juntos, copiados do mesmo cliente no Google Cloud." }, 400);
+    if (novoId) cfg.client_id = novoId;
+    if (novoSecret) cfg.client_secret = novoSecret;
+    cfg._origem_secret = novoSecret ? "novo digitado agora" : "salvo anteriormente";
+    if (idMudou || novoSecret) {
+      // Credencial trocou: access/refresh antigos não podem mascarar nem quebrar o teste.
+      cfg.access_token = ""; cfg.access_exp = 0;
+      if (idMudou) cfg.refresh_token = "";
+      cfg.credencial_em = new Date().toISOString();
+    }
+    if (limparCredencialGoogle(novoRefreshBruto)) { cfg.refresh_token = limparCredencialGoogle(novoRefreshBruto, 600); cfg.access_token = ""; cfg.access_exp = 0; }
     const v = validarCustomerId(cfg.customer_id, "Customer ID");
     if (v.erro) return json({ ok: false, erro: v.erro }, 400);
     const vl = validarCustomerId(cfg.login_customer_id, "ID da conta administradora (MCC)");
@@ -237,8 +305,17 @@ export async function onRequestPost({ request, env }) {
         return json({ ok: false, erro: "Informe Client ID e Client Secret do Google Cloud (Credenciais → cliente OAuth Aplicativo da Web) antes de conectar." }, 400);
       if (!/\.apps\.googleusercontent\.com$/.test(cfg.client_id))
         return json({ ok: false, erro: "Client ID inválido: ele termina com .apps.googleusercontent.com. Copie de Google Cloud → Credenciais." }, 400);
+      // Salva ID/Secret novos ANTES de ir ao Google: se der invalid_client, o status
+      // mostra o erro da credencial nova (não o teste antigo) e Testar usa a nova.
+      const cfgSalvar = { ...cfg, testado_ok: false,
+        erro: "Credencial salva, aguardando autorização no Google — clique em Conectar com Google." };
+      delete cfgSalvar._origem_secret;
+      await salvarCfg(env, sessao, "google_ads", cfgSalvar);
       const state = crypto.randomUUID();
-      const pend = await cifrarSegredo(env, JSON.stringify({ papel: sessao.papel, id: sessao.id, cfg }));
+      const cfgState = { customer_id: cfg.customer_id || "", login_customer_id: cfg.login_customer_id || "",
+        client_id: cfg.client_id, client_secret: cfg.client_secret,
+        credencial_em: cfg.credencial_em || null, _origem_secret: cfg._origem_secret };
+      const pend = await cifrarSegredo(env, JSON.stringify({ papel: sessao.papel, id: sessao.id, cfg: cfgState }));
       await env.VENDETUDO_KV.put("google_oauth_state:" + state, pend, { expirationTtl: 600 });
       const redirectUri = `${new URL(request.url).origin}/api/conexoes`;
       const authUrl = "https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({
