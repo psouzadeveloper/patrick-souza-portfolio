@@ -102,6 +102,10 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
 .hbar .val{text-align:right;font-weight:800}.hbar .val small{color:var(--mut);font-weight:600}
 .graf-vazio{color:var(--mut);background:#F8FAFC;border:1px dashed var(--bd);border-radius:12px;padding:16px;text-align:center}
 @media(max-width:820px){.graficos{grid-template-columns:1fr}.graf-dia{grid-column:auto}.hbar{grid-template-columns:minmax(78px,110px) 1fr 58px}}
+.ticket-msg{border:1px solid var(--bd);border-radius:12px;padding:12px 14px;margin:10px 0;background:#F8FAFC}
+.ticket-msg.adm{background:#F5F3FF;border-color:#DDD6FE}.ticket-msg .quem-msg{font-size:12px;font-weight:800;color:var(--mut);margin-bottom:5px}
+.ticket-msg .texto-msg{white-space:pre-wrap;line-height:1.55}
+.adm-assinante-acoes{display:grid;gap:6px;min-width:210px}.adm-assinante-acoes select,.adm-assinante-acoes input{padding:7px 9px;font-size:13px}
 @media(max-width:760px){.app{grid-template-columns:1fr}.side{flex-direction:row;flex-wrap:wrap;align-items:center}.side .sp{display:none}.main{padding:16px}}
 </style></head><body>
 
@@ -195,7 +199,8 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
     <button data-tela="conexoes" onclick="tela('conexoes')">🔌 Conexões</button>
     <button data-tela="abordagem" onclick="tela('abordagem')">💬 Abordagem</button>
     <button data-tela="tiktok" onclick="tela('tiktok')">🎵 Tráfego TikTok</button>
-    <button data-tela="assinatura" onclick="tela('assinatura')">💳 Minha assinatura</button>
+    <button data-tela="assinatura" class="cliente-only" onclick="tela('assinatura')">💳 Minha assinatura</button>
+    <button data-tela="suporte" onclick="tela('suporte')">🎫 Suporte</button>
     <button data-tela="adm" id="menu-adm" class="hidden" onclick="tela('adm')">🛡️ ADM</button>
     <div class="sp"></div>
     <div class="quem" id="quem"></div>
@@ -363,6 +368,26 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
         <tbody id="assinatura-historico"></tbody></table></div>
     </div>
 
+    <div id="tela-suporte" class="hidden">
+      <h2>🎫 Suporte</h2><p class="sub" id="suporte-sub">Deu erro ou tem dúvida? Abra um chamado e converse direto com o ADM por aqui.</p>
+      <form class="card" style="margin-bottom:14px" onsubmit="return abrirTicket(event)"><h3 style="margin-top:0">➕ Abrir chamado</h3>
+        <div class="formgrid">
+          <div class="adm-only"><label>E-mail do cliente</label><input id="tk-email" type="email" placeholder="cliente@email.com"></div>
+          <div><label>Assunto *</label><input id="tk-assunto" required maxlength="140" placeholder="Ex.: Erro ao buscar empresas"></div>
+          <div><label>Categoria</label><select id="tk-categoria"><option value="erro">Erro</option><option value="duvida">Dúvida</option><option value="pagamento">Pagamento / assinatura</option><option value="acesso">Acesso / login</option><option value="outro">Outro</option></select></div>
+          <div><label>Prioridade</label><select id="tk-prioridade"><option value="normal">Normal</option><option value="baixa">Baixa</option><option value="alta">Alta</option><option value="urgente">Urgente</option></select></div>
+        </div>
+        <div class="f" style="margin-top:12px"><label>Mensagem *</label><textarea id="tk-mensagem" rows="4" required maxlength="4000" placeholder="Descreva o que aconteceu, em qual tela e o que você esperava. Não cole senha nem token."></textarea></div>
+        <button class="btn">Abrir chamado</button></form>
+      <div class="card" style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+        <h3 style="margin:0" id="suporte-lista-titulo">Meus chamados</h3>
+        <span style="display:flex;gap:8px;flex-wrap:wrap"><select id="tk-filtro" onchange="carregarSuporte()" style="width:auto;padding:8px 10px">
+          <option value="">Todos</option><option value="aguardando_adm">Aguardando ADM</option><option value="aguardando_cliente">Aguardando cliente</option><option value="aberto">Aberto</option><option value="fechado">Fechado</option></select>
+        <button class="btn sec small" onclick="carregarSuporte()">Atualizar</button></span></div>
+        <div id="suporte-lista" style="margin-top:12px"><p style="color:var(--mut)">Carregando chamados...</p></div></div>
+      <div class="card hidden" id="suporte-detalhe"></div>
+    </div>
+
     <div id="tela-adm" class="hidden">
       <h2>ADM</h2><p class="sub">Usuários, totais e segurança do ProspectaAI.</p>
       <div class="stats">
@@ -425,8 +450,12 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
         </div>
         <div class="acoes"><button onclick="liberarPlanoManual()">Liberar 30 dias</button><button onclick="revogarPlanoManual()">Revogar acesso</button></div>
       </div>
-      <div class="card" style="overflow:auto;margin-bottom:14px"><h3 style="margin-top:0">Assinantes</h3>
-        <table><thead><tr><th>Cliente</th><th>Plano</th><th>Status</th><th>Método</th><th>Gateway</th><th>Início</th><th>Vence</th><th>Próxima cobrança</th></tr></thead>
+      <div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">🎫 Tickets de suporte</h3>
+        <p style="color:var(--mut)" id="adm-tickets-resumo">Chamados dos clientes aparecem na aba Suporte.</p>
+        <div class="acoes"><button onclick="tela('suporte')">Abrir Suporte</button></div></div>
+      <div class="card" style="overflow:auto;margin-bottom:14px"><h3 style="margin-top:0">Assinantes — gerenciar, alterar e bloquear</h3>
+        <p style="color:var(--mut);font-size:14px">Altere plano, status e vencimento e clique em Salvar. Bloquear corta o acesso pago e cancela a recorrência; o cliente ainda entra para ver a assinatura e falar no Suporte.</p>
+        <table><thead><tr><th>Cliente</th><th>Plano</th><th>Status</th><th>Método</th><th>Gateway</th><th>Início</th><th>Vence</th><th>Próxima cobrança</th><th>Gerenciar</th></tr></thead>
         <tbody id="adm-assinantes"></tbody></table></div>
       <div class="card" style="overflow:auto;margin-bottom:14px"><h3 style="margin-top:0">Pagamentos recentes</h3>
         <table><thead><tr><th>Data</th><th>Cliente</th><th>Plano</th><th>Valor</th><th>Método</th><th>Gateway</th><th>Status</th></tr></thead>
@@ -486,7 +515,8 @@ async function api(caminho,opcoes={}){
   const r=await fetch(caminho,{...opcoes,headers:{"content-type":"application/json",...(sessao?.token?{authorization:"Bearer "+sessao.token}:{}),...(opcoes.headers||{})}});
   const d=await r.json().catch(()=>({ok:false,erro:"Resposta inválida do servidor."}));
   if(r.status===401&&sessao){sair();msg("auth-msg","Sessão expirada. Entre novamente.");}
-  if(r.status===402&&sessao?.papel==="cliente"){aplicarAcesso(false);tela("assinatura");
+  if(r.status===402&&sessao?.papel==="cliente"){aplicarAcesso(false);
+    if($("tela-suporte").classList.contains("hidden"))tela("assinatura");
     msg("app-msg",d.erro||"Ative os 7 dias grátis ou pague um plano para liberar o acesso.");}
   return d;
 }
@@ -588,10 +618,15 @@ function aplicarPapelApis(){const adm=sessao?.papel==="adm";
 function entrar(d){sessao={token:d.token,papel:d.papel,usuario:d.usuario||{}};localStorage.setItem("prospectaai_sessao",JSON.stringify(sessao));mostrarApp();}
 function sair(){sessao=null;desafio2fa=null;acessoLiberado=null;pararPollAssinatura();localStorage.removeItem("prospectaai_sessao");voltarLanding();}
 function aplicarAcesso(liberado){acessoLiberado=liberado;
+  const adm=sessao?.papel==="adm";
   document.querySelectorAll(".side button[data-tela]").forEach(b=>{
-    const livre=b.dataset.tela==="assinatura"||sessao?.papel==="adm";
-    b.classList.toggle("hidden",(b.dataset.tela==="adm"&&sessao?.papel!=="adm")||(!liberado&&!livre));});
-  if(sessao?.papel==="adm")$("menu-adm").classList.remove("hidden");}
+    // Minha assinatura é só do cliente; Suporte é dos dois (mesmo sem plano/bloqueado).
+    const livre=["assinatura","suporte"].includes(b.dataset.tela);
+    b.classList.toggle("hidden",
+      (b.dataset.tela==="assinatura"&&adm)||
+      (b.dataset.tela==="adm"&&!adm)||
+      (!adm&&!liberado&&!livre));});
+  if(adm)$("menu-adm").classList.remove("hidden");}
 async function verificarAcesso(){
   if(sessao?.papel==="adm"){aplicarAcesso(true);return true;}
   const d=await api("/api/pagamentos",{method:"POST",body:JSON.stringify({acao:"minha_assinatura"})}).catch(()=>null);
@@ -612,10 +647,12 @@ async function mostrarApp(){$("landing").classList.add("hidden");$("auth").class
       :"Para usar o ProspectaAI, ative os 7 dias grátis cadastrando um meio de pagamento automático — ou pague um plano via Pix e entre na hora.",true);
     return;}
   tela("dashboard");carregarLeads();carregarConexoes();}
-function tela(nome){if(sessao?.papel==="cliente"&&acessoLiberado===false&&nome!=="assinatura")nome="assinatura";
-  for(const t of["dashboard","buscar","crm","conexoes","abordagem","tiktok","assinatura","adm"])$("tela-"+t).classList.toggle("hidden",t!==nome);
+function tela(nome){
+  if(sessao?.papel==="adm"&&nome==="assinatura")nome="adm";
+  if(sessao?.papel==="cliente"&&acessoLiberado===false&&!["assinatura","suporte"].includes(nome))nome="assinatura";
+  for(const t of["dashboard","buscar","crm","conexoes","abordagem","tiktok","assinatura","suporte","adm"])$("tela-"+t).classList.toggle("hidden",t!==nome);
   document.querySelectorAll(".side button[data-tela]").forEach(b=>b.classList.toggle("on",b.dataset.tela===nome));
-  if(nome==="crm")renderCrm();if(nome==="adm")carregarAdm();if(nome==="dashboard")renderStats();if(nome==="assinatura")carregarAssinatura();if(nome==="tiktok")carregarTiktok();}
+  if(nome==="crm")renderCrm();if(nome==="adm")carregarAdm();if(nome==="dashboard")renderStats();if(nome==="assinatura")carregarAssinatura();if(nome==="suporte")carregarSuporte();if(nome==="tiktok")carregarTiktok();}
 function renderStats(){$("st-leads").textContent=leads.length;
   $("st-contatados").textContent=leads.filter(l=>!["novo","perdido"].includes(l.etapa)).length;
   $("st-fechados").textContent=leads.filter(l=>l.etapa==="fechado").length;renderGraficosDashboard();}
@@ -963,7 +1000,7 @@ async function statusTiktok(id,acaoStatus){
 // ===== Assinatura / pagamentos automáticos =====
 const fmtBRL=c=>"R$ "+(Number(c||0)/100).toLocaleString("pt-BR",{minimumFractionDigits:2});
 const fmtData=v=>v?String(v).slice(0,10).split("-").reverse().join("/"):"–";
-let assinaturaInfo=null;
+let assinaturaInfo=null,assinantesAdm=[],ticketsSuporte=[],ticketAtual=null;
 function assinarPlano(plano){
   if(sessao&&sessao.papel==="cliente"){tela("assinatura");return;}
   localStorage.setItem("prospectaai_plano_pendente",plano);abrirAuth("cadastro");
@@ -978,9 +1015,16 @@ function iniciarPollAssinatura(){pararPollAssinatura();let tentativas=0;
     if(tentativas>=60)pararPollAssinatura();},5000);}
 const ROTULO_METODO={cartao:"💳 cartão recorrente",pix_automatico:"⚡ Pix Automático",pix:"⚡ Pix",manual:"manual"};
 async function carregarAssinatura(){
+  if(sessao?.papel==="adm"){tela("adm");return;}
   const d=await api("/api/pagamentos",{method:"POST",body:JSON.stringify({acao:"minha_assinatura"})}).catch(()=>null);
   if(!d?.ok){$("assinatura-atual").innerHTML='<p style="color:var(--mut)">Não foi possível carregar. Atualize a página.</p>';return;}
-  assinaturaInfo=d;const a=d.assinatura;aplicarAcesso(!!d.ativa||sessao?.papel==="adm");
+  assinaturaInfo=d;const a=d.assinatura;aplicarAcesso(!!d.ativa);
+  if(d.bloqueado){
+    $("assinatura-atual").innerHTML=`<b>⛔ Conta bloqueada pelo ADM</b>
+      <p style="color:var(--mut)">Seu acesso pago está bloqueado${d.motivo_bloqueio?": "+esc(d.motivo_bloqueio):""}. Abra um chamado no Suporte para resolver com o ADM.</p>
+      <div class="acoes"><button onclick="tela('suporte')">🎫 Abrir chamado no Suporte</button></div>`;
+    $("assinatura-planos").innerHTML="";$("assinatura-historico").innerHTML='<tr><td colspan="6">Conta bloqueada.</td></tr>';return;
+  }
   if(d.ativa){
     $("assinatura-atual").innerHTML=a.tipo==="trial"
       ?`<b>🎁 Trial grátis ativo — plano ${esc((a.plano||"").toUpperCase())}</b> até <b>${fmtData(a.fim)}</b>
@@ -1074,10 +1118,19 @@ async function carregarVendasAdm(){
   if(!d?.ok)return;const t=d.totais||{};
   $("adm-receita-mes").textContent=fmtBRL(t.receita_mes);$("adm-receita-total").textContent=fmtBRL(t.receita_total);
   $("adm-assinantes-ativos").textContent=t.assinantes_ativos??0;$("adm-pag-pendentes").textContent=t.pendentes??0;
-  $("adm-assinantes").innerHTML=(d.assinantes||[]).map(a=>`<tr><td><b>${esc(a.nome||"")}</b><br><small>${esc(a.email||"")}</small></td>
+  assinantesAdm=d.assinantes||[];
+  $("adm-assinantes").innerHTML=assinantesAdm.map((a,i)=>`<tr><td><b>${esc(a.nome||"")}</b><br><small>${esc(a.email||"")}</small>${a.empresa?`<br><small>${esc(a.empresa)}</small>`:""}${a.bloqueado?'<br><span class="pill off">⛔ bloqueado</span>':""}</td>
     <td>${esc((a.plano||"").toUpperCase())}${a.tipo==="trial"?" 🎁 trial":""}</td><td>${a.status==="ativa"?"✅ ativa":a.status==="pendente"?"⏳ pendente":"⛔ "+esc(a.status)}${a.cancelamento_agendado?" (cancela no fim)":""}</td>
-    <td>${esc(ROTULO_METODO[a.metodo]||a.metodo||"")}</td><td>${esc(a.gateway||"")}</td><td>${fmtData(a.inicio)}</td><td>${fmtData(a.fim)}</td><td>${fmtData(a.proxima_cobranca)}</td></tr>`).join("")
-    ||'<tr><td colspan="8">Nenhum assinante ainda. Configure o gateway abaixo e divulgue os planos.</td></tr>';
+    <td>${esc(ROTULO_METODO[a.metodo]||a.metodo||"")}</td><td>${esc(a.gateway||"")}</td><td>${fmtData(a.inicio)}</td><td>${fmtData(a.fim)}</td><td>${fmtData(a.proxima_cobranca)}</td>
+    <td><div class="adm-assinante-acoes">
+      <select id="adm-ass-plano-${i}">${["start","pro","premium"].map(pl=>`<option value="${pl}"${a.plano===pl?" selected":""}>${pl.toUpperCase()}</option>`).join("")}</select>
+      <select id="adm-ass-status-${i}">${[["ativa","✅ ativa"],["pendente","⏳ pendente"],["cancelada","⛔ cancelada"],["expirada","⌛ expirada"]].map(([v,r])=>`<option value="${v}"${a.status===v?" selected":""}>${r}</option>`).join("")}</select>
+      <input id="adm-ass-fim-${i}" type="date" value="${esc(String(a.fim||"").slice(0,10))}" aria-label="Vencimento">
+      <span class="acoes" style="margin:0"><button onclick="alterarAssinanteAdm(${i})">Salvar</button>
+      ${a.bloqueado?`<button onclick="bloquearClienteAdm(${i},false)">Desbloquear</button>`:`<button onclick="bloquearClienteAdm(${i},true)">Bloquear</button>`}</span>
+    </div></td></tr>`).join("")
+    ||'<tr><td colspan="9">Nenhum assinante ainda. Configure o gateway abaixo e divulgue os planos.</td></tr>';
+  carregarResumoTicketsAdm();
   const rot={pendente:"⏳ pendente",pago:"✅ pago",recusado:"❌ recusado",expirado:"⌛ expirado",reembolsado:"↩️ reembolsado"};
   $("adm-pagamentos").innerHTML=(d.pagamentos||[]).map(p=>`<tr><td>${fmtData(p.pago_em||p.criado_em)}</td>
     <td><b>${esc(p.nome||"")}</b><br><small>${esc(p.email||"")}</small></td><td>${esc((p.plano||"").toUpperCase())}</td>
@@ -1109,6 +1162,88 @@ async function revogarPlanoManual(){if(!confirm("Revogar o acesso pago deste cli
   const d=await api("/api/pagamentos",{method:"POST",
   body:JSON.stringify({acao:"adm_revogar",email:$("pag-lib-email").value})});
   msg("app-msg",d.ok?"Acesso revogado.":(d.erro||"Falha."),d.ok);if(d.ok)carregarVendasAdm();}
+
+async function alterarAssinanteAdm(i){const a=assinantesAdm[i];if(!a)return;
+  const d=await api("/api/pagamentos",{method:"POST",body:JSON.stringify({acao:"adm_assinante_alterar",
+    assinatura_id:a.id,plano:$("adm-ass-plano-"+i).value,status:$("adm-ass-status-"+i).value,
+    fim:$("adm-ass-fim-"+i).value})}).catch(()=>null);
+  msg("app-msg",d?.ok?("Assinante atualizado ✓ "+(a.nome||a.email||"")):(d?.erro||"Falha ao alterar assinante."),!!d?.ok);
+  if(d?.ok)carregarVendasAdm();}
+async function bloquearClienteAdm(i,bloquear){const a=assinantesAdm[i];if(!a)return;
+  let motivo="";
+  if(bloquear){motivo=prompt("Bloquear "+(a.nome||a.email)+"? O acesso pago é cortado e a recorrência cancelada. Motivo (opcional, o cliente vê):","")??null;
+    if(motivo===null)return;}
+  else if(!confirm("Desbloquear "+(a.nome||a.email)+"? Depois libere/ative o plano se precisar."))return;
+  const d=await api("/api/pagamentos",{method:"POST",body:JSON.stringify({acao:"adm_bloquear",
+    usuario_id:a.usuario_id,email:a.email,bloqueado:bloquear,motivo})}).catch(()=>null);
+  msg("app-msg",d?.ok?(bloquear?"Cliente bloqueado ⛔":"Cliente desbloqueado ✓"):(d?.erro||"Falha."),!!d?.ok);
+  if(d?.ok)carregarVendasAdm();}
+async function carregarResumoTicketsAdm(){
+  const d=await api("/api/suporte",{method:"POST",body:JSON.stringify({acao:"listar"})}).catch(()=>null);
+  if(d?.ok&&$("adm-tickets-resumo"))$("adm-tickets-resumo").textContent=
+    d.totais.aguardando_adm+" chamado(s) aguardando você · "+d.totais.abertos+" aberto(s) no total.";}
+
+// ===== Suporte: tickets cliente <-> ADM =====
+const ROTULO_TICKET={aberto:"🟡 aberto",aguardando_adm:"⏳ aguardando ADM",aguardando_cliente:"💬 aguardando cliente",fechado:"✅ fechado"};
+const ROTULO_CATEGORIA={erro:"Erro",duvida:"Dúvida",pagamento:"Pagamento / assinatura",acesso:"Acesso / login",outro:"Outro"};
+async function carregarSuporte(){
+  const adm=sessao?.papel==="adm";
+  $("suporte-sub").textContent=adm?"Chamados de todos os clientes: responda, feche ou reabra por aqui."
+    :"Deu erro ou tem dúvida? Abra um chamado e converse direto com o ADM por aqui.";
+  $("suporte-lista-titulo").textContent=adm?"Chamados dos clientes":"Meus chamados";
+  aplicarPapelApis();
+  const d=await api("/api/suporte",{method:"POST",body:JSON.stringify({acao:"listar",status:$("tk-filtro").value})}).catch(()=>null);
+  if(!d?.ok){$("suporte-lista").innerHTML='<p style="color:var(--mut)">Não foi possível carregar os chamados. Atualize a página.</p>';return;}
+  ticketsSuporte=d.tickets||[];
+  $("suporte-lista").innerHTML=ticketsSuporte.length?`<div style="overflow:auto"><table><thead><tr><th>Chamado</th>${adm?"<th>Cliente</th>":""}<th>Categoria</th><th>Prioridade</th><th>Status</th><th>Atualizado</th><th></th></tr></thead><tbody>${
+    ticketsSuporte.map((t,i)=>`<tr><td><b>${esc(t.assunto)}</b><br><small>${esc(String(t.ultima_mensagem||"").slice(0,90))}</small></td>
+      ${adm?`<td><b>${esc(t.cliente_nome||"")}</b><br><small>${esc(t.cliente_email||"")}</small></td>`:""}
+      <td>${esc(ROTULO_CATEGORIA[t.categoria]||t.categoria||"")}</td><td>${esc(t.prioridade||"normal")}</td>
+      <td>${esc(ROTULO_TICKET[t.status]||t.status)}</td><td>${fmtData(t.atualizado_em)}</td>
+      <td><div class="acoes" style="margin:0"><button onclick="abrirDetalheTicket(${i})">Abrir</button></div></td></tr>`).join("")}
+    </tbody></table></div>`
+    :'<p style="color:var(--mut)">Nenhum chamado por aqui. Precisou de ajuda? Abra o primeiro acima.</p>';
+  if(ticketAtual){const i=ticketsSuporte.findIndex(t=>t.id===ticketAtual.id);if(i>=0)abrirDetalheTicket(i,true);}}
+async function abrirTicket(ev){ev.preventDefault();
+  const body={acao:"abrir",assunto:$("tk-assunto").value.trim(),categoria:$("tk-categoria").value,
+    prioridade:$("tk-prioridade").value,mensagem:$("tk-mensagem").value.trim()};
+  if(sessao?.papel==="adm")body.email=$("tk-email").value.trim();
+  const d=await api("/api/suporte",{method:"POST",body:JSON.stringify(body)}).catch(()=>null);
+  if(!d?.ok){msg("app-msg",d?.erro||"Falha ao abrir chamado.");return false;}
+  $("tk-assunto").value="";$("tk-mensagem").value="";if($("tk-email"))$("tk-email").value="";
+  ticketAtual=d.ticket;msg("app-msg","Chamado aberto ✓ O ADM responde por aqui.",true);
+  await carregarSuporte();renderDetalheTicket();return false;}
+async function abrirDetalheTicket(i,manter){const t=ticketsSuporte[i];if(!t)return;
+  const d=await api("/api/suporte",{method:"POST",body:JSON.stringify({acao:"detalhe",ticket_id:t.id})}).catch(()=>null);
+  if(!d?.ok){if(!manter)msg("app-msg",d?.erro||"Falha ao abrir chamado.");return;}
+  ticketAtual=d.ticket;renderDetalheTicket();
+  if(!manter)$("suporte-detalhe").scrollIntoView({behavior:"smooth",block:"start"});}
+function renderDetalheTicket(){const t=ticketAtual;if(!t)return;const adm=sessao?.papel==="adm";
+  const box=$("suporte-detalhe");box.classList.remove("hidden");
+  box.innerHTML=`<h3 style="margin-top:0">🎫 ${esc(t.assunto)}</h3>
+    <p style="color:var(--mut);font-size:14px">${adm?`<b>${esc(t.cliente_nome||"")}</b> · ${esc(t.cliente_email||"")}${t.cliente_empresa?" · "+esc(t.cliente_empresa):""} · `:""}
+    ${esc(ROTULO_CATEGORIA[t.categoria]||t.categoria||"")} · prioridade ${esc(t.prioridade||"normal")} · ${esc(ROTULO_TICKET[t.status]||t.status)} · aberto em ${fmtData(t.criado_em)}</p>
+    ${(t.mensagens||[]).map(m=>`<div class="ticket-msg${m.autor_papel==="adm"?" adm":""}">
+      <div class="quem-msg">${m.autor_papel==="adm"?"🛡️ ADM":"👤 Cliente"} · ${esc(String(m.criado_em||"").slice(0,16).replace("T"," "))}</div>
+      <div class="texto-msg">${esc(m.mensagem)}</div></div>`).join("")}
+    <div class="f" style="margin-top:14px"><label>${adm?"Responder ao cliente":"Responder ao ADM"}</label>
+      <textarea id="tk-resposta" rows="4" maxlength="4000" placeholder="Escreva aqui... Não cole senha nem token."></textarea></div>
+    <div class="acoes"><button onclick="responderTicket()">Enviar resposta</button>
+      ${t.status==="fechado"?'<button onclick="reabrirTicket()">Reabrir chamado</button>':'<button onclick="fecharTicket()">Fechar chamado</button>'}
+    </div>`;}
+async function responderTicket(){if(!ticketAtual)return;
+  const mensagem=$("tk-resposta").value.trim();if(mensagem.length<2)return msg("app-msg","Escreva a resposta.");
+  const d=await api("/api/suporte",{method:"POST",body:JSON.stringify({acao:"responder",ticket_id:ticketAtual.id,mensagem})}).catch(()=>null);
+  if(!d?.ok)return msg("app-msg",d?.erro||"Falha ao responder.");
+  ticketAtual=d.ticket;msg("app-msg","Resposta enviada ✓",true);renderDetalheTicket();carregarSuporte();}
+async function fecharTicket(){if(!ticketAtual||!confirm("Fechar este chamado? Dá para reabrir depois."))return;
+  const d=await api("/api/suporte",{method:"POST",body:JSON.stringify({acao:"fechar",ticket_id:ticketAtual.id})}).catch(()=>null);
+  if(!d?.ok)return msg("app-msg",d?.erro||"Falha ao fechar.");
+  ticketAtual=d.ticket;msg("app-msg","Chamado fechado ✅",true);renderDetalheTicket();carregarSuporte();}
+async function reabrirTicket(){if(!ticketAtual)return;
+  const d=await api("/api/suporte",{method:"POST",body:JSON.stringify({acao:"reabrir",ticket_id:ticketAtual.id})}).catch(()=>null);
+  if(!d?.ok)return msg("app-msg",d?.erro||"Falha ao reabrir.");
+  ticketAtual=d.ticket;msg("app-msg","Chamado reaberto ✓",true);renderDetalheTicket();carregarSuporte();}
 
 try{localStorage.removeItem("prospectaai_demo_leads");localStorage.removeItem("prospectaai_demo_eventos");
   const tk=new URLSearchParams(location.search).get("redefinir");
