@@ -27,7 +27,8 @@ async function metaFetch(token,caminho,opcoes={}){ try{const r=await fetch(META_
 // manual (WhatsApp/e-mail/Direct) e captação de seguidor só com opt-in.
 const PLACES_FIELDS = "places.id,places.displayName,places.formattedAddress,places.types," +
   "places.businessStatus,places.nationalPhoneNumber,places.internationalPhoneNumber," +
-  "places.websiteUri,places.rating,places.userRatingCount,places.googleMapsUri,places.regularOpeningHours";
+  "places.websiteUri,places.rating,places.userRatingCount,places.googleMapsUri,places.regularOpeningHours," +
+  "nextPageToken";
 function erroPlaces(status, d) {
   const msg = String(d?.error?.message || d?.error?.status || "").slice(0, 240);
   const low = msg.toLowerCase();
@@ -42,17 +43,36 @@ function erroPlaces(status, d) {
   return "Google Places respondeu " + status + (msg ? ": " + msg : "") + ".";
 }
 async function placesSearch(chaveApi, consulta, limite) {
-  let r, d;
-  try {
-    r = await fetch("https://places.googleapis.com/v1/places:searchText", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": chaveApi, "x-goog-fieldmask": PLACES_FIELDS },
-      body: JSON.stringify({ textQuery: consulta, languageCode: "pt-BR", regionCode: "BR",
-        pageSize: Math.min(20, Math.max(1, limite || 10)), rankPreference: "RELEVANCE" }) });
-    d = await r.json().catch(() => ({}));
-  } catch { return { ok: false, erro: "Falha de rede ao falar com o Google Places." }; }
-  if (!r.ok) return { ok: false, erro: erroPlaces(r.status, d) };
-  return { ok: true, places: Array.isArray(d.places) ? d.places : [] };
+  // Places (New) entrega no máximo 20 por página: para a quantidade pedida
+  // (até 100) pagina com nextPageToken, sem inventar resultado quando acaba.
+  const alvo = Math.min(100, Math.max(1, parseInt(limite) || 10));
+  const places = [];
+  let pageToken = "";
+  while (places.length < alvo) {
+    let r, d;
+    try {
+      const corpo = { textQuery: consulta, languageCode: "pt-BR", regionCode: "BR",
+        pageSize: Math.min(20, alvo - places.length), rankPreference: "RELEVANCE" };
+      if (pageToken) corpo.pageToken = pageToken;
+      r = await fetch("https://places.googleapis.com/v1/places:searchText", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": chaveApi, "x-goog-fieldmask": PLACES_FIELDS },
+        body: JSON.stringify(corpo) });
+      d = await r.json().catch(() => ({}));
+    } catch {
+      if (places.length) break;
+      return { ok: false, erro: "Falha de rede ao falar com o Google Places." };
+    }
+    if (!r.ok) {
+      if (places.length) break; // página seguinte falhou: entrega o que já veio
+      return { ok: false, erro: erroPlaces(r.status, d) };
+    }
+    const pagina = Array.isArray(d.places) ? d.places : [];
+    places.push(...pagina);
+    pageToken = d.nextPageToken || "";
+    if (!pagina.length || !pageToken) break;
+  }
+  return { ok: true, places: places.slice(0, alvo) };
 }
 const urlSeguraPublica = (valor) => {
   try {
@@ -140,8 +160,11 @@ async function prospeccaoGoogle(env, sessao, v) {
     status: p.businessStatus || "", aberto_agora: p.regularOpeningHours?.openNow ?? null,
     instagram: "", facebook: "", seguidores: null, foto: "" }));
   // E-mail/redes só quando a própria empresa expõe na página inicial do site.
-  for (let i = 0; i < empresas.length; i += 4) {
-    await Promise.all(empresas.slice(i, i + 4).map(async (e) => {
+  // Com quantidade até 100, completa só as 24 primeiras (limite de
+  // subrequisições/tempo do Workers); o restante volta com os dados da fonte.
+  const completar = empresas.slice(0, 24);
+  for (let i = 0; i < completar.length; i += 6) {
+    await Promise.all(completar.slice(i, i + 6).map(async (e) => {
       if (!e.site) return;
       const c = await contatoDoSite(e.site);
       e.email = c.email; e.instagram = c.instagram; e.facebook = c.facebook;
@@ -291,7 +314,7 @@ function osmConsulta(v, geo, escopoForcado) {
   }
   if (!seletores.length)
     seletores.push(`nwr${escopo}["name"]["shop"];`, `nwr${escopo}["name"]["amenity"];`);
-  const limiteQl = Math.min(120, Math.max(30, v.limite * 6));
+  const limiteQl = Math.min(600, Math.max(30, v.limite * 6));
   return `[out:json][timeout:25];(${seletores.join("")});out center tags ${limiteQl};`;
 }
 async function osmOverpass(ql) {
@@ -345,8 +368,11 @@ async function prospeccaoOsm(env, sessao, v) {
   const etapas = [{ escopo: null, raio: 0 },
     { escopo: `(around:30000,${geo.lat},${geo.lon})`, raio: 30 },
     { escopo: `(around:60000,${geo.lat},${geo.lon})`, raio: 60 }];
+  // Quantidade pequena: 3 na cidade já basta (não amplia à toa). Quantidade
+  // grande (até 100): continua ampliando até tentar alcançar o pedido.
+  const metaEtapas = v.limite > 20 ? v.limite : Math.min(v.limite, 3);
   for (const etapa of etapas) {
-    if (empresas.length >= Math.min(v.limite, 3)) break;
+    if (empresas.length >= metaEtapas) break;
     const r = await osmOverpass(osmConsulta(v, geo, etapa.escopo));
     if (!r.ok) { ultimoErro = r.erro; continue; }
     algumaResposta = true;
@@ -394,23 +420,27 @@ async function prospeccaoOsm(env, sessao, v) {
   if (raioUsado && empresas.length)
     avisos.push("Pouco cadastro em " + v.cidade + " no OpenStreetMap: ampliei a busca para um raio de " +
       raioUsado + " km (cidades vizinhas podem aparecer, marcadas pela cidade/distância).");
-  // Completa e-mail/redes pelo site público, igual ao fluxo Google.
-  for (let i = 0; i < empresas.length; i += 4) {
-    await Promise.all(empresas.slice(i, i + 4).map(async (e) => {
+  // Prioriza: mesma cidade, nome do nicho/sinônimo, quem tem contato, perto.
+  const contato = (e) => (e.telefone ? 2 : 0) + (e.site ? 1 : 0) + (e.email ? 1 : 0);
+  empresas.sort((a, b2) => (a.cidade_vizinha - b2.cidade_vizinha) ||
+    (b2._relevancia - a._relevancia) || contato(b2) - contato(a) ||
+    ((a.distancia_km ?? 999) - (b2.distancia_km ?? 999)));
+  const selecionadas = empresas.slice(0, v.limite);
+  for (const e of selecionadas) delete e._relevancia;
+  // Completa e-mail/redes pelo site público, igual ao fluxo Google — só nas
+  // 24 primeiras selecionadas (quantidade até 100 não pode estourar o limite
+  // de subrequisições/tempo do Workers visitando 100 sites).
+  const completar = selecionadas.slice(0, 24);
+  for (let i = 0; i < completar.length; i += 6) {
+    await Promise.all(completar.slice(i, i + 6).map(async (e) => {
       if (!e.site || (e.email && e.instagram)) return;
       const c = await contatoDoSite(e.site);
       e.email = e.email || c.email; e.instagram = e.instagram || c.instagram;
       e.facebook = e.facebook || c.facebook;
     }));
   }
-  for (const e of empresas) Object.assign(e, scoreProspeccao(e));
-  // Prioriza: mesma cidade, nome do nicho/sinônimo, quem tem contato, perto.
-  const contato = (e) => (e.telefone ? 2 : 0) + (e.site ? 1 : 0) + (e.email ? 1 : 0);
-  empresas.sort((a, b2) => (a.cidade_vizinha - b2.cidade_vizinha) ||
-    (b2._relevancia - a._relevancia) || contato(b2) - contato(a) ||
-    ((a.distancia_km ?? 999) - (b2.distancia_km ?? 999)) || (b2.score || 0) - (a.score || 0));
-  for (const e of empresas) delete e._relevancia;
-  return { ok: true, empresas: empresas.slice(0, v.limite), avisos, raio_km: raioUsado };
+  for (const e of selecionadas) Object.assign(e, scoreProspeccao(e));
+  return { ok: true, empresas: selecionadas, avisos, raio_km: raioUsado };
 }
 
 const normalizarBusca = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -429,7 +459,7 @@ async function prospeccaoMeta(env, sessao, v) {
   const fields = "id,name,username,link,category,about,phone,emails,website,fan_count,followers_count," +
     "location{city,state,country,street,zip}," +
     "instagram_business_account{id,username,name,biography,website,followers_count,media_count,profile_picture_url}";
-  const contas = await metaFetch(cfg.token, "/me/accounts?fields=" + encodeURIComponent(fields) + "&limit=50");
+  const contas = await metaFetch(cfg.token, "/me/accounts?fields=" + encodeURIComponent(fields) + "&limit=100");
   let igConectadoId = /^\d+$/.test(String(cfg.conta || "")) ? String(cfg.conta) : "";
   // Casamento nas contas conectadas: nome/@/categoria/bio com o nicho ou
   // sinônimo (drywall = gesso/divisória/forro). Cidade sozinha NÃO basta
@@ -528,20 +558,132 @@ async function prospeccaoMeta(env, sessao, v) {
   return { ok: empresas.length > 0 || contas.ok, empresas, avisos,
     erro: empresas.length || contas.ok ? null : (avisos[0] || "Meta não retornou perfis.") };
 }
+// ===== Autocomplete de cidade/UF (IBGE, fallback Nominatim) =====
+// Digitar o começo do nome já lista "Cidade/UF" para selecionar — sem precisar
+// digitar a UF. Fonte principal: API de Localidades do IBGE (municípios
+// oficiais, sem chave), lista mínima cacheada no KV por 30 dias. Se o IBGE
+// falhar, cai para o Nominatim (OpenStreetMap). Sem chave nem cartão.
+const UFS_BR = ["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
+const UF_POR_NOME_ESTADO = { acre:"AC", alagoas:"AL", amapa:"AP", amazonas:"AM", bahia:"BA",
+  ceara:"CE", "distrito federal":"DF", "espirito santo":"ES", goias:"GO", maranhao:"MA",
+  "mato grosso":"MT", "mato grosso do sul":"MS", "minas gerais":"MG", para:"PA", paraiba:"PB",
+  parana:"PR", pernambuco:"PE", piaui:"PI", "rio de janeiro":"RJ", "rio grande do norte":"RN",
+  "rio grande do sul":"RS", rondonia:"RO", roraima:"RR", "santa catarina":"SC", "sao paulo":"SP",
+  sergipe:"SE", tocantins:"TO" };
+let cacheMunicipiosIbge = null, cacheMunicipiosEm = 0;
+async function listarMunicipiosIbge(env) {
+  if (cacheMunicipiosIbge && Date.now() - cacheMunicipiosEm < 2592000000) return cacheMunicipiosIbge;
+  try {
+    const cache = env.PROSPECTAAI_KV && await env.PROSPECTAAI_KV.get("ibge:municipios:v1");
+    if (cache) {
+      const lista = JSON.parse(cache);
+      if (Array.isArray(lista) && lista.length > 1000) {
+        cacheMunicipiosIbge = lista; cacheMunicipiosEm = Date.now(); return lista;
+      }
+    }
+  } catch {}
+  let r;
+  try {
+    r = await fetchComTimeout(
+      "https://servicodados.ibge.gov.br/api/v1/localidades/municipios?view=nivelado",
+      { headers: { accept: "application/json", "user-agent": "ProspectaAI/1.0 (autocomplete de cidade)" } }, 12000);
+  } catch { return null; }
+  if (!r.ok) return null;
+  const d = await r.json().catch(() => null);
+  if (!Array.isArray(d) || !d.length) return null;
+  const vistos = new Set(), lista = [];
+  for (const m of d) {
+    const nome = limparTexto(m["municipio-nome"] || m.nome, 80);
+    const uf = limparTexto(m["UF-sigla"] || m.microrregiao?.mesorregiao?.UF?.sigla ||
+      m["regiao-imediata"]?.["regiao-intermediaria"]?.UF?.sigla, 2).toUpperCase();
+    if (!nome || !UFS_BR.includes(uf)) continue;
+    const chave = normalizarBusca(nome) + "/" + uf;
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    lista.push({ nome, uf, ibge_id: Number(m["municipio-id"] || m.id) || null });
+  }
+  if (!lista.length) return null;
+  cacheMunicipiosIbge = lista; cacheMunicipiosEm = Date.now();
+  // Só cacheia no KV a lista completa (evita guardar resposta parcial).
+  if (lista.length > 1000) {
+    try { await env.PROSPECTAAI_KV.put("ibge:municipios:v1", JSON.stringify(lista),
+      { expirationTtl: 2592000 }); } catch {}
+  }
+  return lista;
+}
+function ranquearCidades(lista, termo, ufFiltro, limite, fonte) {
+  const termoNorm = normalizarBusca(termo).replace(/\s*\/\s*[a-z]{2}$/, "").trim();
+  const tokens = termoNorm.split(/\s+/).filter(Boolean);
+  const achadas = [];
+  for (const c of lista) {
+    if (ufFiltro && c.uf !== ufFiltro) continue;
+    const nomeNorm = normalizarBusca(c.nome);
+    const alvo = nomeNorm + " " + c.uf.toLowerCase();
+    let peso = null;
+    if (nomeNorm.startsWith(termoNorm)) peso = 0;
+    else if (nomeNorm.split(/\s+/).some((w) => w.startsWith(tokens[0] || "")) &&
+             tokens.every((t) => alvo.includes(t))) peso = 1;
+    else if (nomeNorm.includes(termoNorm)) peso = 2;
+    else if (tokens.length > 1 && tokens.every((t) => alvo.includes(t))) peso = 3;
+    if (peso == null) continue;
+    achadas.push({ ...c, _peso: peso });
+  }
+  achadas.sort((a, b2) => (a._peso - b2._peso) || (a.nome.length - b2.nome.length) ||
+    a.nome.localeCompare(b2.nome, "pt-BR") || a.uf.localeCompare(b2.uf));
+  return achadas.slice(0, limite).map((c) => ({ nome: c.nome, cidade: c.nome, uf: c.uf,
+    estado: c.uf, rotulo: c.nome + "/" + c.uf, ibge_id: c.ibge_id || null, fonte }));
+}
+async function cidadesAutocomplete(env, b) {
+  const termo = limparTexto(b.termo ?? b.q ?? b.cidade, 60);
+  const limite = Math.min(12, Math.max(1, parseInt(b.limite) || 8));
+  const ufFiltro = limparTexto(b.estado ?? b.uf, 2).toUpperCase();
+  if (termo.length < 2) return { ok: true, cidades: [], fonte: "IBGE" };
+  const municipios = await listarMunicipiosIbge(env);
+  if (municipios) {
+    const cidades = ranquearCidades(municipios, termo,
+      UFS_BR.includes(ufFiltro) ? ufFiltro : "", limite, "IBGE");
+    return { ok: true, cidades, fonte: "IBGE" };
+  }
+  // Fallback: Nominatim (OpenStreetMap), também sem chave/cartão.
+  const q = new URLSearchParams({ q: termo + ", Brasil", format: "jsonv2", limit: "10",
+    addressdetails: "1", countrycodes: "br" });
+  let r;
+  try {
+    r = await fetchComTimeout("https://nominatim.openstreetmap.org/search?" + q, {
+      headers: { "user-agent": "ProspectaAI/1.0 (autocomplete de cidade)",
+        accept: "application/json", "accept-language": "pt-BR" } }, 10000);
+  } catch { return { ok: false, cidades: [], erro: "Autocomplete de cidade indisponível agora. Digite a cidade e a UF manualmente." }; }
+  if (!r.ok) return { ok: false, cidades: [], erro: "Autocomplete de cidade indisponível agora. Digite a cidade e a UF manualmente." };
+  const d = await r.json().catch(() => []);
+  const vistos = new Set(), lista = [];
+  for (const hit of Array.isArray(d) ? d : []) {
+    const a = hit.address || {};
+    const nome = limparTexto(a.city || a.town || a.municipality || a.village || hit.name, 80);
+    const uf = (String(a["ISO3166-2-lvl4"] || "").split("-").pop() ||
+      UF_POR_NOME_ESTADO[normalizarBusca(a.state || "")] || "").toUpperCase();
+    if (!nome || !UFS_BR.includes(uf)) continue;
+    const chave = normalizarBusca(nome) + "/" + uf;
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    lista.push({ nome, uf, ibge_id: null });
+  }
+  return { ok: true, fonte: "OpenStreetMap/Nominatim",
+    cidades: ranquearCidades(lista, termo, UFS_BR.includes(ufFiltro) ? ufFiltro : "", limite,
+      "OpenStreetMap/Nominatim") };
+}
 async function prospeccaoBuscar(env, sessao, b) {
   const nicho = limparTexto(b.nicho, 100), cidade = limparTexto(b.cidade, 100);
   const estado = limparTexto(b.estado, 2).toUpperCase();
   if (nicho.length < 2) return { ok: false, erro: "Informe o nicho (ex.: estética automotiva)." };
   if (cidade.length < 2) return { ok: false, erro: "Informe a cidade." };
-  const UFS = ["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
-  if (estado && !UFS.includes(estado)) return { ok: false, erro: "Estado inválido: use a sigla (MG, SP, RJ...)." };
+  if (estado && !UFS_BR.includes(estado)) return { ok: false, erro: "Estado inválido: use a sigla (MG, SP, RJ...)." };
   let fontes = Array.isArray(b.fontes) ? b.fontes.map((f) => limparTexto(f, 20).toLowerCase()) : ["osm"];
   fontes = [...new Set(fontes.filter((f) => ["osm","google","instagram","facebook"].includes(f)))];
   if (!fontes.length) return { ok: false, erro: "Escolha ao menos uma fonte: OpenStreetMap (grátis), Google, Instagram ou Facebook." };
   const handle = limparTexto(b.handle, 40).replace(/^@/, "").toLowerCase();
   if (handle && !/^[a-z0-9._]{2,30}$/.test(handle))
     return { ok: false, erro: "@ do Instagram inválido: use só letras, números, ponto e underline." };
-  const limite = Math.min(20, Math.max(5, parseInt(b.limite) || 10));
+  const limite = Math.min(100, Math.max(5, parseInt(b.limite) || 20));
   const hora = new Date().toISOString().slice(0, 13);
   const rlKey = "prospeccao_rl:" + sessao.papel + ":" + sessao.id + ":" + hora;
   try {
@@ -604,8 +746,11 @@ async function prospeccaoBuscar(env, sessao, b) {
       sugestoes.join("; ") + "." +
       (querGoogle ? "" : " O Google Places é opcional e exige faturamento/cartão no Google."));
   }
-  return { ok: empresas.length > 0 || !!(osm?.ok || google?.ok || meta?.ok), empresas, erros, avisos,
-    sugestoes, consulta: { nicho, cidade, estado, fontes, handle } };
+  // Quantidade pedida (até 100) é o teto do retorno somando as fontes.
+  const empresasFinais = empresas.slice(0, limite);
+  return { ok: empresasFinais.length > 0 || !!(osm?.ok || google?.ok || meta?.ok),
+    empresas: empresasFinais, erros, avisos,
+    sugestoes, consulta: { nicho, cidade, estado, fontes, handle, limite } };
 }
 
 
@@ -806,6 +951,8 @@ export async function onRequestPost({request,env}){
   const semAcesso=await exigirAcesso(env,sessao); if(semAcesso) return semAcesso;
   if(!env.PROSPECTAAI_KV||!env.SESSION_SECRET) return json({ok:false,erro:"Backend sem KV/SESSION_SECRET configurado."},503);
   const b=await request.json().catch(()=>({}));
+  if(b.acao==="cidades_buscar"){ const r=await cidadesAutocomplete(env,b);
+    return json(r,r.ok?200:400); }
   if(b.acao==="prospeccao_buscar"){ const r=await prospeccaoBuscar(env,sessao,b);
     await log(env,sessao.id,"prospeccao_buscar",ipDe(request),r.ok?(r.empresas?.length||0)+" empresas":(r.erro||"falha"));
     return json(r,r.ok?200:400); }
