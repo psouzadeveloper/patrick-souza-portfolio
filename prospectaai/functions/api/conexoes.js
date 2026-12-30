@@ -826,16 +826,60 @@ function metaConfirmarExato(e, fonte) {
   e.sinais = ["@ exato confirmado pela API oficial"];
   return e;
 }
-async function metaDiagnosticoPermissoes(token) {
-  const necessarias = ["pages_show_list", "pages_read_engagement", "instagram_basic", "business_management"];
+const META_PERMISSOES_BUSCA = ["pages_show_list", "pages_read_engagement",
+  "instagram_basic", "business_management"];
+const META_PERMISSOES_COMENTARISTAS = [...META_PERMISSOES_BUSCA,
+  "instagram_manage_comments", "pages_read_user_content"];
+async function metaPermissoes(token, necessarias = META_PERMISSOES_BUSCA) {
   const r = await metaFetch(token, "/me/permissions");
-  if (!r.ok) return "não consegui ler as permissões do token (" + r.erro + ")";
-  const concedidas = new Set((r.d.data || [])
-    .filter((x) => x.status === "granted").map((x) => x.permission));
-  const faltando = necessarias.filter((x) => !concedidas.has(x));
-  return faltando.length
-    ? "permissões faltando no token: " + faltando.join(", ")
+  if (!r.ok) return { ok: false, concedidas: [], faltando: [...necessarias], erro: r.erro };
+  const concedidas = (r.d.data || []).filter((x) => x.status === "granted")
+    .map((x) => x.permission);
+  const set = new Set(concedidas);
+  return { ok: true, concedidas, faltando: necessarias.filter((x) => !set.has(x)), erro: null };
+}
+async function metaDiagnosticoPermissoes(token, necessarias = META_PERMISSOES_BUSCA) {
+  const p = await metaPermissoes(token, necessarias);
+  if (!p.ok) return "não consegui ler as permissões do token (" + p.erro + ")";
+  return p.faltando.length
+    ? "permissões faltando no token: " + p.faltando.join(", ")
     : "permissões principais presentes (" + necessarias.join(", ") + ")";
+}
+// Paginação oficial por cursor (paging.cursors.after), com teto de itens e
+// páginas para não estourar cota/tempo do Worker.
+async function metaColetarPaginado(token, caminho, limiteItens = 25) {
+  const itens = []; let depois = "", ultimo = null;
+  for (let pagina = 0; pagina < 5 && itens.length < limiteItens; pagina++) {
+    const sep = caminho.includes("?") ? "&" : "?";
+    const r = await metaFetch(token, caminho + (depois
+      ? sep + "after=" + encodeURIComponent(depois) : ""));
+    ultimo = r;
+    if (!r.ok) return { ok: itens.length > 0, itens, erro: r.erro, codigo: r.codigo || null };
+    itens.push(...(r.d.data || []));
+    depois = r.d.paging?.cursors?.after || "";
+    if (!depois || !(r.d.data || []).length) break;
+  }
+  return { ok: true, itens: itens.slice(0, limiteItens), erro: null };
+}
+// Contas conectadas incluindo token da Página (necessário p/ comentaristas
+// do Facebook), com fallback de campos se alguma permissão derrubar a query.
+async function metaContasComTokenPagina(token, limite = 50) {
+  const tentativas = [
+    "id,name,username,link,access_token,fan_count,followers_count," +
+      "instagram_business_account{id,username,name,followers_count,media_count,profile_picture_url}",
+    "id,name,username,access_token,fan_count,followers_count," +
+      "instagram_business_account{id,username,name,followers_count,media_count}",
+    "id,name,username,instagram_business_account{id,username,name,followers_count,media_count}",
+  ];
+  let ultimo = null;
+  for (const fields of tentativas) {
+    const r = await metaFetch(token,
+      "/me/accounts?fields=" + encodeURIComponent(fields) + "&limit=" + limite);
+    if (r.ok) return { ok: true, contas: r.d.data || [] };
+    ultimo = r;
+  }
+  return { ok: false, contas: [], erro: ultimo?.erro || "Meta não retornou as contas conectadas.",
+    codigo: ultimo?.codigo || null };
 }
 // /me/accounts resiliente: se um campo (e-mail/telefone/seguidores) derrubar a
 // consulta por permissão, tenta campos menores em vez de perder tudo — é o
@@ -1155,6 +1199,40 @@ async function cidadesAutocomplete(env, b) {
     cidades: ranquearCidades(lista, termo, UFS_BR.includes(ufFiltro) ? ufFiltro : "", limite,
       "OpenStreetMap/Nominatim") };
 }
+// Seguidores dos @ encontrados na busca (Web/OSM/Meta): Business Discovery
+// em paralelo p/ até 8 perfis profissionais sem seguidores ainda. É a
+// quantidade oficial — nunca lista de seguidores.
+async function metaEnriquecerSeguidores(env, sessao, empresas) {
+  const alvos = empresas.filter((e) => e.instagram && e.seguidores_instagram == null)
+    .slice(0, 8);
+  if (!alvos.length) return 0;
+  const cfg = await lerCfg(env, sessao, "meta_api");
+  if (!cfg?.token) return 0;
+  const contas = await metaContasConectadas(cfg.token, 50);
+  if (!contas.ok) return 0;
+  let ponteId = "";
+  for (const pg of contas.contas)
+    if (pg.instagram_business_account?.id) { ponteId = pg.instagram_business_account.id; break; }
+  if (!ponteId) return 0;
+  let enriquecidos = 0;
+  await Promise.all(alvos.map(async (e) => {
+    const handle = String(e.instagram).replace(/^@/, "").toLowerCase();
+    if (!/^[a-z0-9._]{2,30}$/.test(handle)) return;
+    const f = "business_discovery.username(" + handle + "){id,username,name," +
+      "followers_count,media_count,profile_picture_url}";
+    const r = await metaFetch(cfg.token, "/" + ponteId + "?fields=" + encodeURIComponent(f));
+    const bd = r.d?.business_discovery;
+    if (!r.ok || !bd?.username) return;
+    e.seguidores = bd.followers_count ?? e.seguidores;
+    e.seguidores_instagram = bd.followers_count ?? null;
+    e.publicacoes = bd.media_count ?? e.publicacoes ?? null;
+    e.instagram_id = e.instagram_id || bd.id || "";
+    if (!e.foto && bd.profile_picture_url) e.foto = bd.profile_picture_url;
+    e.seguidores_fonte = "Instagram Business Discovery";
+    enriquecidos++;
+  }));
+  return enriquecidos;
+}
 async function prospeccaoBuscar(env, sessao, b) {
   const nicho = limparTexto(b.nicho, 100), cidade = limparTexto(b.cidade, 100);
   const estado = limparTexto(b.estado, 2).toUpperCase();
@@ -1240,6 +1318,8 @@ async function prospeccaoBuscar(env, sessao, b) {
     existente.sinais = [...new Set([...(existente.sinais || []), ...(e.sinais || [])])];
     existente.score = Math.max(existente.score || 0, e.score || 0);
   }
+  if (fontes.includes("instagram") || handle)
+    await medir("meta_seguidores", metaEnriquecerSeguidores(env, sessao, empresas));
   const contatoFinal = (e) => (e.telefone ? 2 : 0) + (e.site ? 1 : 0) + (e.email ? 1 : 0);
   // @ exato primeiro; depois quem tem contato direto e melhor score.
   empresas.sort((a, b2) => Number(!!b2.perfil_exato) - Number(!!a.perfil_exato) ||
@@ -1280,25 +1360,44 @@ async function prospeccaoBuscar(env, sessao, b) {
 }
 
 
-// Seguidores (só quantidade) + comentaristas públicos via Meta oficial.
-// Sem lista de seguidores e sem scraping: nomes de comentaristas só quando a
-// API oficial entrega — Instagram/Página conectados (instagram_manage_comments
-// / pages_read_user_content + token da Página) ou Page Public Content Access
-// aprovado. Business Discovery de outra conta entrega seguidores e contagem
-// de comentários por publicação, nunca quem comentou.
+// Seguidores (só quantidade) + quem comentou (público) via Meta oficial.
+// Funcional nos dois caminhos que a API oficial libera:
+//  1) Conta CONECTADA ao ADM (IG profissional vinculado à Página e/ou a
+//     própria Página): publicações + comentários com nome/@ de quem comentou
+//     (instagram_manage_comments / pages_read_user_content + token da Página).
+//  2) Outra empresa por @ exato: Business Discovery entrega seguidores,
+//     publicações e contagem de comentários — a Meta NÃO entrega os nomes de
+//     quem comentou em conta de terceiro, nem lista de seguidores. Sem
+//     scraping/login: o card do perfil volta clicável p/ Direct/Messenger e
+//     o diagnóstico diz exatamente qual permissão/vínculo falta.
 async function prospeccaoComentaristas(env, sessao, b) {
-  const handle = limparTexto(b.instagram, 40).replace(/^@/, "").toLowerCase();
+  const handle = limparTexto(b.instagram, 40)
+    .replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/^@/, "")
+    .split(/[/?#]/)[0].toLowerCase();
   const igIdPedido = /^\d+$/.test(String(b.instagram_id || "")) ? String(b.instagram_id) : "";
-  const fbUser = limparTexto(b.facebook, 80).replace(/^@/, "");
-  const fbIdPedido = /^\d+$/.test(String(b.facebook_id || "")) ? String(b.facebook_id)
+  const fbUser = limparTexto(b.facebook, 80)
+    .replace(/^https?:\/\/(www\.|m\.)?facebook\.com\//i, "").replace(/^@/, "")
+    .split(/[/?#]/)[0];
+  let fbIdPedido = /^\d+$/.test(String(b.facebook_id || "")) ? String(b.facebook_id)
     : (/^\d+$/.test(fbUser) ? fbUser : "");
   if (handle && !/^[a-z0-9._]{2,30}$/.test(handle))
     return { ok: false, erro: "@ do Instagram inválido." };
   if (!handle && !igIdPedido && !fbUser && !fbIdPedido)
     return { ok: false, erro: "Essa empresa não tem Instagram/Facebook localizado para consultar." };
+  const alvo = { nome: limparTexto(b.nome, 120), instagram: handle, facebook: fbUser,
+    instagram_url: handle ? "https://www.instagram.com/" + handle + "/" : "",
+    facebook_url: fbUser ? "https://www.facebook.com/" + fbUser : "" };
   const cfg = await lerCfg(env, sessao, "meta_api");
-  if (!cfg?.token) return { ok: false,
-    erro: sessao.papel==="adm" ? "Meta não conectado. Cole o token global oficial no card Meta de Conexões (instagram_basic, instagram_manage_comments, pages_read_engagement, pages_read_user_content)." : "Meta ainda não foi configurado pelo ADM." };
+  if (!cfg?.token) {
+    const erro = sessao.papel === "adm"
+      ? "Meta não conectado. Cole o token global oficial no card Meta de Conexões com: " +
+        META_PERMISSOES_COMENTARISTAS.join(", ") + "."
+      : "Meta ainda não foi configurado pelo ADM.";
+    return { ok: true, seguidores: { instagram: null, facebook: null },
+      publicacoes: [], comentaristas: [], avisos: [erro], alvo,
+      diagnostico: { token: false, permissoes_faltando: [...META_PERMISSOES_COMENTARISTAS],
+        proximo_passo: "ADM: conectar o token Meta em Conexões e vincular um Instagram profissional à Página." } };
+  }
   const hora = new Date().toISOString().slice(0, 13);
   const rlKey = "prospeccao_coment_rl:" + sessao.papel + ":" + sessao.id + ":" + hora;
   try {
@@ -1321,15 +1420,15 @@ async function prospeccaoComentaristas(env, sessao, b) {
       atual.publicacao_url = c.publicacao_url;
     }
   };
-  // Contas conectadas (Página + Instagram profissional) e token da Página.
-  const fields = "id,name,username,access_token,fan_count,followers_count," +
-    "instagram_business_account{id,username,name,followers_count,media_count}";
-  const contas = await metaFetch(cfg.token, "/me/accounts?fields=" + encodeURIComponent(fields) + "&limit=50");
-  let pagina = null, igConectado = null, igPonteId = ""; // ponte = IG da Página conectada, nunca o ID do usuário
+  // Permissões + contas conectadas em paralelo (diagnóstico sempre presente).
+  const [permissoes, contas] = await Promise.all([
+    metaPermissoes(cfg.token, META_PERMISSOES_COMENTARISTAS),
+    metaContasComTokenPagina(cfg.token, 50) ]);
+  let pagina = null, igConectado = null, igPonte = null;
   if (contas.ok) {
-    for (const pg of contas.d.data || []) {
+    for (const pg of contas.contas) {
       const ig = pg.instagram_business_account || null;
-      if (ig?.id && !igPonteId) igPonteId = ig.id;
+      if (ig?.id && !igPonte) igPonte = { ...ig, pagina: pg.name || "", pagina_id: pg.id };
       if ((fbIdPedido && pg.id === fbIdPedido) ||
           (fbUser && pg.username && pg.username.toLowerCase() === fbUser.toLowerCase())) pagina = pg;
       if (ig && ((igIdPedido && ig.id === igIdPedido) ||
@@ -1338,96 +1437,147 @@ async function prospeccaoComentaristas(env, sessao, b) {
       }
     }
   } else {
-    avisos.push("Contas Meta conectadas não lidas: " + contas.erro);
+    avisos.push("Contas Meta conectadas não lidas: " + contas.erro +
+      " Diagnóstico: " + (permissoes.faltando.length
+        ? "permissões faltando no token: " + permissoes.faltando.join(", ")
+        : "permissões principais presentes") +
+      ". Gere o token como usuário com acesso às Páginas (não token de app).");
   }
   if (pagina) seguidores.facebook = pagina.followers_count ?? pagina.fan_count ?? null;
   if (igConectado) seguidores.instagram = igConectado.followers_count ?? null;
 
-  // Instagram conectado: publicações + quem comentou (username público).
+  // Instagram conectado: publicações paginadas + quem comentou (inclui
+  // respostas aos comentários), em paralelo com teto de cota.
   if (igConectado?.id) {
-    const mf = "id,caption,permalink,timestamp,comments_count,like_count";
-    const medias = await metaFetch(cfg.token,
-      "/" + igConectado.id + "/media?fields=" + encodeURIComponent(mf) + "&limit=10");
+    const mf = "id,caption,permalink,timestamp,comments_count,like_count,media_type";
+    const medias = await metaColetarPaginado(cfg.token,
+      "/" + igConectado.id + "/media?fields=" + encodeURIComponent(mf) + "&limit=25", 25);
     if (medias.ok) {
-      const lista = (medias.d.data || []).slice(0, 10);
-      for (const m of lista) publicacoes.push({ rede: "Instagram", id: m.id,
+      for (const m of medias.itens) publicacoes.push({ rede: "Instagram", id: m.id,
         url: m.permalink || "", data: m.timestamp || "",
         comentarios_total: m.comments_count ?? null, curtidas: m.like_count ?? null });
-      for (const m of lista.filter((x) => (x.comments_count || 0) > 0).slice(0, 5)) {
-        const cf = "id,text,timestamp,username,like_count";
-        const cs = await metaFetch(cfg.token,
-          "/" + m.id + "/comments?fields=" + encodeURIComponent(cf) + "&limit=50");
-        if (!cs.ok) { avisos.push("Comentários do Instagram não lidos: " + cs.erro +
-          " Confira a permissão instagram_manage_comments no token."); break; }
-        for (const c of cs.d.data || []) {
+      const comComentarios = medias.itens.filter((x) => (x.comments_count || 0) > 0).slice(0, 10);
+      const resultados = await Promise.all(comComentarios.map((m) =>
+        metaColetarPaginado(cfg.token, "/" + m.id + "/comments?fields=" +
+          encodeURIComponent("id,text,timestamp,username,like_count," +
+            "replies{id,text,timestamp,username}") + "&limit=50", 100)
+          .then((cs) => ({ m, cs }))));
+      let erroComentarios = null;
+      for (const { m, cs } of resultados) {
+        if (!cs.ok) { erroComentarios = cs.erro; continue; }
+        const registrar = (c) => {
           const u = String(c.username || "").toLowerCase();
-          if (!u || u === handle) continue;
+          if (!u || u === handle) return;
           addComentarista({ nome: "@" + u, usuario: u, rede: "Instagram",
             perfil_url: "https://www.instagram.com/" + u + "/",
+            mensagem_url: "https://www.instagram.com/" + u + "/",
             ultimo_comentario: limparTexto(c.text, 220), ultima_data: c.timestamp || "",
             publicacao_url: m.permalink || "" });
+        };
+        for (const c of cs.itens) {
+          registrar(c);
+          for (const resp of c.replies?.data || []) registrar(resp);
         }
       }
+      if (erroComentarios) avisos.push("Comentários do Instagram não lidos: " + erroComentarios +
+        " Confira instagram_manage_comments no token e o vínculo do IG profissional à Página.");
+      else if (comComentarios.length && !mapa.size)
+        avisos.push("Publicações lidas, mas a Meta não retornou comentaristas públicos nelas.");
     } else {
-      avisos.push("Publicações do Instagram conectado não lidas: " + medias.erro);
+      avisos.push("Publicações do Instagram conectado não lidas: " + medias.erro +
+        " Confira instagram_basic + instagram_manage_comments.");
     }
-  } else if (handle && igPonteId) {
-    // Outra conta: Business Discovery = seguidores + contagem, sem comentaristas.
-    const f = "business_discovery.username(" + handle + "){id,username,followers_count,media_count," +
-      "media.limit(10){id,permalink,timestamp,comments_count,like_count}}";
-    const r = await metaFetch(cfg.token, "/" + igPonteId + "?fields=" + encodeURIComponent(f));
+  } else if (handle && igPonte?.id) {
+    // Outra empresa: Business Discovery = seguidores + publicações/contagem.
+    const f = "business_discovery.username(" + handle + "){id,username,name,biography,website," +
+      "followers_count,media_count,profile_picture_url," +
+      "media.limit(25){id,permalink,timestamp,comments_count,like_count}}";
+    const r = await metaFetch(cfg.token, "/" + igPonte.id + "?fields=" + encodeURIComponent(f));
     const bd = r.d?.business_discovery;
     if (r.ok && bd?.username) {
       seguidores.instagram = bd.followers_count ?? null;
+      alvo.nome = bd.name || alvo.nome; alvo.foto = bd.profile_picture_url || "";
+      alvo.confirmado_instagram = true; alvo.publicacoes_total = bd.media_count ?? null;
       for (const m of bd.media?.data || []) publicacoes.push({ rede: "Instagram", id: m.id,
         url: m.permalink || "", data: m.timestamp || "",
         comentarios_total: m.comments_count ?? null, curtidas: m.like_count ?? null });
-      avisos.push("Instagram de outra empresa: a Meta entrega a quantidade de seguidores e de comentários por publicação, mas não os nomes de quem comentou (Business Discovery não libera comentaristas). Nomes só aparecem em conta conectada com instagram_manage_comments — ou quando a pessoa entrar pela captura opt-in.");
+      avisos.push("Instagram de outra empresa confirmado pela API oficial: seguidores e " +
+        "comentários por publicação acima. A Meta não libera os nomes de quem comentou " +
+        "em conta de terceiro (Business Discovery) nem lista de seguidores — nomes só em " +
+        "conta conectada ao ADM com instagram_manage_comments, ou captura opt-in. " +
+        "Use o card do perfil para abrir o Direct e abordar 1 a 1.");
     } else {
-      avisos.push("Instagram @" + handle + " não retornou pela API oficial: " +
-        (r.erro || "perfil precisa ser profissional (Business/Criador)."));
+      avisos.push("Instagram @" + handle + " não retornou pela API oficial" +
+        (r.codigo ? " (erro #" + r.codigo + ": " + r.erro + ")" : ": " + (r.erro || "sem retorno")) +
+        ". Ponte usada: @" + (igPonte.username || igPonte.id) +
+        ". O alvo precisa ser profissional (Business/Criador), sem restrição de idade; " +
+        "permissões faltando: " + (permissoes.faltando.join(", ") || "nenhuma das principais") + ".");
     }
   } else if (handle) {
-    avisos.push("Para consultar @" + handle + " falta um Instagram profissional conectado à Página (Business Discovery usa a sua conta como ponte).");
+    avisos.push("Para consultar @" + handle + " falta um Instagram profissional (Business/Criador) " +
+      "vinculado a uma Página conectada — ele é a ponte do Business Discovery. " +
+      "Permissões faltando: " + (permissoes.faltando.join(", ") || "nenhuma das principais") + ".");
   }
 
-  // Facebook: Página conectada (token da Página) ou Page Public Content Access.
+  // Facebook: resolve @ -> Página via Pages Search quando possível (exige
+  // Page Public Content Access p/ terceiros); Página conectada usa o token
+  // da Página e entrega quem comentou com pages_read_user_content.
+  if (!pagina && !fbIdPedido && fbUser) {
+    const pf = "id,name,username,link,fan_count,followers_count";
+    const r = await metaFetch(cfg.token, "/pages/search?q=" + encodeURIComponent(fbUser) +
+      "&fields=" + encodeURIComponent(pf) + "&limit=10");
+    const pg = r.ok ? (r.d.data || []).find((x) =>
+      (x.username || "").toLowerCase() === fbUser.toLowerCase()) : null;
+    if (pg) {
+      fbIdPedido = pg.id;
+      seguidores.facebook = pg.followers_count ?? pg.fan_count ?? null;
+      alvo.facebook_url = pg.link || alvo.facebook_url; alvo.confirmado_facebook = true;
+    }
+  }
   const fbAlvo = pagina?.id || fbIdPedido;
   if (fbAlvo) {
     const tokenPagina = pagina?.access_token || cfg.token;
     const pf = "id,message,permalink_url,created_time";
-    const posts = await metaFetch(tokenPagina,
-      "/" + fbAlvo + "/posts?fields=" + encodeURIComponent(pf) + "&limit=10");
+    const posts = await metaColetarPaginado(tokenPagina,
+      "/" + fbAlvo + "/posts?fields=" + encodeURIComponent(pf) + "&limit=25", 25);
     if (posts.ok) {
-      const lista = (posts.d.data || []).slice(0, 10);
-      let semNome = 0, lidos = 0;
-      for (const post of lista) {
-        const cs = await metaFetch(tokenPagina, "/" + post.id +
+      const comPosts = posts.itens.slice(0, 10);
+      const lerComentarios = async (post) => {
+        let cs = await metaColetarPaginado(tokenPagina, "/" + post.id +
           "/comments?filter=stream&summary=1&fields=" +
-          encodeURIComponent("id,message,created_time,from{id,name}") + "&limit=50");
-        const total = cs.ok ? (cs.d.summary?.total_count ?? (cs.d.data || []).length) : null;
+          encodeURIComponent("id,message,created_time,from{id,name,link,picture{url}}") +
+          "&limit=50", 100);
+        if (!cs.ok) // campo link/foto pode derrubar por permissão: tenta o básico
+          cs = await metaColetarPaginado(tokenPagina, "/" + post.id +
+            "/comments?filter=stream&summary=1&fields=" +
+            encodeURIComponent("id,message,created_time,from{id,name}") + "&limit=50", 100);
+        return { post, cs };
+      };
+      const resultados = await Promise.all(comPosts.map(lerComentarios));
+      let semNome = 0, lidos = 0, erroComentarios = null;
+      for (const { post, cs } of resultados) {
         publicacoes.push({ rede: "Facebook", id: post.id, url: post.permalink_url || "",
-          data: post.created_time || "", comentarios_total: total, curtidas: null });
-        if (!cs.ok) {
-          avisos.push("Comentários do Facebook não lidos: " + cs.erro +
-            " Confira pages_read_user_content e use o token da Página (conta conectada).");
-          break;
-        }
+          data: post.created_time || "",
+          comentarios_total: cs.ok ? cs.itens.length : null, curtidas: null });
+        if (!cs.ok) { erroComentarios = cs.erro; continue; }
         lidos++;
-        for (const c of cs.d.data || []) {
+        for (const c of cs.itens) {
           const nome = limparTexto(c.from?.name, 80), fid = String(c.from?.id || "");
           if (!nome) { semNome++; continue; }
           if (fid && fid === String(fbAlvo)) continue;
-          addComentarista({ nome, usuario: fid, rede: "Facebook",
-            perfil_url: fid ? "https://www.facebook.com/" + fid : "",
+          const perfil = c.from?.link || (fid ? "https://www.facebook.com/" + fid : "");
+          addComentarista({ nome, usuario: fid, rede: "Facebook", perfil_url: perfil,
+            mensagem_url: perfil, foto: c.from?.picture?.data?.url || "",
             ultimo_comentario: limparTexto(c.message, 220),
             ultima_data: c.created_time || "", publicacao_url: post.permalink_url || "" });
         }
       }
+      if (erroComentarios) avisos.push("Comentários do Facebook não lidos: " + erroComentarios +
+        " Confira pages_read_user_content e use a Página conectada (token da Página).");
       if (semNome > 0)
         avisos.push(semNome + " comentário(s) do Facebook vieram sem nome: a Meta só entrega o nome de quem comentou com pages_read_user_content na Página conectada (ou Page Public Content Access aprovado, ainda assim sem garantia de nome).");
-      if (!pagina && lidos && !mapa.size)
-        avisos.push("Página de outra empresa: sem Page Public Content Access aprovado no App Review, a Meta não entrega os comentaristas dela.");
+      if (!pagina && lidos && ![...mapa.values()].some((c) => c.rede === "Facebook"))
+        avisos.push("Página de outra empresa: sem Page Public Content Access aprovado no App Review, a Meta não entrega os comentaristas dela — seguidores/publicações acima são o que a API libera.");
     } else if (!pagina) {
       avisos.push("Publicações do Facebook não lidas: " + posts.erro +
         " Página de outra empresa exige Page Public Content Access aprovado no App Review.");
@@ -1441,15 +1591,36 @@ async function prospeccaoComentaristas(env, sessao, b) {
       if (r.ok) seguidores.facebook = r.d.followers_count ?? r.d.fan_count ?? null;
     }
   } else if (fbUser) {
-    avisos.push("Facebook @" + fbUser + ": sem o ID numérico da Página a API oficial não consulta seguidores/comentários. Informe o @ exato do Instagram ou conecte a Página.");
+    avisos.push("Facebook @" + fbUser + ": a API oficial não resolveu o ID da Página " +
+      "(busca aberta exige Page Public Content Access aprovado). Card mantido para abrir " +
+      "o perfil/Messenger; seguidores e comentaristas só de Página conectada ou com esse acesso aprovado.");
   }
 
   const comentaristas = [...mapa.values()]
     .sort((a, b2) => (b2.comentarios - a.comentarios) ||
       String(b2.ultima_data || "").localeCompare(String(a.ultima_data || "")))
     .slice(0, 100);
-  return { ok: true, seguidores, publicacoes, comentaristas, avisos,
-    empresa: { nome: limparTexto(b.nome, 120), instagram: handle, facebook: fbUser } };
+  const diagnostico = {
+    token: true,
+    permissoes_concedidas: permissoes.concedidas,
+    permissoes_faltando: permissoes.faltando,
+    paginas_conectadas: contas.ok ? contas.contas.length : 0,
+    instagram_ponte: igPonte ? "@" + (igPonte.username || igPonte.id) : null,
+    instagram_alvo_conectado: !!igConectado,
+    facebook_alvo_conectado: !!pagina,
+    pode_quem_comentou_instagram: !!igConectado &&
+      !permissoes.faltando.includes("instagram_manage_comments"),
+    pode_quem_comentou_facebook: !!pagina &&
+      !permissoes.faltando.includes("pages_read_user_content"),
+    proximo_passo: permissoes.faltando.length
+      ? "Gerar token novo aprovando: " + permissoes.faltando.join(", ") + "."
+      : !igPonte
+        ? "Vincular um Instagram profissional (Business/Criador) à Página do ADM no Meta Business Suite."
+        : (!igConectado && !pagina)
+          ? "Seguidores por @ já funcionam; nomes de quem comentou só na conta conectada (ou Page Public Content Access p/ Facebook de terceiro)."
+          : "Conta conectada: quem comentou e seguidores vêm da API oficial." };
+  return { ok: true, seguidores, publicacoes, comentaristas, avisos, alvo, diagnostico,
+    empresa: { nome: alvo.nome, instagram: handle, facebook: fbUser } };
 }
 
 async function testarServico(sv,cfg){
