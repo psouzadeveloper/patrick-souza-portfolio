@@ -153,7 +153,7 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
       <div class="card"><h3>Premium</h3><div class="preco">R$ 199<small>/mês</small></div><p style="color:var(--mut)">Tudo do Pro + mais buscas e equipe.</p><button class="btn sec" onclick="assinarPlano('premium')">Começar 7 dias grátis</button></div>
     </div>
     <p style="color:var(--mut);font-size:13px;margin-top:14px">🎁 7 dias grátis com meio de pagamento automático cadastrado (cartão ou Pix Automático, conforme o gateway): nada é cobrado no trial, a primeira cobrança cai ao fim dos 7 dias e você cancela quando quiser. 💳 Prefere pagar direto? Pix do plano com liberação imediata após a confirmação, por 30 dias.</p>
-    <p style="color:var(--mut);font-size:13px;margin-top:10px">ProspectaAI busca empresas na Web pública/CNPJ (dados abertos da Receita) e no OpenStreetMap (grátis, dados © colaboradores OSM/ODbL) e usa APIs oficiais (Google Places opcional e Meta). Não coletamos a página de resultados do Google: o botão Abrir no Google é busca manual. Não extraímos lista de seguidores nem contatos de grupos: só dados públicos da empresa e de quem interage publicamente, com abordagem individual.</p>
+    <p style="color:var(--mut);font-size:13px;margin-top:10px">ProspectaAI busca empresas na Web pública/CNPJ (dados abertos da Receita) e no OpenStreetMap (grátis, dados © colaboradores OSM/ODbL) e usa APIs oficiais (Google Places opcional e Meta). A busca é interna, nas fontes acima: não coletamos a página de resultados do Google. Não extraímos lista de seguidores nem contatos de grupos: só dados públicos da empresa e de quem interage publicamente, com abordagem individual.</p>
   </div>
 </section>
 
@@ -236,13 +236,14 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
     </div>
 
     <div id="tela-buscar" class="hidden">
-      <h2>Buscar empresas</h2><p class="sub">Cidade + nicho na Web pública/CNPJ (empresas ativas por nome/sinônimo e CNAE, com telefone/e-mail do cadastro e site/redes quando o site público confirma) + OpenStreetMap (grátis, sem cartão; amplia o raio e usa sinônimos, ex.: drywall = gesso/divisória). Instagram/Facebook pela API oficial: contas conectadas e @ exato (a Meta não libera busca aberta). Google Places só como fallback opcional; Abrir no Google é busca manual, sem coleta automatizada.</p>
+      <h2>Buscar empresas</h2><p class="sub">Cidade + nicho na Web pública/CNPJ (empresas ativas por nome/sinônimo e CNAE, com telefone/e-mail do cadastro e site/redes quando o site público confirma) + OpenStreetMap (grátis, sem cartão; amplia o raio e usa sinônimos, ex.: drywall = gesso/divisória). Instagram/Facebook pela API oficial: contas conectadas e @ exato — o @ informado sempre volta como card clicável, mesmo se a API não confirmar (a Meta não libera busca aberta). Tudo dentro do sistema, em paralelo; Google Places só como fallback opcional.</p>
       <form class="card" onsubmit="return buscar(event)">
         <div class="formgrid">
           <div><label>Nicho *</label><input id="b-nicho" required placeholder="Ex.: drywall, estética automotiva, salão"></div>
           <div><label>Cidade *</label><div class="cidade-wrap"><input id="b-cidade" required autocomplete="off" placeholder="Digite e selecione: Poços de Caldas"></div></div>
           <div><label>UF</label><input id="b-estado" maxlength="2" placeholder="Preenche ao selecionar" style="text-transform:uppercase"></div>
           <div><label>@ Instagram exato (opcional)</label><input id="b-handle" placeholder="@empresa"></div>
+          <div><label>@ Facebook exato (opcional)</label><input id="b-facebook-handle" placeholder="@pagina"></div>
           <div><label>Quantidade (até 100)</label><select id="b-limite"><option>5</option><option>10</option><option selected>20</option><option>30</option><option>50</option><option>100</option></select></div>
         </div>
         <div class="checks">
@@ -254,7 +255,6 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
         </div>
         <div class="f"><label>Sua oferta (entra na mensagem)</label><input id="b-oferta" placeholder="Ex.: um site profissional com agendamento pelo WhatsApp"></div>
         <button class="btn" id="btn-buscar">🔎 Buscar empresas</button>
-        <button class="btn sec" type="button" onclick="abrirGoogleManual()">🌐 Abrir no Google</button>
         <button class="btn sec" type="button" onclick="exportarResultados()">⬇ Exportar CSV</button>
       </form>
       <div id="busca-avisos"></div>
@@ -298,7 +298,7 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
           <div class="acoes adm-only"><button onclick="salvarConexao('google_places')">Salvar e testar</button><button onclick="desconectar('google_places')">Desconectar</button></div>
           <p class="adm-only" style="font-size:13px"><a href="https://console.cloud.google.com/apis/library/places-backend.googleapis.com" target="_blank" rel="noopener">Ativar Places API (New) ↗</a> · <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Criar chave ↗</a></p></div>
         <div class="card"><h3 style="margin-top:0">📸 Meta (Instagram/Facebook) <span class="pill off" id="pill-meta_api">não conectado</span></h3>
-          <p style="color:var(--mut);font-size:14px">Token global oficial com <code>instagram_basic</code>, <code>instagram_manage_comments</code>, <code>pages_read_engagement</code>, <code>pages_read_user_content</code>.</p>
+          <p style="color:var(--mut);font-size:14px">Token global oficial de usuário com acesso às Páginas: <code>pages_show_list</code>, <code>pages_read_engagement</code>, <code>instagram_basic</code>, <code>business_management</code> (+ <code>instagram_manage_comments</code>/<code>pages_read_user_content</code> para comentaristas). O Instagram profissional precisa estar vinculado à Página — é ele a ponte do @ exato.</p>
           <div class="f adm-only"><label>Token Meta</label><input id="cx-meta_api" type="password" placeholder="Cole o token (fica cifrado)"></div>
           <div class="acoes adm-only"><button onclick="salvarConexao('meta_api')">Salvar e testar</button><button onclick="desconectar('meta_api')">Desconectar</button></div>
           <p class="adm-only" style="font-size:13px"><a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener">Graph API Explorer ↗</a> · <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener">Meus apps Meta ↗</a></p></div>
@@ -773,16 +773,13 @@ function ligarAutocompleteCidade(cidadeId,estadoId){
 }
 ligarAutocompleteCidade("b-cidade","b-estado");
 ligarAutocompleteCidade("m-cidade","m-estado");
-function abrirGoogleManual(){
-  const q=[$("b-nicho").value,$("b-cidade").value,$("b-estado").value,"telefone Instagram"].filter(Boolean).join(" ");
-  window.open("https://www.google.com/search?q="+encodeURIComponent(q),"_blank","noopener");}
 async function buscar(ev){ev.preventDefault();
   const fontes=[];if($("f-web").checked)fontes.push("web");if($("f-osm").checked)fontes.push("osm");if($("f-google").checked)fontes.push("google");if($("f-instagram").checked)fontes.push("instagram");if($("f-facebook").checked)fontes.push("facebook");
   if(!fontes.length)return msg("app-msg","Escolha ao menos uma fonte."),false;
-  const btn=$("btn-buscar");btn.disabled=true;btn.textContent="Buscando...";
+  const btn=$("btn-buscar");btn.disabled=true;btn.textContent="Buscando nas fontes em paralelo...";
   try{const d=await api("/api/conexoes",{method:"POST",body:JSON.stringify({acao:"prospeccao_buscar",
     nicho:$("b-nicho").value,cidade:$("b-cidade").value,estado:$("b-estado").value.toUpperCase(),
-    handle:$("b-handle").value,limite:+$("b-limite").value,fontes})});
+    handle:$("b-handle").value,facebook_handle:$("b-facebook-handle").value,limite:+$("b-limite").value,fontes})});
     resultados=d.empresas||[];
     const avisos=[...(d.avisos||[]),...Object.values(d.erros||{}).filter(Boolean)];
     if(!d.ok&&d.erro)avisos.unshift(d.erro);
@@ -798,13 +795,13 @@ function renderResultados(avisos){$("busca-avisos").innerHTML=(avisos||[]).map(a
     ${e.rating!=null?"⭐ "+e.rating+" ("+(e.avaliacoes??0)+" avaliações)<br>":""}
     ${e.instagram?"📸 @"+esc(e.instagram)+(e.seguidores_instagram!=null?" · "+Number(e.seguidores_instagram).toLocaleString("pt-BR")+" seguidores":"")+"<br>":""}
     ${e.facebook?"👍 Facebook"+(e.seguidores_facebook!=null?" · "+Number(e.seguidores_facebook).toLocaleString("pt-BR")+" seguidores":"")+"<br>":""}
-    ${e.bio?esc(String(e.bio).slice(0,160))+"<br>":""}</div>
+    ${e.perfil_exato?(e.perfil_confirmado?"🎯 @ exato confirmado pela API oficial<br>":"🎯 @ exato informado — conferir no perfil<br>"):""}${e.status&&e.perfil_exato?esc(e.status)+"<br>":""}${e.bio?esc(String(e.bio).slice(0,160))+"<br>":""}</div>
     <div>${(e.sinais||[]).map(s=>`<span class="tag">${esc(s)}</span>`).join("")}</div>
     <div class="acoes">
       ${wa?`<a class="wa" target="_blank" rel="noopener" href="https://wa.me/${wa}?text=${m}">💬 WhatsApp</a>`:""}
       ${e.email?`<a href="mailto:${esc(e.email)}?subject=${encodeURIComponent("Ideia para "+e.nome)}&body=${m}">✉️ E-mail</a>`:""}
-      ${e.instagram?`<a target="_blank" rel="noopener" href="https://www.instagram.com/${esc(e.instagram)}/" onclick="copiarMsg(${i})">📸 Direct (copia msg)</a>`:""}
-      ${e.facebook?`<a target="_blank" rel="noopener" href="${esc(e.facebook_url||("https://www.facebook.com/"+e.facebook))}" onclick="copiarMsg(${i})">👍 Messenger</a>`:""}
+      ${e.instagram?`<a target="_blank" rel="noopener" href="${esc(e.instagram_url||("https://www.instagram.com/"+e.instagram+"/"))}" onclick="copiarMsg(${i})">📸 Abrir Instagram/Direct</a>`:""}
+      ${e.facebook?`<a target="_blank" rel="noopener" href="${esc(e.facebook_url||("https://www.facebook.com/"+e.facebook))}" onclick="copiarMsg(${i})">👍 Abrir Facebook/Messenger</a>`:""}
       ${e.site?`<a target="_blank" rel="noopener" href="${esc(e.site)}">🌐 Site</a>`:""}
       ${e.maps_url?`<a target="_blank" rel="noopener" href="${esc(e.maps_url)}">🗺️ Maps</a>`:""}
       ${(e.instagram||e.facebook)?`<button onclick="comentaristas(${i})">👥 Seguidores e comentaristas</button>`:""}
