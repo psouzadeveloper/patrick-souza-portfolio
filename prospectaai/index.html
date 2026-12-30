@@ -230,10 +230,10 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
     </div>
 
     <div id="tela-buscar" class="hidden">
-      <h2>Buscar empresas</h2><p class="sub">Cidade + nicho no OpenStreetMap (grátis, sem cartão), Instagram e Facebook. Google só como fallback opcional.</p>
+      <h2>Buscar empresas</h2><p class="sub">Cidade + nicho no OpenStreetMap (grátis, sem cartão; amplia o raio e usa sinônimos do nicho, ex.: drywall = gesso/divisória). Instagram/Facebook pela API oficial: contas conectadas e @ exato (a Meta não libera busca aberta). Google só como fallback opcional.</p>
       <form class="card" onsubmit="return buscar(event)">
         <div class="formgrid">
-          <div><label>Nicho *</label><input id="b-nicho" required placeholder="Ex.: estética automotiva"></div>
+          <div><label>Nicho *</label><input id="b-nicho" required placeholder="Ex.: drywall, estética automotiva, salão"></div>
           <div><label>Cidade *</label><input id="b-cidade" required placeholder="Ex.: Poços de Caldas"></div>
           <div><label>UF</label><input id="b-estado" maxlength="2" placeholder="MG" style="text-transform:uppercase"></div>
           <div><label>@ Instagram exato (opcional)</label><input id="b-handle" placeholder="@empresa"></div>
@@ -329,7 +329,7 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
         <p style="color:var(--mut);font-size:14px">Descreva a oferta e a IA monta nome, objetivo, orçamento diário, público, gancho, texto e roteiro do vídeo. Você revisa antes de criar.</p>
         <div class="formgrid">
           <div><label>Sua oferta *</label><input id="tt-ia-oferta" placeholder="Ex.: site com agendamento pelo WhatsApp"></div>
-          <div><label>Nicho</label><input id="tt-ia-nicho" placeholder="Ex.: estética automotiva"></div>
+          <div><label>Nicho</label><input id="tt-ia-nicho" placeholder="Ex.: drywall, estética automotiva, salão"></div>
           <div><label>Cidade</label><input id="tt-ia-cidade" placeholder="Ex.: Poços de Caldas"></div>
           <div><label>Orçamento mensal (R$)</label><input id="tt-ia-mensal" inputmode="decimal" placeholder="Ex.: 600"></div>
         </div>
@@ -733,14 +733,14 @@ async function buscar(ev){ev.preventDefault();
     const avisos=[...(d.avisos||[]),...Object.values(d.erros||{}).filter(Boolean)];
     if(!d.ok&&d.erro)avisos.unshift(d.erro);
     renderResultados(avisos);
-    if(!resultados.length)msg("app-msg","Nenhuma empresa retornou. Confira as conexões e os avisos abaixo.");
+    if(!resultados.length)msg("app-msg","Nenhuma empresa localizada nas fontes escolhidas — veja abaixo o que foi tentado e os próximos passos (sinônimo do nicho, @ exato, cidade vizinha).");
   }catch{msg("app-msg","Falha de conexão na busca.");}
   btn.disabled=false;btn.textContent="🔎 Buscar empresas";return false;}
 function renderResultados(avisos){$("busca-avisos").innerHTML=(avisos||[]).map(a=>`<div class="aviso">${esc(a)}</div>`).join("");
   $("resultados").innerHTML=resultados.map((e,i)=>{const m=encodeURIComponent(mensagemPara(e));const wa=telWhats(e.telefone);
     return `<div class="card emp"><span class="score">${e.score??"–"}</span><h3>${esc(e.nome)}</h3>
     <div class="meta">${esc(e.fonte||"")}${e.categoria?" · "+esc(e.categoria):""}<br>
-    ${e.endereco?"📍 "+esc(e.endereco)+"<br>":""}${e.telefone?"📞 "+esc(e.telefone)+"<br>":""}${e.email?"✉️ "+esc(e.email)+"<br>":""}
+    ${e.endereco?"📍 "+esc(e.endereco)+"<br>":""}${e.cidade_vizinha?"↗ cidade vizinha: "+esc(e.cidade)+(e.distancia_km!=null?" · ~"+e.distancia_km+" km":"")+"<br>":(e.distancia_km!=null?"↗ ~"+e.distancia_km+" km do centro<br>":"")}${e.telefone?"📞 "+esc(e.telefone)+"<br>":""}${e.email?"✉️ "+esc(e.email)+"<br>":""}
     ${e.rating!=null?"⭐ "+e.rating+" ("+(e.avaliacoes??0)+" avaliações)<br>":""}
     ${e.instagram?"📸 @"+esc(e.instagram)+(e.seguidores_instagram!=null?" · "+Number(e.seguidores_instagram).toLocaleString("pt-BR")+" seguidores":"")+"<br>":""}
     ${e.facebook?"👍 Facebook"+(e.seguidores_facebook!=null?" · "+Number(e.seguidores_facebook).toLocaleString("pt-BR")+" seguidores":"")+"<br>":""}
