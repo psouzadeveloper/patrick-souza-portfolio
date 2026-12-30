@@ -139,7 +139,7 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
       <ol class="passos">
         <li class="passo"><span class="num">1</span><span class="kick">BUSCA</span><div class="pic">🔎</div><h3>Cidade + nicho</h3><p>Web pública/CNPJ + OpenStreetMap grátis + Instagram e Facebook juntos.</p><ul><li>Ex.: estética automotiva</li><li>em Poços de Caldas / MG</li></ul></li>
         <li class="passo"><span class="num">2</span><span class="kick">EMPRESA</span><div class="pic">🏢</div><h3>Perfil completo</h3><p>Contato público e sinais de oportunidade.</p><ul><li>Telefone • e-mail</li><li>Endereço • site • avaliação</li><li>Seguidores • score</li></ul></li>
-        <li class="passo"><span class="num">3</span><span class="kick">COMENTARISTA</span><div class="pic">💬</div><h3>Quem já interagiu</h3><p>Pessoas reais que comentaram no perfil.</p><ul><li>Quem comentou (público)</li><li>Quantidade de seguidores</li><li>Sem lista de seguidores</li></ul></li>
+        <li class="passo"><span class="num">3</span><span class="kick">COMENTARISTA</span><div class="pic">💬</div><h3>Quem já interagiu</h3><p>Pessoas reais que comentaram no perfil.</p><ul><li>Quem comentou (conta conectada)</li><li>Seguidores por @ profissional</li><li>Sem lista de seguidores</li></ul></li>
         <li class="passo"><span class="num">4</span><span class="kick">CRM</span><div class="pic">🗂️</div><h3>Lead organizado</h3><p>Nada se perde entre a busca e a venda.</p><ul><li>Salvar sem duplicar</li><li>Etapas: novo até fechado</li><li>Busca, filtro e CSV</li></ul></li>
         <li class="passo"><span class="num">5</span><span class="kick">ABORDAGEM</span><div class="pic">✉️</div><h3>Contato 1 a 1</h3><p>Mensagem pronta, envio humano.</p><ul><li>WhatsApp / e-mail / Direct</li><li>Texto personalizado</li><li>Sem spam, sem blast</li></ul></li>
       </ol>
@@ -603,6 +603,9 @@ async function enviarAuth(ev,acao){ev.preventDefault();const f=ev.target;const d
     }
     const d=await api("/api/auth",{method:"POST",body:JSON.stringify({acao,...dados,turnstileToken})});
     if(d.precisa2fa){desafio2fa=d.desafio;$("adm-2fa-box").classList.remove("hidden");msg("auth-msg","Digite o código 2FA do autenticador e confirme.",true);return false;}
+    if(!d.ok&&d.codigo==="email_existente"){abrirAuth("login");
+      document.querySelector('#form-login [name=email]').value=dados.email||"";
+      msg("auth-msg",d.erro);return false;}
     if(!d.ok)throw new Error(d.erro||"Não foi possível entrar.");
     entrar(d);
   }catch(e){msg("auth-msg",e.message||"Falha de conexão com o servidor. Tente novamente.");}
@@ -804,7 +807,7 @@ function renderResultados(avisos){$("busca-avisos").innerHTML=(avisos||[]).map(a
       ${e.facebook?`<a target="_blank" rel="noopener" href="${esc(e.facebook_url||("https://www.facebook.com/"+e.facebook))}" onclick="copiarMsg(${i})">👍 Abrir Facebook/Messenger</a>`:""}
       ${e.site?`<a target="_blank" rel="noopener" href="${esc(e.site)}">🌐 Site</a>`:""}
       ${e.maps_url?`<a target="_blank" rel="noopener" href="${esc(e.maps_url)}">🗺️ Maps</a>`:""}
-      ${(e.instagram||e.facebook)?`<button onclick="comentaristas(${i})">👥 Seguidores e comentaristas</button>`:""}
+      ${(e.instagram||e.facebook)?`<button onclick="comentaristas(${i})">👥 Seguidores e quem comentou</button>`:""}
       <button onclick="salvarLead(${i})">➕ Cadastrar na carteira</button>
     </div></div>`;}).join("")||'<p style="color:var(--mut)">Sem resultados ainda.</p>';}
 function copiarMsg(i){navigator.clipboard?.writeText(mensagemPara(resultados[i]));msg("app-msg","Mensagem copiada: cole no Direct/Messenger e revise antes de enviar.",true);}
@@ -826,26 +829,50 @@ async function cadastrarManual(ev){ev.preventDefault();
    etapa:$("m-etapa").value,observacao:$("m-obs").value,origem:"Cadastro manual",score:0});
   ev.target.reset();return false;}
 async function comentaristas(i){const e=resultados[i];$("modal").classList.remove("hidden");
-  $("modal-titulo").textContent="Seguidores e comentaristas — "+e.nome;
+  $("modal-titulo").textContent="Seguidores e quem comentou — "+e.nome;
   $("modal-corpo").innerHTML="<p>Consultando a Meta oficial...</p>";
   const d=await api("/api/conexoes",{method:"POST",body:JSON.stringify({acao:"prospeccao_comentaristas",
     nome:e.nome,instagram:e.instagram,instagram_id:e.instagram_id,facebook:e.facebook,facebook_id:e.facebook_id})});
-  if(!d.ok){$("modal-corpo").innerHTML=`<div class="aviso">${esc(d.erro||"Não foi possível consultar.")}</div>`;return;}
   window._comentaristas=d.comentaristas||[];window._empresaAtual=e;
+  const alvo=d.alvo||{instagram:e.instagram,facebook:e.facebook,
+    instagram_url:e.instagram?"https://www.instagram.com/"+e.instagram+"/":"",
+    facebook_url:e.facebook?"https://www.facebook.com/"+e.facebook:""};
+  const diag=d.diagnostico||{};
+  const pubs=d.publicacoes||[];
   $("modal-corpo").innerHTML=`
-    <p>${d.seguidores?.instagram!=null?"📸 Instagram: <b>"+Number(d.seguidores.instagram).toLocaleString("pt-BR")+" seguidores</b>":""}
-    ${d.seguidores?.facebook!=null?" · 👍 Facebook: <b>"+Number(d.seguidores.facebook).toLocaleString("pt-BR")+" seguidores</b>":""}</p>
+    <div class="card" style="margin-bottom:10px"><b>${esc(alvo.nome||e.nome)}</b>
+      ${alvo.confirmado_instagram?'<span class="tag">Instagram confirmado</span>':""}
+      ${alvo.confirmado_facebook?'<span class="tag">Facebook confirmado</span>':""}
+      <div class="meta" style="color:var(--mut);font-size:13px">
+      ${d.seguidores?.instagram!=null?"📸 Instagram: <b>"+Number(d.seguidores.instagram).toLocaleString("pt-BR")+" seguidores</b>":"📸 Instagram: seguidores não retornados pela API nesta consulta"}
+      <br>${d.seguidores?.facebook!=null?"👍 Facebook: <b>"+Number(d.seguidores.facebook).toLocaleString("pt-BR")+" seguidores</b>":"👍 Facebook: seguidores não retornados pela API nesta consulta"}
+      ${alvo.publicacoes_total!=null?"<br>🗂️ "+Number(alvo.publicacoes_total).toLocaleString("pt-BR")+" publicações no Instagram":""}</div>
+      <div class="acoes">
+        ${alvo.instagram_url?`<a target="_blank" rel="noopener" href="${esc(alvo.instagram_url)}" onclick="copiarMsg(${i})">📸 Abrir Instagram/Direct</a>`:""}
+        ${alvo.facebook_url?`<a target="_blank" rel="noopener" href="${esc(alvo.facebook_url)}" onclick="copiarMsg(${i})">👍 Abrir Facebook/Messenger</a>`:""}
+      </div></div>
     ${(d.avisos||[]).map(a=>`<div class="aviso">${esc(a)}</div>`).join("")}
+    ${!d.ok&&d.erro?`<div class="aviso">${esc(d.erro)}</div>`:""}
+    ${diag.proximo_passo?`<div class="aviso">🔧 Diagnóstico Meta: token ${diag.token?"conectado":"não conectado"}`+
+      `${diag.instagram_ponte?" · ponte "+esc(diag.instagram_ponte):" · sem Instagram ponte"}`+
+      `${diag.permissoes_faltando?.length?" · faltando: "+esc(diag.permissoes_faltando.join(", ")):" · permissões principais OK"}`+
+      `<br>Próximo passo: ${esc(diag.proximo_passo)}</div>`:""}
+    ${pubs.length?`<h4>Publicações recentes (${pubs.length})</h4>`+pubs.slice(0,10).map(p=>
+      `<div class="meta" style="color:var(--mut);font-size:13px;margin-bottom:6px">${p.rede==="Instagram"?"📸":"👍"} ${esc(p.rede)}`+
+      `${p.comentarios_total!=null?" · "+Number(p.comentarios_total).toLocaleString("pt-BR")+" comentário(s)":""}`+
+      `${p.curtidas!=null?" · "+Number(p.curtidas).toLocaleString("pt-BR")+" curtida(s)":""}`+
+      `${p.url?' · <a target="_blank" rel="noopener" href="'+esc(p.url)+'">abrir publicação</a>':""}</div>`).join(""):""}
     <h4>Quem comentou (${window._comentaristas.length})</h4>
-    ${window._comentaristas.map((c,j)=>`<div class="card" style="margin-bottom:10px"><b>${esc(c.nome)}</b>
+    ${window._comentaristas.map((c,j)=>`<div class="card" style="margin-bottom:10px">
+      ${c.foto?`<img src="${esc(c.foto)}" alt="" style="width:34px;height:34px;border-radius:50%;vertical-align:middle;margin-right:8px">`:""}<b>${esc(c.nome)}</b>
       <span class="tag">${esc(c.rede)}</span><span class="tag">${c.comentarios} comentário(s)</span>
       <div class="meta" style="color:var(--mut);font-size:13px">“${esc(c.ultimo_comentario||"")}”</div>
       <div class="acoes">
         ${c.perfil_url?`<a target="_blank" rel="noopener" href="${esc(c.perfil_url)}">Ver perfil</a>`:""}
         ${c.publicacao_url?`<a target="_blank" rel="noopener" href="${esc(c.publicacao_url)}">Publicação</a>`:""}
         <button onclick="captarComentarista(${j})">➕ Captar pra carteira</button>
-        ${c.perfil_url?`<a target="_blank" rel="noopener" href="${esc(c.perfil_url)}" onclick="copiarMsgComentarista(${j})">💬 Direct (copia msg)</a>`:""}
-      </div></div>`).join("")||'<p style="color:var(--mut)">Nenhum comentarista retornado pela API oficial nesta consulta.</p>'}`;}
+        ${c.mensagem_url||c.perfil_url?`<a target="_blank" rel="noopener" href="${esc(c.mensagem_url||c.perfil_url)}" onclick="copiarMsgComentarista(${j})">💬 ${c.rede==="Facebook"?"Messenger":"Direct"} (copia msg)</a>`:""}
+      </div></div>`).join("")||'<p style="color:var(--mut)">Nenhum nome de comentarista retornado pela API oficial nesta consulta — veja o diagnóstico acima (conta conectada libera os nomes; conta de terceiro entrega seguidores e contagem).</p>'}`;}
 function fecharModal(){$("modal").classList.add("hidden");}
 function captarComentarista(j){const c=window._comentaristas[j],e=window._empresaAtual||{};
   salvarLead(null,{nome:c.nome,empresa:c.nome,instagram:c.rede==="Instagram"?c.usuario:"",facebook:c.rede==="Facebook"?c.usuario:"",
