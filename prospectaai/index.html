@@ -299,6 +299,7 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
           <p class="adm-only" style="font-size:13px"><a href="https://console.cloud.google.com/apis/library/places-backend.googleapis.com" target="_blank" rel="noopener">Ativar Places API (New) ↗</a> · <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Criar chave ↗</a></p></div>
         <div class="card"><h3 style="margin-top:0">📸 Meta (Instagram/Facebook) <span class="pill off" id="pill-meta_api">não conectado</span></h3>
           <p style="color:var(--mut);font-size:14px">Token global oficial de usuário com acesso às Páginas: <code>pages_show_list</code>, <code>pages_read_engagement</code>, <code>instagram_basic</code>, <code>business_management</code> (+ <code>instagram_manage_comments</code>/<code>pages_read_user_content</code> para comentaristas). O Instagram profissional precisa estar vinculado à Página — é ele a ponte do @ exato.</p>
+          <div class="adm-only" id="meta-validade" style="font-size:14px;margin:10px 0;padding:10px;border:1px solid var(--bd);border-radius:10px">⏳ Validade do token Meta: verificando…</div>
           <div class="f adm-only"><label>Token Meta</label><input id="cx-meta_api" type="password" placeholder="Cole o token (fica cifrado)"></div>
           <div class="acoes adm-only"><button onclick="salvarConexao('meta_api')">Salvar e testar</button><button onclick="desconectar('meta_api')">Desconectar</button></div>
           <p class="adm-only" style="font-size:13px"><a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener">Graph API Explorer ↗</a> · <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener">Meus apps Meta ↗</a></p></div>
@@ -717,10 +718,30 @@ function renderGraficos(prefixo,g,periodo){if(!$(prefixo+"-dia"))return;g=g||gra
 function renderGraficosDashboard(){renderGraficos("graf",graficosServidor||graficosLocais(),$("graf-periodo")?.value);}
 async function carregarLeads(){
   const d=await api("/api/dados").catch(()=>null);if(d?.ok){leads=d.leads||[];eventos=d.eventos||[];graficosServidor=d.graficos||null;renderStats();if(!$("tela-crm").classList.contains("hidden"))renderCrm();}}
+let metaValidade=null,metaValidadeTimer=null;
+function fmtRestante(ms){if(ms<=0)return"expirado";const seg=Math.floor(ms/1000),d=Math.floor(seg/86400),h=Math.floor(seg%86400/3600),m=Math.floor(seg%3600/60),ss=seg%60;
+  return (d?d+"d ":"")+String(h).padStart(2,"0")+"h "+String(m).padStart(2,"0")+"m "+String(ss).padStart(2,"0")+"s";}
+function renderMetaValidade(){const el=$("meta-validade");if(!el)return;const v=metaValidade;
+  if(!v){el.textContent="⏳ Validade do token Meta: nenhum token salvo.";el.style.borderColor="";return;}
+  const fmtData=(iso)=>iso?new Date(iso).toLocaleString("pt-BR"):"—";
+  if(v.valido===false){el.innerHTML="🔴 <b>Token Meta expirado/inválido.</b> Gere um novo (usuário do sistema = sem expiração) e cole acima."+(v.erro?"<br><small>"+esc(v.erro)+"</small>":"");el.style.borderColor="#EF4444";return;}
+  if(v.sem_expiracao){el.innerHTML="🟢 <b>Token Meta sem expiração</b> (usuário do sistema) ✓"+(v.acesso_dados_expira_em?"<br><small>Acesso aos dados até "+fmtData(v.acesso_dados_expira_em)+"</small>":"");el.style.borderColor="#22C55E";return;}
+  if(!v.expira_em){el.innerHTML="🟡 Validade do token Meta não confirmada pela Meta."+(v.erro?"<br><small>"+esc(v.erro)+"</small>":"");el.style.borderColor="#F59E0B";return;}
+  const falta=Date.parse(v.expira_em)-Date.now();
+  const cor=falta<=0?"#EF4444":falta<864e5?"#EF4444":falta<7*864e5?"#F59E0B":"#22C55E";
+  const icone=falta<=0?"🔴":falta<7*864e5?"🟡":"🟢";
+  el.style.borderColor=cor;
+  el.innerHTML=icone+" <b>Token Meta expira em "+fmtRestante(falta)+"</b><br><small>Expira em "+fmtData(v.expira_em)+
+    (falta<7*864e5&&falta>0?" · ⚠️ gere um token longo/do sistema antes de vencer":"")+
+    (v.acesso_dados_expira_em?"<br>Acesso aos dados até "+fmtData(v.acesso_dados_expira_em):"")+
+    "<br>Verificado em "+fmtData(v.verificado_em)+" (debug_token)</small>";}
 async function carregarConexoes(){aplicarPapelApis();
   const d=await api("/api/conexoes").catch(()=>null);if(!d?.ok)return;
   let ativas=0;for(const c of d.conexoes||[]){const p=$("pill-"+c.servico);if(!p)continue;
-    p.textContent=c.conectado?"CONECTADO ✓":(c.configurado?"configurado, teste falhou":"não conectado");
+    if(c.servico==="meta_api"){metaValidade=c.token_validade||null;renderMetaValidade();
+      if(metaValidadeTimer)clearInterval(metaValidadeTimer);
+      metaValidadeTimer=setInterval(renderMetaValidade,1000);}
+    p.textContent=c.conectado?"CONECTADO ✓":(c.token_validade?.valido===false?"TOKEN EXPIRADO":(c.configurado?"configurado, teste falhou":"não conectado"));
     p.className="pill "+(c.conectado?"on":"off");if(c.conectado)ativas++;}
   $("st-conexoes").textContent=ativas+"/"+(d.conexoes||[]).length;}
 async function salvarConexao(sv){
