@@ -1,4 +1,5 @@
-// ProspectaAI — conexões globais do ADM + busca (Google Places + Meta oficial).
+// ProspectaAI — busca gratuita OpenStreetMap (Overpass/Nominatim, sem chave/cartão),
+// Google Places opcional como fallback e Meta oficial. APIs do ADM globais cifradas.
 // Credenciais cifradas no KV, configuradas só pelo ADM e usadas por todos os clientes sem exibição.
 import { json, lerSessao, exigirAcesso, limparTexto, log, ipDe, cifrarSegredo, decifrarSegredo } from "./_lib.js";
 const SERVICOS=["google_places","meta_api"];
@@ -16,8 +17,10 @@ const statusDe=(sv,cfg,papel)=>({servico:sv,global:true,pode_configurar:papel===
   testado_em:cfg?.testado_em||null,erro:papel==="adm"?(cfg?.erro||null):null});
 const META_GRAPH="https://graph.facebook.com/v21.0";
 async function metaFetch(token,caminho,opcoes={}){ try{const r=await fetch(META_GRAPH+caminho,{...opcoes,headers:{authorization:`Bearer ${token}`,"content-type":"application/json",...(opcoes.headers||{})}}); const d=await r.json().catch(()=>({})); if(!r.ok||d.error) return {ok:false,status:r.status,erro:d.error?.error_user_msg||d.error?.message||`Meta respondeu ${r.status}.`}; return {ok:true,d};}catch{return {ok:false,erro:"Falha de rede ao falar com a Meta."};} }
-// ===== Prospecção Inteligente (Marketing): Google Places + Meta oficial =====
-// Google: Places API (New) Text Search com chave global cifrada do ADM.
+// ===== Prospecção Inteligente: OpenStreetMap grátis + Google fallback + Meta =====
+// OSM: Nominatim localiza a cidade (cache KV) e Overpass busca empresas por
+// nicho/cidade, sem chave nem cartão. Google só entra se pedido e o OSM falhar
+// ou voltar vazio (fallback), usando a chave global cifrada do ADM.
 // Meta: contas conectadas (/me/accounts), Instagram Business Discovery por @
 // exato e Pages Search somente se o app tiver Page Public Content Access.
 // NUNCA: lista de seguidores, scraping com login, spam/blast. Contato é 1 a 1
@@ -111,13 +114,13 @@ async function contatoDoSite(site) {
 }
 function scoreProspeccao(e) {
   let score = 45; const sinais = [];
-  if (!e.site) { score += 18; sinais.push("Sem site no Google"); }
+  if (!e.site) { score += 18; sinais.push("Sem site localizado"); }
   if (!e.email) { score += 6; sinais.push("Sem e-mail público localizado"); }
   if (!e.instagram && !e.facebook) { score += 10; sinais.push("Sem rede social localizada"); }
   if (e.telefone) { score += 8; sinais.push("Telefone público disponível"); }
   if (e.rating != null && e.rating < 4.2) { score += 8; sinais.push("Avaliação abaixo de 4,2"); }
-  if (e.avaliacoes != null && e.avaliacoes < 30) { score += 7; sinais.push("Poucas avaliações no Google"); }
-  if (e.rating != null && e.rating >= 4.7 && (e.avaliacoes || 0) >= 100) { score -= 8; sinais.push("Presença forte no Google"); }
+  if (e.avaliacoes != null && e.avaliacoes < 30) { score += 7; sinais.push("Poucas avaliações"); }
+  if (e.rating != null && e.rating >= 4.7 && (e.avaliacoes || 0) >= 100) { score -= 8; sinais.push("Presença forte nas avaliações"); }
   if (e.seguidores != null && e.seguidores < 1000) { score += 6; sinais.push("Audiência social ainda pequena"); }
   return { score: Math.max(5, Math.min(98, score)), sinais };
 }
@@ -147,6 +150,185 @@ async function prospeccaoGoogle(env, sessao, v) {
   for (const e of empresas) Object.assign(e, scoreProspeccao(e));
   return { ok: true, empresas };
 }
+
+// ===== OpenStreetMap (Overpass + Nominatim): grátis, sem chave/cartão =====
+// Nicho em português -> tags OSM. Sem correspondência, cai para nome do local.
+const OSM_NICHOS = [
+  [/estetica automotiva|lava.?jato|lavagem|detailing/, ['amenity=car_wash','shop=car_repair','shop=car']],
+  [/oficina|mecanica|autopecas|borracharia|funilaria/, ['shop=car_repair','shop=car_parts','craft=car_repair']],
+  [/barbearia|barbeiro/, ['shop=hairdresser']],
+  [/salao|beleza|estetica|cabelo|manicure|unha/, ['shop=beauty','shop=hairdresser','shop=cosmetics']],
+  [/academia|musculacao|crossfit|pilates|yoga/, ['leisure=fitness_centre','leisure=sports_centre','sport=fitness']],
+  [/restaurante|comida|almoco|marmita/, ['amenity=restaurant','amenity=fast_food','amenity=food_court']],
+  [/pizzaria|pizza/, ['amenity=restaurant','amenity=fast_food']],
+  [/hamburguer|lanche|burger/, ['amenity=fast_food','amenity=restaurant']],
+  [/cafe|cafeteria|padaria|confeitaria|bolo/, ['amenity=cafe','shop=bakery','shop=confectionery']],
+  [/bar|boteco|pub|cerveja/, ['amenity=bar','amenity=pub','amenity=biergarten']],
+  [/farmacia|drogaria/, ['amenity=pharmacy']],
+  [/mercado|supermercado|mercearia|atacado/, ['shop=supermarket','shop=convenience','shop=wholesale']],
+  [/pet|veterinari|racao/, ['shop=pet','amenity=veterinary']],
+  [/hotel|pousada|hospedagem|hostel/, ['tourism=hotel','tourism=guest_house','tourism=hostel','tourism=motel']],
+  [/dentista|odonto/, ['amenity=dentist','healthcare=dentist']],
+  [/clinica|medico|saude|hospital|fisioterapia|psicolog/, ['amenity=clinic','healthcare=clinic','amenity=doctors','amenity=hospital']],
+  [/advogad|advocacia|juridico/, ['office=lawyer']],
+  [/contabil|contador|contabilidade/, ['office=accountant']],
+  [/imobiliaria|imovel|corretor/, ['office=estate_agent']],
+  [/escola|colegio|curso|educacao|faculdade/, ['amenity=school','amenity=college','amenity=kindergarten','amenity=language_school']],
+  [/igreja|templo/, ['amenity=place_of_worship']],
+  [/roupa|moda|vestuario|calcado|sapato/, ['shop=clothes','shop=shoes','shop=fashion']],
+  [/moveis|decoracao|colchao/, ['shop=furniture','shop=houseware']],
+  [/material de construcao|construcao|ferragem/, ['shop=doityourself','shop=hardware','shop=building_materials']],
+  [/informatica|celular|assistencia tecnica|eletronico/, ['shop=computer','shop=mobile_phone','shop=electronics','craft=electronics_repair']],
+  [/grafica|impressao|papelaria/, ['shop=copyshop','shop=stationery','craft=printshop']],
+  [/flor|floricultura/, ['shop=florist']],
+  [/otica|oculos/, ['shop=optician']],
+  [/joia|relogio/, ['shop=jewelry','shop=watches']],
+  [/acougue|carne/, ['shop=butcher']],
+  [/sorvete|acai/, ['amenity=ice_cream','shop=ice_cream']],
+  [/posto|combustivel|gasolina/, ['amenity=fuel']],
+  [/banco|financeira|credito/, ['amenity=bank','office=financial']],
+  [/seguro|seguradora/, ['office=insurance']],
+  [/arquitetura|engenharia|projeto/, ['office=architect','office=engineer']],
+  [/marketing|agencia|publicidade/, ['office=advertising_agency','office=marketing']],
+  [/loja|comercio|varejo/, ['shop']],
+];
+const osmEscapeRegex = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+async function fetchComTimeout(url, opcoes = {}, ms = 18000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try { return await fetch(url, { ...opcoes, signal: ctrl.signal }); }
+  finally { clearTimeout(timer); }
+}
+async function osmCidade(env, v) {
+  const chave = "osm_geo:" + normalizarBusca(v.cidade) + ":" + (v.estado || "BR");
+  try {
+    const cache = env.PROSPECTAAI_KV && await env.PROSPECTAAI_KV.get(chave);
+    if (cache) return JSON.parse(cache);
+  } catch {}
+  const q = new URLSearchParams({ q: v.cidade + (v.estado ? ", " + v.estado : "") + ", Brasil",
+    format: "jsonv2", limit: "1", addressdetails: "1", countrycodes: "br" });
+  let r;
+  try {
+    r = await fetchComTimeout("https://nominatim.openstreetmap.org/search?" + q, {
+      headers: { "user-agent": "ProspectaAI/1.0 (busca de empresas; contato pelo site)", accept: "application/json" } }, 10000);
+  } catch { return null; }
+  if (!r.ok) return null;
+  const d = await r.json().catch(() => []);
+  const hit = Array.isArray(d) ? d[0] : null;
+  if (!hit?.lat || !hit?.lon) return null;
+  const bb = Array.isArray(hit.boundingbox) ? hit.boundingbox.map(Number) : null;
+  const geo = { lat: Number(hit.lat), lon: Number(hit.lon),
+    osm_type: hit.osm_type || "", osm_id: Number(hit.osm_id) || 0,
+    bbox: bb && bb.every(Number.isFinite) ? bb : null, // [sul, norte, oeste, leste]
+    nome: hit.display_name || v.cidade };
+  try { await env.PROSPECTAAI_KV.put(chave, JSON.stringify(geo), { expirationTtl: 2592000 }); } catch {}
+  return geo;
+}
+function osmConsulta(v, geo) {
+  const nichoNorm = normalizarBusca(v.nicho);
+  const achado = OSM_NICHOS.find(([re]) => re.test(nichoNorm));
+  const tags = achado ? achado[1] : [];
+  // Pizzaria/hambúrguer: refina pelo nome/cuisine quando possível.
+  const filtroNome = /pizza/.test(nichoNorm) ? '["name"~"pizza",i]'
+    : /hamburguer|burger/.test(nichoNorm) ? '["name"~"burger|hamburg",i]' : "";
+  // Bbox da cidade: consulta indexada e rápida no Overpass público
+  // (área de município grande pode demorar dezenas de segundos).
+  let escopo = "", areaDef = "";
+  if (geo.bbox) escopo = `(${geo.bbox[0]},${geo.bbox[2]},${geo.bbox[1]},${geo.bbox[3]})`;
+  else escopo = `(around:15000,${geo.lat},${geo.lon})`;
+  const seletores = [];
+  for (const t of tags) {
+    const [k, val] = t.split("=");
+    seletores.push(`nwr${escopo}["name"]["${k}"${val ? `="${val}"` : ""}]${filtroNome};`);
+  }
+  // Genérico: empresa nomeada cujo nome contém palavras do nicho.
+  const palavras = nichoNorm.split(/\s+/).filter((w) => w.length > 3 &&
+    !["para","com","sem","loja","empresa","servicos","servico"].includes(w)).slice(0, 3);
+  if (!tags.length && palavras.length) {
+    const re = palavras.map(osmEscapeRegex).join("|");
+    for (const k of ["shop","amenity","office","tourism","leisure","craft","healthcare"])
+      seletores.push(`nwr${escopo}["name"~"${re}",i]["${k}"];`);
+  }
+  if (!seletores.length)
+    seletores.push(`nwr${escopo}["name"]["shop"];`, `nwr${escopo}["name"]["amenity"];`);
+  const limiteQl = Math.min(80, Math.max(20, v.limite * 4));
+  return `[out:json][timeout:25];${areaDef}(${seletores.join("")});out center tags ${limiteQl};`;
+}
+async function osmOverpass(ql) {
+  const endpoints = ["https://overpass-api.de/api/interpreter",
+                     "https://overpass.kumi.systems/api/interpreter"];
+  let ultimoErro = "OpenStreetMap não respondeu agora. Tente de novo em instantes.";
+  for (const ep of endpoints) {
+    try {
+      const r = await fetchComTimeout(ep, { method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded",
+          "user-agent": "ProspectaAI/1.0 (busca de empresas)" },
+        body: "data=" + encodeURIComponent(ql) }, 20000);
+      if (!r.ok) { ultimoErro = "OpenStreetMap respondeu " + r.status + ". Tente de novo em instantes."; continue; }
+      const d = await r.json().catch(() => null);
+      if (d && Array.isArray(d.elements)) return { ok: true, elements: d.elements };
+      ultimoErro = "OpenStreetMap retornou resposta inválida.";
+    } catch { ultimoErro = "Falha de rede ao falar com o OpenStreetMap."; }
+  }
+  return { ok: false, erro: ultimoErro };
+}
+function osmEndereco(t, v) {
+  const rua = [t["addr:street"], t["addr:housenumber"]].filter(Boolean).join(", ");
+  return [rua, t["addr:suburb"] || t["addr:neighbourhood"] || "",
+    t["addr:city"] || v.cidade, t["addr:state"] || v.estado,
+    t["addr:postcode"] || ""].filter(Boolean).join(" - ");
+}
+async function prospeccaoOsm(env, sessao, v) {
+  const geo = await osmCidade(env, v);
+  if (!geo) return { ok: false, empresas: [],
+    erro: "Não localizei " + v.cidade + (v.estado ? "/" + v.estado : "") + " no OpenStreetMap. Confira a cidade/UF." };
+  const r = await osmOverpass(osmConsulta(v, geo));
+  if (!r.ok) return { ok: false, empresas: [], erro: r.erro };
+  const vistos = new Set();
+  const empresas = [];
+  for (const el of r.elements) {
+    const t = el.tags || {};
+    const nome = limparTexto(t.name || t.brand || t.operator, 120);
+    if (!nome) continue;
+    // Bbox pode pegar cidade vizinha: descarta quem declara outra cidade.
+    if (t["addr:city"] && normalizarBusca(t["addr:city"]) !== normalizarBusca(v.cidade)) continue;
+    const chave = normalizarBusca(nome) + "|" + (t.phone || t["contact:phone"] || "");
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    const siteBruto = t.website || t["contact:website"] || t.url || "";
+    const site = siteBruto && !/^https?:\/\//i.test(siteBruto) ? "https://" + siteBruto : siteBruto;
+    const igBruto = String(t["contact:instagram"] || t.instagram || "");
+    const fbBruto = String(t["contact:facebook"] || t.facebook || "");
+    const e = { id: "osm:" + el.type + "/" + el.id, fonte: "OpenStreetMap",
+      nome, nicho: v.nicho, cidade: t["addr:city"] || v.cidade,
+      estado: t["addr:state"] || v.estado, endereco: osmEndereco(t, v),
+      telefone: t.phone || t["contact:phone"] || t["contact:mobile"] || t.mobile || "",
+      email: t.email || t["contact:email"] || "", site,
+      rating: null, avaliacoes: null,
+      maps_url: "https://www.openstreetmap.org/" + el.type + "/" + el.id,
+      status: "", aberto_agora: null, horario: t.opening_hours || "",
+      categoria: t.shop || t.amenity || t.office || t.tourism || t.leisure || t.craft || t.healthcare || "",
+      instagram: igBruto.replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/^@/, "").replace(/\/.*$/, ""),
+      facebook: fbBruto.replace(/^https?:\/\/(www\.|m\.)?facebook\.com\//i, "").replace(/\/.*$/, ""),
+      seguidores: null, foto: "" };
+    empresas.push(e);
+  }
+  // Completa e-mail/redes pelo site público, igual ao fluxo Google.
+  for (let i = 0; i < empresas.length; i += 4) {
+    await Promise.all(empresas.slice(i, i + 4).map(async (e) => {
+      if (!e.site || (e.email && e.instagram)) return;
+      const c = await contatoDoSite(e.site);
+      e.email = e.email || c.email; e.instagram = e.instagram || c.instagram;
+      e.facebook = e.facebook || c.facebook;
+    }));
+  }
+  for (const e of empresas) Object.assign(e, scoreProspeccao(e));
+  // Prioriza quem tem contato (telefone/site/e-mail), depois score.
+  const contato = (e) => (e.telefone ? 2 : 0) + (e.site ? 1 : 0) + (e.email ? 1 : 0);
+  empresas.sort((a, b2) => contato(b2) - contato(a) || (b2.score || 0) - (a.score || 0));
+  return { ok: true, empresas: empresas.slice(0, v.limite) };
+}
+
 const normalizarBusca = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 function metaEmpresaBase(v) {
   return { nicho: v.nicho, cidade: v.cidade, estado: v.estado, endereco: "", telefone: "",
@@ -258,9 +440,9 @@ async function prospeccaoBuscar(env, sessao, b) {
   if (cidade.length < 2) return { ok: false, erro: "Informe a cidade." };
   const UFS = ["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
   if (estado && !UFS.includes(estado)) return { ok: false, erro: "Estado inválido: use a sigla (MG, SP, RJ...)." };
-  let fontes = Array.isArray(b.fontes) ? b.fontes.map((f) => limparTexto(f, 20).toLowerCase()) : ["google"];
-  fontes = [...new Set(fontes.filter((f) => ["google","instagram","facebook"].includes(f)))];
-  if (!fontes.length) return { ok: false, erro: "Escolha ao menos uma fonte: Google, Instagram ou Facebook." };
+  let fontes = Array.isArray(b.fontes) ? b.fontes.map((f) => limparTexto(f, 20).toLowerCase()) : ["osm"];
+  fontes = [...new Set(fontes.filter((f) => ["osm","google","instagram","facebook"].includes(f)))];
+  if (!fontes.length) return { ok: false, erro: "Escolha ao menos uma fonte: OpenStreetMap (grátis), Google, Instagram ou Facebook." };
   const handle = limparTexto(b.handle, 40).replace(/^@/, "").toLowerCase();
   if (handle && !/^[a-z0-9._]{2,30}$/.test(handle))
     return { ok: false, erro: "@ do Instagram inválido: use só letras, números, ponto e underline." };
@@ -273,11 +455,19 @@ async function prospeccaoBuscar(env, sessao, b) {
     await env.PROSPECTAAI_KV.put(rlKey, String(usos + 1), { expirationTtl: 3700 });
   } catch {}
   const v = { nicho, cidade, estado, fontes, handle, limite };
-  const [google, meta] = await Promise.all([
-    fontes.includes("google") ? prospeccaoGoogle(env, sessao, v) : Promise.resolve(null),
+  const querOsm = fontes.includes("osm"), querGoogle = fontes.includes("google");
+  // OSM primeiro (grátis, sem cartão); Google só como fallback se o OSM
+  // falhar ou voltar vazio — ou direto, se só o Google foi escolhido.
+  const [osm, meta] = await Promise.all([
+    querOsm ? prospeccaoOsm(env, sessao, v) : Promise.resolve(null),
     (fontes.includes("instagram") || fontes.includes("facebook"))
       ? prospeccaoMeta(env, sessao, v) : Promise.resolve(null) ]);
-  const todas = [...(google?.empresas || []), ...(meta?.empresas || [])];
+  let google = null, googleFallback = false;
+  if (querGoogle && (!querOsm || !osm?.ok || !(osm.empresas || []).length)) {
+    googleFallback = querOsm;
+    google = await prospeccaoGoogle(env, sessao, v);
+  }
+  const todas = [...(osm?.empresas || []), ...(google?.empresas || []), ...(meta?.empresas || [])];
   const empresas = [];
   const hostDe = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
   for (const e of todas) {
@@ -293,13 +483,19 @@ async function prospeccaoBuscar(env, sessao, b) {
     existente.sinais = [...new Set([...(existente.sinais || []), ...(e.sinais || [])])];
     existente.score = Math.max(existente.score || 0, e.score || 0);
   }
-  empresas.sort((a, b2) => (b2.score || 0) - (a.score || 0));
-  const erros = { google: google && !google.ok ? google.erro : null,
+  const contatoFinal = (e) => (e.telefone ? 2 : 0) + (e.site ? 1 : 0) + (e.email ? 1 : 0);
+  empresas.sort((a, b2) => contatoFinal(b2) - contatoFinal(a) || (b2.score || 0) - (a.score || 0));
+  const erros = { osm: osm && !osm.ok ? osm.erro : null,
+                  google: google && !google.ok ? google.erro : null,
                   meta: meta && !meta.ok ? meta.erro : null };
   const avisos = [...(meta?.avisos || [])];
-  if (fontes.includes("google"))
+  if (querOsm)
+    avisos.push("Dados © colaboradores do OpenStreetMap (ODbL), gratuitos e sem cartão: cobertura varia por cidade e telefone/site só aparecem quando cadastrados no mapa. Confira antes de abordar.");
+  if (googleFallback && google?.ok)
+    avisos.push("OpenStreetMap não retornou empresas aqui, então o Google Places entrou como fallback.");
+  if (google?.ok)
     avisos.push("Dados do Google Places: confira antes de abordar; e-mail/rede social só aparecem quando a empresa expõe no próprio site.");
-  return { ok: empresas.length > 0 || !!(google?.ok || meta?.ok), empresas, erros, avisos,
+  return { ok: empresas.length > 0 || !!(osm?.ok || google?.ok || meta?.ok), empresas, erros, avisos,
     consulta: { nicho, cidade, estado, fontes, handle } };
 }
 
@@ -490,7 +686,9 @@ export async function onRequestGet({request,env}){
   const sessao=await lerSessao(env,request);
   if(!sessao) return json({ok:false,erro:"Sessão expirada. Entre novamente."},401);
   const semAcesso=await exigirAcesso(env,sessao); if(semAcesso) return semAcesso;
-  const out=[]; for(const sv of SERVICOS) out.push(statusDe(sv,await lerCfg(env,sessao,sv),sessao.papel));
+  const out=[{servico:"openstreetmap",global:true,pode_configurar:false,conectado:true,
+    configurado:true,conta:"",conta_nome:"OpenStreetMap (grátis, sem chave)",testado_em:null,erro:null}];
+  for(const sv of SERVICOS) out.push(statusDe(sv,await lerCfg(env,sessao,sv),sessao.papel));
   return json({ok:true,conexoes:out});
 }
 export async function onRequestPost({request,env}){
