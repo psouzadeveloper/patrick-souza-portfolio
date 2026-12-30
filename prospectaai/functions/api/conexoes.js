@@ -177,6 +177,15 @@ const OSM_NICHOS = [
   [/igreja|templo/, ['amenity=place_of_worship']],
   [/roupa|moda|vestuario|calcado|sapato/, ['shop=clothes','shop=shoes','shop=fashion']],
   [/moveis|decoracao|colchao/, ['shop=furniture','shop=houseware']],
+  [/drywall|gesso|gesseiro|divisoria|forro|steel frame|construcao a seco|placa de gesso/,
+    ['craft=plasterer','shop=building_materials','shop=doityourself','craft=builder','office=construction_company']],
+  [/eletricista|eletrica|instalacao eletrica/, ['craft=electrician','shop=electrical']],
+  [/encanador|hidraulica|desentupidora/, ['craft=plumber']],
+  [/pintor|pintura/, ['craft=painter','shop=paint']],
+  [/serralheria|serralheiro|esquadria/, ['craft=metal_construction','craft=blacksmith','shop=hardware']],
+  [/vidracaria|vidraceiro|vidro/, ['craft=glaziery','shop=glaziery']],
+  [/marcenaria|marceneiro|movel planejado/, ['craft=carpenter','craft=cabinet_maker','shop=furniture']],
+  [/pedreiro|empreiteira|construtora|reforma/, ['craft=builder','office=construction_company','shop=building_materials']],
   [/material de construcao|construcao|ferragem/, ['shop=doityourself','shop=hardware','shop=building_materials']],
   [/informatica|celular|assistencia tecnica|eletronico/, ['shop=computer','shop=mobile_phone','shop=electronics','craft=electronics_repair']],
   [/grafica|impressao|papelaria/, ['shop=copyshop','shop=stationery','craft=printshop']],
@@ -192,6 +201,29 @@ const OSM_NICHOS = [
   [/marketing|agencia|publicidade/, ['office=advertising_agency','office=marketing']],
   [/loja|comercio|varejo/, ['shop']],
 ];
+// Sinônimos do nicho: quem procura "drywall" também quer "gesso/divisória/
+// forro" (é assim que a empresa se cadastra no mapa e nas redes). Usado na
+// busca por nome do OSM e no casamento das contas Meta conectadas.
+const SINONIMOS_NICHO = [
+  [/drywall|gesso|gesseiro|divisoria|forro|steel frame|construcao a seco/,
+    ["drywall","gesso","gesseiro","divisoria","divisorias","forro","steel frame","construcao a seco"]],
+  [/estetica automotiva|lava.?jato|detailing/, ["estetica automotiva","lava jato","lavajato","detailing","polimento"]],
+  [/salao|beleza|cabelo/, ["salao","beleza","cabelo","cabeleireiro","estetica"]],
+  [/barbearia|barbeiro/, ["barbearia","barbeiro","barber"]],
+  [/academia|musculacao/, ["academia","musculacao","fitness","crossfit"]],
+  [/material de construcao|construcao/, ["material de construcao","construcao","ferragem","deposito"]],
+  [/eletricista|eletrica/, ["eletricista","eletrica","instalacoes eletricas"]],
+  [/encanador|hidraulica/, ["encanador","hidraulica","desentupidora"]],
+  [/vidracaria|vidro/, ["vidracaria","vidraceiro","vidros","esquadrias"]],
+  [/marcenaria|movel planejado/, ["marcenaria","marceneiro","moveis planejados","planejados"]],
+];
+function termosDoNicho(nicho) {
+  const norm = normalizarBusca(nicho);
+  const achado = SINONIMOS_NICHO.find(([re]) => re.test(norm));
+  const palavras = norm.split(/\s+/).filter((w) => w.length > 3 &&
+    !["para","com","sem","loja","empresa","servicos","servico","de","em"].includes(w));
+  return [...new Set([...(achado ? achado[1] : []), ...palavras])].slice(0, 10);
+}
 const osmEscapeRegex = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 async function fetchComTimeout(url, opcoes = {}, ms = 18000) {
   const ctrl = new AbortController();
@@ -224,7 +256,7 @@ async function osmCidade(env, v) {
   try { await env.PROSPECTAAI_KV.put(chave, JSON.stringify(geo), { expirationTtl: 2592000 }); } catch {}
   return geo;
 }
-function osmConsulta(v, geo) {
+function osmConsulta(v, geo, escopoForcado) {
   const nichoNorm = normalizarBusca(v.nicho);
   const achado = OSM_NICHOS.find(([re]) => re.test(nichoNorm));
   const tags = achado ? achado[1] : [];
@@ -233,26 +265,34 @@ function osmConsulta(v, geo) {
     : /hamburguer|burger/.test(nichoNorm) ? '["name"~"burger|hamburg",i]' : "";
   // Bbox da cidade: consulta indexada e rápida no Overpass público
   // (área de município grande pode demorar dezenas de segundos).
-  let escopo = "", areaDef = "";
-  if (geo.bbox) escopo = `(${geo.bbox[0]},${geo.bbox[2]},${geo.bbox[1]},${geo.bbox[3]})`;
-  else escopo = `(around:15000,${geo.lat},${geo.lon})`;
+  // escopoForcado = raio ampliado (around:30000/60000) quando a cidade
+  // volta vazia ou com pouquíssimas empresas.
+  let escopo = escopoForcado || "";
+  if (!escopo) {
+    if (geo.bbox) escopo = `(${geo.bbox[0]},${geo.bbox[2]},${geo.bbox[1]},${geo.bbox[3]})`;
+    else escopo = `(around:15000,${geo.lat},${geo.lon})`;
+  }
   const seletores = [];
   for (const t of tags) {
     const [k, val] = t.split("=");
     seletores.push(`nwr${escopo}["name"]["${k}"${val ? `="${val}"` : ""}]${filtroNome};`);
   }
-  // Genérico: empresa nomeada cujo nome contém palavras do nicho.
-  const palavras = nichoNorm.split(/\s+/).filter((w) => w.length > 3 &&
-    !["para","com","sem","loja","empresa","servicos","servico"].includes(w)).slice(0, 3);
-  if (!tags.length && palavras.length) {
-    const re = palavras.map(osmEscapeRegex).join("|");
-    for (const k of ["shop","amenity","office","tourism","leisure","craft","healthcare"])
-      seletores.push(`nwr${escopo}["name"~"${re}",i]["${k}"];`);
+  // Nome/descrição/operador com o nicho ou sinônimo, em QUALQUER tipo de
+  // cadastro (craft, office, building, shop...). É o que acha "Gesso
+  // Pontual" quando ninguém pôs a tag certa. Rua/bairro com o termo são
+  // descartados depois, no filtro de não-empresa.
+  const termos = termosDoNicho(v.nicho);
+  if (termos.length) {
+    const re = termos.map(osmEscapeRegex).join("|");
+    seletores.push(`nwr${escopo}["name"~"${re}",i];`);
+    seletores.push(`nwr${escopo}["description"~"${re}",i]["name"];`);
+    seletores.push(`nwr${escopo}["operator"~"${re}",i]["name"];`);
+    seletores.push(`nwr${escopo}["brand"~"${re}",i]["name"];`);
   }
   if (!seletores.length)
     seletores.push(`nwr${escopo}["name"]["shop"];`, `nwr${escopo}["name"]["amenity"];`);
-  const limiteQl = Math.min(80, Math.max(20, v.limite * 4));
-  return `[out:json][timeout:25];${areaDef}(${seletores.join("")});out center tags ${limiteQl};`;
+  const limiteQl = Math.min(120, Math.max(30, v.limite * 6));
+  return `[out:json][timeout:25];(${seletores.join("")});out center tags ${limiteQl};`;
 }
 async function osmOverpass(ql) {
   const endpoints = ["https://overpass-api.de/api/interpreter",
@@ -278,41 +318,82 @@ function osmEndereco(t, v) {
     t["addr:city"] || v.cidade, t["addr:state"] || v.estado,
     t["addr:postcode"] || ""].filter(Boolean).join(" - ");
 }
+const distanciaKm = (lat1, lon1, lat2, lon2) => {
+  const rad = (g) => g * Math.PI / 180;
+  const dLat = rad(lat2 - lat1), dLon = rad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return Math.round(6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 10) / 10;
+};
+// Cadastro nomeado que NÃO é empresa (rua, bairro, rio...) fora do resultado,
+// mesmo quando o nome contém o termo do nicho.
+const osmNaoEmpresa = (t) => !!(t.highway || t.waterway || t.railway || t.route ||
+  t.boundary || t.natural || t.public_transport ||
+  ["city","town","village","suburb","neighbourhood","hamlet","state","country"].includes(t.place || "") ||
+  ["residential","apartments","house","detached","terrace","dormitory"].includes(t.building || ""));
 async function prospeccaoOsm(env, sessao, v) {
   const geo = await osmCidade(env, v);
-  if (!geo) return { ok: false, empresas: [],
+  if (!geo) return { ok: false, empresas: [], avisos: [],
     erro: "Não localizei " + v.cidade + (v.estado ? "/" + v.estado : "") + " no OpenStreetMap. Confira a cidade/UF." };
-  const r = await osmOverpass(osmConsulta(v, geo));
-  if (!r.ok) return { ok: false, empresas: [], erro: r.erro };
+  const termos = termosDoNicho(v.nicho);
   const vistos = new Set();
   const empresas = [];
-  for (const el of r.elements) {
-    const t = el.tags || {};
-    const nome = limparTexto(t.name || t.brand || t.operator, 120);
-    if (!nome) continue;
-    // Bbox pode pegar cidade vizinha: descarta quem declara outra cidade.
-    if (t["addr:city"] && normalizarBusca(t["addr:city"]) !== normalizarBusca(v.cidade)) continue;
-    const chave = normalizarBusca(nome) + "|" + (t.phone || t["contact:phone"] || "");
-    if (vistos.has(chave)) continue;
-    vistos.add(chave);
-    const siteBruto = t.website || t["contact:website"] || t.url || "";
-    const site = siteBruto && !/^https?:\/\//i.test(siteBruto) ? "https://" + siteBruto : siteBruto;
-    const igBruto = String(t["contact:instagram"] || t.instagram || "");
-    const fbBruto = String(t["contact:facebook"] || t.facebook || "");
-    const e = { id: "osm:" + el.type + "/" + el.id, fonte: "OpenStreetMap",
-      nome, nicho: v.nicho, cidade: t["addr:city"] || v.cidade,
-      estado: t["addr:state"] || v.estado, endereco: osmEndereco(t, v),
-      telefone: t.phone || t["contact:phone"] || t["contact:mobile"] || t.mobile || "",
-      email: t.email || t["contact:email"] || "", site,
-      rating: null, avaliacoes: null,
-      maps_url: "https://www.openstreetmap.org/" + el.type + "/" + el.id,
-      status: "", aberto_agora: null, horario: t.opening_hours || "",
-      categoria: t.shop || t.amenity || t.office || t.tourism || t.leisure || t.craft || t.healthcare || "",
-      instagram: igBruto.replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/^@/, "").replace(/\/.*$/, ""),
-      facebook: fbBruto.replace(/^https?:\/\/(www\.|m\.)?facebook\.com\//i, "").replace(/\/.*$/, ""),
-      seguidores: null, foto: "" };
-    empresas.push(e);
+  const avisos = [];
+  let raioUsado = 0, ultimoErro = null, algumaResposta = false;
+  // Etapas: cidade (bbox) -> raio 30 km -> raio 60 km, parando quando já há
+  // empresas suficientes. Cidade pequena/nicho de ofício costuma só aparecer
+  // no raio ampliado ou na cidade vizinha — e isso fica avisado, não escondido.
+  const etapas = [{ escopo: null, raio: 0 },
+    { escopo: `(around:30000,${geo.lat},${geo.lon})`, raio: 30 },
+    { escopo: `(around:60000,${geo.lat},${geo.lon})`, raio: 60 }];
+  for (const etapa of etapas) {
+    if (empresas.length >= Math.min(v.limite, 3)) break;
+    const r = await osmOverpass(osmConsulta(v, geo, etapa.escopo));
+    if (!r.ok) { ultimoErro = r.erro; continue; }
+    algumaResposta = true;
+    const antesEtapa = empresas.length;
+    for (const el of r.elements) {
+      const t = el.tags || {};
+      const nome = limparTexto(t.name || t.brand || t.operator, 120);
+      if (!nome || osmNaoEmpresa(t)) continue;
+      const chave = normalizarBusca(nome) + "|" + (t.phone || t["contact:phone"] || "");
+      const chaveId = el.type + "/" + el.id;
+      if (vistos.has(chave) || vistos.has(chaveId)) continue;
+      vistos.add(chave); vistos.add(chaveId);
+      const siteBruto = t.website || t["contact:website"] || t.url || "";
+      const site = siteBruto && !/^https?:\/\//i.test(siteBruto) ? "https://" + siteBruto : siteBruto;
+      const igBruto = String(t["contact:instagram"] || t.instagram || "");
+      const fbBruto = String(t["contact:facebook"] || t.facebook || "");
+      const lat = Number(el.lat ?? el.center?.lat), lon = Number(el.lon ?? el.center?.lon);
+      const cidadeEmpresa = t["addr:city"] || "";
+      const nomeNorm = normalizarBusca(nome + " " + (t.description || "") + " " + (t.operator || ""));
+      const e = { id: "osm:" + el.type + "/" + el.id, fonte: "OpenStreetMap",
+        nome, nicho: v.nicho, cidade: cidadeEmpresa || v.cidade,
+        estado: t["addr:state"] || v.estado, endereco: osmEndereco(t, v),
+        telefone: t.phone || t["contact:phone"] || t["contact:mobile"] || t.mobile || "",
+        email: t.email || t["contact:email"] || "", site,
+        rating: null, avaliacoes: null,
+        maps_url: "https://www.openstreetmap.org/" + el.type + "/" + el.id,
+        status: "", aberto_agora: null, horario: t.opening_hours || "",
+        categoria: t.craft || t.shop || t.amenity || t.office || t.tourism || t.leisure || t.healthcare || t.building || "",
+        instagram: igBruto.replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/^@/, "").replace(/\/.*$/, ""),
+        facebook: fbBruto.replace(/^https?:\/\/(www\.|m\.)?facebook\.com\//i, "").replace(/\/.*$/, ""),
+        seguidores: null, foto: "",
+        distancia_km: Number.isFinite(lat) && Number.isFinite(lon) ? distanciaKm(geo.lat, geo.lon, lat, lon) : null,
+        cidade_vizinha: !!cidadeEmpresa && normalizarBusca(cidadeEmpresa) !== normalizarBusca(v.cidade),
+        _relevancia: termos.some((termo) => nomeNorm.includes(termo)) ? 2 : (t.craft ? 1 : 0) };
+      // Tag ampla (material de construção, construtora...) sem o nicho no
+      // nome só vale perto da cidade: a 50 km vira ruído (ex.: distribuidora
+      // de bebidas com shop=trade). Nome/sinônimo e ofício específico ficam.
+      if (e._relevancia === 0 && (e.distancia_km ?? 0) > 20) { vistos.delete(chave); continue; }
+      empresas.push(e);
+    }
+    if (etapa.raio && empresas.length > antesEtapa) raioUsado = etapa.raio;
   }
+  if (!algumaResposta) return { ok: false, empresas: [], avisos,
+    erro: ultimoErro || "OpenStreetMap não respondeu agora. Tente de novo em instantes." };
+  if (raioUsado && empresas.length)
+    avisos.push("Pouco cadastro em " + v.cidade + " no OpenStreetMap: ampliei a busca para um raio de " +
+      raioUsado + " km (cidades vizinhas podem aparecer, marcadas pela cidade/distância).");
   // Completa e-mail/redes pelo site público, igual ao fluxo Google.
   for (let i = 0; i < empresas.length; i += 4) {
     await Promise.all(empresas.slice(i, i + 4).map(async (e) => {
@@ -323,10 +404,13 @@ async function prospeccaoOsm(env, sessao, v) {
     }));
   }
   for (const e of empresas) Object.assign(e, scoreProspeccao(e));
-  // Prioriza quem tem contato (telefone/site/e-mail), depois score.
+  // Prioriza: mesma cidade, nome do nicho/sinônimo, quem tem contato, perto.
   const contato = (e) => (e.telefone ? 2 : 0) + (e.site ? 1 : 0) + (e.email ? 1 : 0);
-  empresas.sort((a, b2) => contato(b2) - contato(a) || (b2.score || 0) - (a.score || 0));
-  return { ok: true, empresas: empresas.slice(0, v.limite) };
+  empresas.sort((a, b2) => (a.cidade_vizinha - b2.cidade_vizinha) ||
+    (b2._relevancia - a._relevancia) || contato(b2) - contato(a) ||
+    ((a.distancia_km ?? 999) - (b2.distancia_km ?? 999)) || (b2.score || 0) - (a.score || 0));
+  for (const e of empresas) delete e._relevancia;
+  return { ok: true, empresas: empresas.slice(0, v.limite), avisos, raio_km: raioUsado };
 }
 
 const normalizarBusca = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -347,14 +431,23 @@ async function prospeccaoMeta(env, sessao, v) {
     "instagram_business_account{id,username,name,biography,website,followers_count,media_count,profile_picture_url}";
   const contas = await metaFetch(cfg.token, "/me/accounts?fields=" + encodeURIComponent(fields) + "&limit=50");
   let igConectadoId = /^\d+$/.test(String(cfg.conta || "")) ? String(cfg.conta) : "";
-  const termos = normalizarBusca(v.nicho + " " + v.cidade).split(/\s+/).filter((t) => t.length > 2);
+  // Casamento nas contas conectadas: nome/@/categoria/bio com o nicho ou
+  // sinônimo (drywall = gesso/divisória/forro). Cidade sozinha NÃO basta
+  // (senão qualquer página da cidade entra) e @ exato casa com o @ da conta.
+  const termos = termosDoNicho(v.nicho);
+  let contasVerificadas = 0;
   if (contas.ok) {
     for (const pg of contas.d.data || []) {
+      contasVerificadas++;
       const ig = pg.instagram_business_account || null;
       if (ig?.id && !igConectadoId) igConectadoId = ig.id;
-      const texto = normalizarBusca([pg.name, pg.category, pg.about, pg.location?.city, ig?.username, ig?.biography].join(" "));
-      const bate = termos.some((t) => texto.includes(t));
-      if (!bate && !v.handle) continue;
+      const texto = normalizarBusca([pg.name, pg.username, pg.category, pg.about,
+        ig?.name, ig?.username, ig?.biography].join(" "));
+      const bateNicho = termos.some((t) => texto.includes(t));
+      const bateHandle = !!v.handle &&
+        ((ig?.username || "").toLowerCase() === v.handle ||
+         (pg.username || "").toLowerCase() === v.handle);
+      if (!bateNicho && !bateHandle) continue;
       if (querFb) {
         const e = { ...metaEmpresaBase(v), id: "facebook:" + pg.id, fonte: "Facebook conectado",
           nome: pg.name || "Página", categoria: pg.category || "", bio: pg.about || "",
@@ -382,7 +475,9 @@ async function prospeccaoMeta(env, sessao, v) {
       }
     }
     if (!empresas.length && !v.handle)
-      avisos.push("Nenhuma conta Meta conectada bateu com nicho/cidade. A Meta não libera busca aberta de empresas: use o Google, informe um @ exato do Instagram, ou conecte a conta da empresa.");
+      avisos.push("Instagram/Facebook: verifiquei " + contasVerificadas + " conta(s) conectada(s) ao ADM e nenhuma bateu com \"" +
+        v.nicho + "\" (nem sinônimos) em nome/@/categoria. A API oficial da Meta NÃO faz busca aberta por nicho+cidade — " +
+        "as empresas existem na rede, mas só aparecem aqui se a conta estiver conectada ou se você informar o @ exato (perfil profissional).");
   } else {
     avisos.push("Contas Meta conectadas não lidas: " + contas.erro);
   }
@@ -427,7 +522,7 @@ async function prospeccaoMeta(env, sessao, v) {
         Object.assign(e, scoreProspeccao(e)); empresas.push(e);
       }
     } else if (!empresas.length) {
-      avisos.push("Busca aberta de Páginas do Facebook exige Page Public Content Access aprovado no App Review da Meta. Sem isso, a API oficial só entrega contas conectadas (e Instagram por @ exato).");
+      avisos.push("Facebook: busca aberta de Páginas exige Page Public Content Access aprovado no App Review da Meta (não aprovado neste app). Sem isso, a API oficial só entrega as contas conectadas e o Instagram por @ exato — não é que a empresa não exista no Facebook.");
     }
   }
   return { ok: empresas.length > 0 || contas.ok, empresas, avisos,
@@ -488,15 +583,29 @@ async function prospeccaoBuscar(env, sessao, b) {
   const erros = { osm: osm && !osm.ok ? osm.erro : null,
                   google: google && !google.ok ? google.erro : null,
                   meta: meta && !meta.ok ? meta.erro : null };
-  const avisos = [...(meta?.avisos || [])];
+  const avisos = [...(osm?.avisos || []), ...(meta?.avisos || [])];
   if (querOsm)
     avisos.push("Dados © colaboradores do OpenStreetMap (ODbL), gratuitos e sem cartão: cobertura varia por cidade e telefone/site só aparecem quando cadastrados no mapa. Confira antes de abordar.");
   if (googleFallback && google?.ok)
     avisos.push("OpenStreetMap não retornou empresas aqui, então o Google Places entrou como fallback.");
   if (google?.ok)
     avisos.push("Dados do Google Places: confira antes de abordar; e-mail/rede social só aparecem quando a empresa expõe no próprio site.");
+  // Zero resultado não significa "não existe": diz o que foi tentado e o
+  // próximo passo concreto, sem empurrar cartão/Google como única saída.
+  const sugestoes = [];
+  if (!empresas.length) {
+    const sinonimos = termosDoNicho(nicho).filter((t) => t !== normalizarBusca(nicho));
+    if (sinonimos.length) sugestoes.push("tentar o nicho como \"" + sinonimos.slice(0, 3).join("\", \"") + "\"");
+    sugestoes.push("informar o @ exato do Instagram da empresa (perfil profissional)");
+    sugestoes.push("buscar numa cidade vizinha maior");
+    if (querOsm) avisos.push("Nenhuma empresa de \"" + nicho + "\" em " + cidade + (estado ? "/" + estado : "") +
+      " foi localizada nas fontes escolhidas" + (querOsm ? " (OpenStreetMap já ampliado para raio de até 60 km e por sinônimos do nicho)" : "") +
+      ". Isso não quer dizer que não exista: o cadastro no mapa pode estar incompleto e a Meta não libera busca aberta. Próximos passos: " +
+      sugestoes.join("; ") + "." +
+      (querGoogle ? "" : " O Google Places é opcional e exige faturamento/cartão no Google."));
+  }
   return { ok: empresas.length > 0 || !!(osm?.ok || google?.ok || meta?.ok), empresas, erros, avisos,
-    consulta: { nicho, cidade, estado, fontes, handle } };
+    sugestoes, consulta: { nicho, cidade, estado, fontes, handle } };
 }
 
 
