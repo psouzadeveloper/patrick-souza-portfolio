@@ -106,6 +106,12 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
 .ticket-msg.adm{background:#F5F3FF;border-color:#DDD6FE}.ticket-msg .quem-msg{font-size:12px;font-weight:800;color:var(--mut);margin-bottom:5px}
 .ticket-msg .texto-msg{white-space:pre-wrap;line-height:1.55}
 .adm-assinante-acoes{display:grid;gap:6px;min-width:210px}.adm-assinante-acoes select,.adm-assinante-acoes input{padding:7px 9px;font-size:13px}
+.cidade-wrap{position:relative}
+.cidade-lista{position:absolute;z-index:40;left:0;right:0;top:calc(100% + 4px);background:#fff;border:1px solid var(--bd);border-radius:12px;box-shadow:0 16px 36px rgba(11,18,32,.16);max-height:284px;overflow:auto;padding:6px}
+.cidade-lista button{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;background:#fff;border:0;padding:10px 11px;border-radius:8px;font-weight:600;color:var(--txt)}
+.cidade-lista button:hover,.cidade-lista button.ativa{background:#F5F3FF}
+.cidade-lista .uf{color:var(--mut);font-size:12px;font-weight:800;background:#F1F5F9;border:1px solid var(--bd);border-radius:999px;padding:2px 8px}
+.cidade-vazia{padding:10px 11px;color:var(--mut);font-size:13px;line-height:1.45}
 @media(max-width:760px){.app{grid-template-columns:1fr}.side{flex-direction:row;flex-wrap:wrap;align-items:center}.side .sp{display:none}.main{padding:16px}}
 </style></head><body>
 
@@ -234,10 +240,10 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
       <form class="card" onsubmit="return buscar(event)">
         <div class="formgrid">
           <div><label>Nicho *</label><input id="b-nicho" required placeholder="Ex.: drywall, estética automotiva, salão"></div>
-          <div><label>Cidade *</label><input id="b-cidade" required placeholder="Ex.: Poços de Caldas"></div>
-          <div><label>UF</label><input id="b-estado" maxlength="2" placeholder="MG" style="text-transform:uppercase"></div>
+          <div><label>Cidade *</label><div class="cidade-wrap"><input id="b-cidade" required autocomplete="off" placeholder="Digite e selecione: Poços de Caldas"></div></div>
+          <div><label>UF</label><input id="b-estado" maxlength="2" placeholder="Preenche ao selecionar" style="text-transform:uppercase"></div>
           <div><label>@ Instagram exato (opcional)</label><input id="b-handle" placeholder="@empresa"></div>
-          <div><label>Quantidade</label><select id="b-limite"><option>10</option><option>20</option><option>5</option></select></div>
+          <div><label>Quantidade (até 100)</label><select id="b-limite"><option>5</option><option>10</option><option selected>20</option><option>30</option><option>50</option><option>100</option></select></div>
         </div>
         <div class="checks">
           <label><input type="checkbox" id="f-osm" checked> OpenStreetMap (grátis)</label>
@@ -262,8 +268,8 @@ th{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.04em
 <div><label>E-mail</label><input id="m-email" type="email"></div>
 <div><label>Instagram (@)</label><input id="m-instagram"></div>
 <div><label>Nicho</label><input id="m-nicho"></div>
-<div><label>Cidade</label><input id="m-cidade"></div>
-<div><label>UF</label><input id="m-estado" maxlength="2"></div>
+<div><label>Cidade</label><div class="cidade-wrap"><input id="m-cidade" autocomplete="off" placeholder="Digite e selecione"></div></div>
+<div><label>UF</label><input id="m-estado" maxlength="2" placeholder="Preenche ao selecionar" style="text-transform:uppercase"></div>
 <div><label>Etapa inicial</label><select id="m-etapa"></select></div>
 </div><div class="f"><label>Observação</label><input id="m-obs" placeholder="Ex.: pediu orçamento, retornar sexta"></div>
 <button class="btn">Cadastrar na carteira</button></form>
@@ -722,6 +728,47 @@ function mensagemPara(e){const oferta=$("b-oferta").value.trim()||$("oferta-padr
   return $("modelo").value.replaceAll("{empresa}",e.nome||"").replaceAll("{nicho}",e.nicho||$("b-nicho").value)
     .replaceAll("{cidade}",e.cidade||$("b-cidade").value).replaceAll("{oferta}",oferta);}
 const telWhats=t=>{let d=String(t||"").replace(/\D/g,"");if(d&&!d.startsWith("55"))d="55"+d;return d;};
+// Autocomplete de cidade/UF: digitar o começo do nome lista "Cidade/UF"
+// (IBGE, fallback Nominatim no backend); selecionar preenche cidade + UF.
+function ligarAutocompleteCidade(cidadeId,estadoId){
+  const input=$(cidadeId),estado=$(estadoId);if(!input||!estado)return;
+  const lista=document.createElement("div");
+  lista.className="cidade-lista hidden";lista.setAttribute("role","listbox");
+  input.parentElement.appendChild(lista);
+  input.setAttribute("aria-autocomplete","list");input.setAttribute("aria-expanded","false");
+  let itens=[],ativa=-1,timer=null,seq=0;
+  const fechar=()=>{lista.classList.add("hidden");input.setAttribute("aria-expanded","false");ativa=-1;};
+  const selecionar=c=>{input.value=c.nome||c.cidade||"";estado.value=(c.uf||c.estado||"").toUpperCase();fechar();input.focus();};
+  const render=()=>{
+    if(!itens.length){lista.innerHTML='<div class="cidade-vazia">Nenhuma cidade encontrada. Confira a escrita ou digite cidade e UF manualmente.</div>';}
+    else lista.innerHTML=itens.map((c,i)=>`<button type="button" role="option" data-i="${i}" class="${i===ativa?"ativa":""}"><span>${esc(c.nome||c.cidade)}</span><span class="uf">${esc(c.uf||c.estado||"")}</span></button>`).join("");
+    lista.classList.remove("hidden");input.setAttribute("aria-expanded","true");
+    lista.querySelectorAll("button").forEach(btn=>{
+      btn.addEventListener("mousedown",ev=>{ev.preventDefault();selecionar(itens[+btn.dataset.i]);});});};
+  input.addEventListener("input",()=>{
+    estado.value=""; // editou a cidade: UF antiga não vale mais
+    const termo=input.value.trim();const minhaSeq=++seq;
+    clearTimeout(timer);
+    if(termo.length<2){itens=[];fechar();return;}
+    timer=setTimeout(async()=>{
+      try{const d=await api("/api/conexoes",{method:"POST",body:JSON.stringify(
+        {acao:"cidades_buscar",termo,limite:8})});
+        if(minhaSeq!==seq||document.activeElement!==input)return;
+        if(!d.ok){itens=[];lista.innerHTML='<div class="cidade-vazia">Autocomplete indisponível agora — pode digitar a cidade e a UF manualmente.</div>';
+          lista.classList.remove("hidden");return;}
+        itens=d.cidades||[];ativa=itens.length?0:-1;render();
+      }catch{if(minhaSeq===seq)fechar();}
+    },280);});
+  input.addEventListener("keydown",ev=>{
+    if(lista.classList.contains("hidden")||!itens.length)return;
+    if(ev.key==="ArrowDown"||ev.key==="ArrowUp"){ev.preventDefault();
+      ativa=(ativa+(ev.key==="ArrowDown"?1:-1)+itens.length)%itens.length;render();}
+    else if(ev.key==="Enter"&&ativa>=0){ev.preventDefault();selecionar(itens[ativa]);}
+    else if(ev.key==="Escape")fechar();});
+  input.addEventListener("blur",()=>setTimeout(fechar,160));
+}
+ligarAutocompleteCidade("b-cidade","b-estado");
+ligarAutocompleteCidade("m-cidade","m-estado");
 async function buscar(ev){ev.preventDefault();
   const fontes=[];if($("f-osm").checked)fontes.push("osm");if($("f-google").checked)fontes.push("google");if($("f-instagram").checked)fontes.push("instagram");if($("f-facebook").checked)fontes.push("facebook");
   if(!fontes.length)return msg("app-msg","Escolha ao menos uma fonte."),false;
