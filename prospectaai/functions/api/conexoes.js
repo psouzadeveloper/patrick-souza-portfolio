@@ -16,7 +16,14 @@ const statusDe=(sv,cfg,papel)=>({servico:sv,global:true,pode_configurar:papel===
   conta:papel==="adm"?(cfg?.conta||""):"",conta_nome:papel==="adm"?(cfg?.conta_nome||""):"",
   testado_em:cfg?.testado_em||null,erro:papel==="adm"?(cfg?.erro||null):null});
 const META_GRAPH="https://graph.facebook.com/v21.0";
-async function metaFetch(token,caminho,opcoes={}){ try{const r=await fetch(META_GRAPH+caminho,{...opcoes,headers:{authorization:`Bearer ${token}`,"content-type":"application/json",...(opcoes.headers||{})}}); const d=await r.json().catch(()=>({})); if(!r.ok||d.error) return {ok:false,status:r.status,erro:d.error?.error_user_msg||d.error?.message||`Meta respondeu ${r.status}.`}; return {ok:true,d};}catch{return {ok:false,erro:"Falha de rede ao falar com a Meta."};} }
+async function metaFetch(token,caminho,opcoes={}){ const ctrl=new AbortController(); const timer=setTimeout(()=>ctrl.abort(),7000);
+  try{const r=await fetch(META_GRAPH+caminho,{...opcoes,signal:ctrl.signal,headers:{authorization:`Bearer ${token}`,"content-type":"application/json",...(opcoes.headers||{})}});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok||d.error) return {ok:false,status:r.status,codigo:d.error?.code||null,subcodigo:d.error?.error_subcode||null,
+      erro:d.error?.error_user_msg||d.error?.message||`Meta respondeu ${r.status}.`};
+    return {ok:true,d};
+  }catch(e){return {ok:false,erro:e?.name==="AbortError"?"Meta demorou demais para responder (timeout de 7s).":"Falha de rede ao falar com a Meta."};}
+  finally{clearTimeout(timer);} }
 // ===== Prospecção Inteligente: Web pública/CNPJ + OSM grátis + Google fallback + Meta =====
 // Web pública: NÃO raspa a página de resultados do Google (robots/termos
 // vedam coleta automatizada de /search). Descobre empresas ativas por
@@ -159,7 +166,7 @@ async function contatoDoSite(site) {
   if (!u) return vazio;
   if (/(instagram|facebook)\.com$/.test(u.hostname)) return vazio;
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 4500);
+  const timer = setTimeout(() => ctrl.abort(), 3000);
   const headers = { "user-agent": "ProspectaAI/1.0 (contato publico da empresa)", accept: "text/html" };
   try {
     // robots.txt primeiro: 401/403 = não visitar; ausência/erro = permitido.
@@ -210,8 +217,8 @@ async function prospeccaoGoogle(env, sessao, v) {
   // Com quantidade até 100, completa só as 24 primeiras (limite de
   // subrequisições/tempo do Workers); o restante volta com os dados da fonte.
   const completar = empresas.slice(0, 24);
-  for (let i = 0; i < completar.length; i += 6) {
-    await Promise.all(completar.slice(i, i + 6).map(async (e) => {
+  for (let i = 0; i < completar.length; i += 8) {
+    await Promise.all(completar.slice(i, i + 8).map(async (e) => {
       if (!e.site) return;
       const c = await contatoDoSite(e.site);
       e.email = c.email; e.instagram = c.instagram; e.facebook = c.facebook;
@@ -362,25 +369,60 @@ function osmConsulta(v, geo, escopoForcado) {
   if (!seletores.length)
     seletores.push(`nwr${escopo}["name"]["shop"];`, `nwr${escopo}["name"]["amenity"];`);
   const limiteQl = Math.min(600, Math.max(30, v.limite * 6));
-  return `[out:json][timeout:25];(${seletores.join("")});out center tags ${limiteQl};`;
+  return `[out:json][timeout:${v.limite > 50 ? 15 : 10}];(${seletores.join("")});out center tags ${limiteQl};`;
 }
-async function osmOverpass(ql) {
+async function osmOverpass(ql, limite = 20) {
+  // Espelhos públicos em corrida escalonada: dois de imediato; o próximo
+  // entra se um falhar ou demorar. O primeiro sucesso cancela os outros —
+  // um espelho em 504/timeout não segura mais a busca inteira.
   const endpoints = ["https://overpass-api.de/api/interpreter",
-                     "https://overpass.kumi.systems/api/interpreter"];
-  let ultimoErro = "OpenStreetMap não respondeu agora. Tente de novo em instantes.";
-  for (const ep of endpoints) {
+                     "https://overpass.kumi.systems/api/interpreter",
+                     "https://overpass.private.coffee/api/interpreter",
+                     "https://overpass.nchc.org.tw/api/interpreter"];
+  const timeoutMs = limite > 50 ? 14000 : 9000;
+  const controladores = endpoints.map(() => new AbortController());
+  const tentar = async (i) => {
+    const timer = setTimeout(() => controladores[i].abort(), timeoutMs);
     try {
-      const r = await fetchComTimeout(ep, { method: "POST",
+      const r = await fetch(endpoints[i], { method: "POST", signal: controladores[i].signal,
         headers: { "content-type": "application/x-www-form-urlencoded",
           "user-agent": "ProspectaAI/1.0 (busca de empresas)" },
-        body: "data=" + encodeURIComponent(ql) }, 20000);
-      if (!r.ok) { ultimoErro = "OpenStreetMap respondeu " + r.status + ". Tente de novo em instantes."; continue; }
+        body: "data=" + encodeURIComponent(ql) });
+      if (!r.ok) throw new Error("HTTP " + r.status);
       const d = await r.json().catch(() => null);
-      if (d && Array.isArray(d.elements)) return { ok: true, elements: d.elements };
-      ultimoErro = "OpenStreetMap retornou resposta inválida.";
-    } catch { ultimoErro = "Falha de rede ao falar com o OpenStreetMap."; }
-  }
-  return { ok: false, erro: ultimoErro };
+      if (!d || !Array.isArray(d.elements)) throw new Error("resposta inválida");
+      return { ok: true, elements: d.elements, espelho: endpoints[i] };
+    } finally { clearTimeout(timer); }
+  };
+  return await new Promise((resolve) => {
+    let iniciadas = 0, falhas = 0, terminou = false;
+    const motivos = [], hedges = [];
+    const iniciarProxima = () => {
+      if (terminou || iniciadas >= endpoints.length) return;
+      const i = iniciadas++;
+      tentar(i).then((vencedor) => {
+        if (terminou) return;
+        terminou = true;
+        for (const h of hedges) clearTimeout(h);
+        for (const c of controladores) c.abort();
+        resolve(vencedor);
+      }).catch((e) => {
+        if (terminou) return;
+        motivos.push(e?.name === "AbortError" ? "timeout" : String(e?.message || "falha"));
+        falhas++;
+        if (falhas >= endpoints.length) {
+          terminou = true;
+          for (const h of hedges) clearTimeout(h);
+          resolve({ ok: false,
+            erro: "OpenStreetMap instável agora (" +
+              ([...new Set(motivos)].join(", ") || "sem resposta") +
+              " nos espelhos públicos). As outras fontes seguem valendo; tente de novo em instantes." });
+        } else iniciarProxima();
+      });
+    };
+    iniciarProxima(); iniciarProxima();
+    hedges.push(setTimeout(iniciarProxima, 1200), setTimeout(iniciarProxima, 2600));
+  });
 }
 function osmEndereco(t, v) {
   const rua = [t["addr:street"], t["addr:housenumber"]].filter(Boolean).join(", ");
@@ -401,6 +443,15 @@ const osmNaoEmpresa = (t) => !!(t.highway || t.waterway || t.railway || t.route 
   ["city","town","village","suburb","neighbourhood","hamlet","state","country"].includes(t.place || "") ||
   ["residential","apartments","house","detached","terrace","dormitory"].includes(t.building || ""));
 async function prospeccaoOsm(env, sessao, v) {
+  // Cache do resultado (só quando achou empresa): repetir a mesma busca
+  // volta na hora, sem bater de novo nos espelhos públicos.
+  const cacheChave = "osm:busca:v2:" + normalizarBusca(v.nicho) + ":" +
+    normalizarBusca(v.cidade) + ":" + (v.estado || "BR") + ":" + v.limite;
+  try {
+    const cache = env.PROSPECTAAI_KV && await env.PROSPECTAAI_KV.get(cacheChave);
+    if (cache) { const salvo = JSON.parse(cache);
+      if (salvo?.empresas?.length) return { ...salvo, cache: true }; }
+  } catch {}
   const geo = await osmCidade(env, v);
   if (!geo) return { ok: false, empresas: [], avisos: [],
     erro: "Não localizei " + v.cidade + (v.estado ? "/" + v.estado : "") + " no OpenStreetMap. Confira a cidade/UF." };
@@ -412,16 +463,24 @@ async function prospeccaoOsm(env, sessao, v) {
   // Etapas: cidade (bbox) -> raio 30 km -> raio 60 km, parando quando já há
   // empresas suficientes. Cidade pequena/nicho de ofício costuma só aparecer
   // no raio ampliado ou na cidade vizinha — e isso fica avisado, não escondido.
-  const etapas = [{ escopo: null, raio: 0 },
-    { escopo: `(around:30000,${geo.lat},${geo.lon})`, raio: 30 },
-    { escopo: `(around:60000,${geo.lat},${geo.lon})`, raio: 60 }];
-  // Quantidade pequena: 3 na cidade já basta (não amplia à toa). Quantidade
-  // grande (até 100): continua ampliando até tentar alcançar o pedido.
+  // Cidade pequena/média: já entra direto no raio de 30 km (inclui a cidade
+  // e a vizinhança, ordenada depois) em vez de gastar uma consulta vazia na
+  // bbox e outra no raio. Cidade grande usa a bbox primeiro. Se a primeira
+  // consulta falhar nos espelhos, não tenta uma ainda maior: devolve o erro
+  // rápido e as outras fontes (em paralelo) entregam o resultado.
+  const bboxGrande = geo.bbox && Math.max(Math.abs(geo.bbox[1] - geo.bbox[0]),
+    Math.abs(geo.bbox[3] - geo.bbox[2])) > 0.45;
+  const etapas = bboxGrande
+    ? [{ escopo: null, raio: 0 }, { escopo: `(around:60000,${geo.lat},${geo.lon})`, raio: 60 }]
+    : [{ escopo: `(around:30000,${geo.lat},${geo.lon})`, raio: 30 },
+       { escopo: `(around:60000,${geo.lat},${geo.lon})`, raio: 60 }];
+  // Quantidade pequena: 3 já basta (não amplia à toa). Quantidade grande
+  // (até 100): continua ampliando até tentar alcançar o pedido.
   const metaEtapas = v.limite > 20 ? v.limite : Math.min(v.limite, 3);
   for (const etapa of etapas) {
     if (empresas.length >= metaEtapas) break;
-    const r = await osmOverpass(osmConsulta(v, geo, etapa.escopo));
-    if (!r.ok) { ultimoErro = r.erro; continue; }
+    const r = await osmOverpass(osmConsulta(v, geo, etapa.escopo), v.limite);
+    if (!r.ok) { ultimoErro = r.erro; break; }
     algumaResposta = true;
     const antesEtapa = empresas.length;
     for (const el of r.elements) {
@@ -460,7 +519,9 @@ async function prospeccaoOsm(env, sessao, v) {
       if (e._relevancia === 0 && (e.distancia_km ?? 0) > 20) { vistos.delete(chave); continue; }
       empresas.push(e);
     }
-    if (etapa.raio && empresas.length > antesEtapa) raioUsado = etapa.raio;
+    if (etapa.raio && empresas.length > antesEtapa &&
+        empresas.some((e) => e.cidade_vizinha || (e.distancia_km ?? 0) > 15))
+      raioUsado = etapa.raio;
   }
   if (!algumaResposta) return { ok: false, empresas: [], avisos,
     erro: ultimoErro || "OpenStreetMap não respondeu agora. Tente de novo em instantes." };
@@ -478,8 +539,8 @@ async function prospeccaoOsm(env, sessao, v) {
   // 24 primeiras selecionadas (quantidade até 100 não pode estourar o limite
   // de subrequisições/tempo do Workers visitando 100 sites).
   const completar = selecionadas.slice(0, 24);
-  for (let i = 0; i < completar.length; i += 6) {
-    await Promise.all(completar.slice(i, i + 6).map(async (e) => {
+  for (let i = 0; i < completar.length; i += 8) {
+    await Promise.all(completar.slice(i, i + 8).map(async (e) => {
       if (!e.site || (e.email && e.instagram)) return;
       const c = await contatoDoSite(e.site);
       e.email = e.email || c.email; e.instagram = e.instagram || c.instagram;
@@ -487,7 +548,12 @@ async function prospeccaoOsm(env, sessao, v) {
     }));
   }
   for (const e of selecionadas) Object.assign(e, scoreProspeccao(e));
-  return { ok: true, empresas: selecionadas, avisos, raio_km: raioUsado };
+  const resultado = { ok: true, empresas: selecionadas, avisos, raio_km: raioUsado };
+  if (selecionadas.length) {
+    try { await env.PROSPECTAAI_KV.put(cacheChave, JSON.stringify(resultado),
+      { expirationTtl: 43200 }); } catch {}
+  }
+  return resultado;
 }
 
 // ===== Web pública/CNPJ: empresas por nicho+cidade, sem mapa/cartão =====
@@ -555,7 +621,7 @@ async function radarJson(env, caminho, cacheChave, ttl) {
   let r;
   try {
     r = await fetchComTimeout("https://radar-cnpj.com" + caminho, {
-      headers: { accept: "application/json", "user-agent": "ProspectaAI/1.0 (busca publica de empresas)" } }, 15000);
+      headers: { accept: "application/json", "user-agent": "ProspectaAI/1.0 (busca publica de empresas)" } }, 9000);
   } catch { return { ok: false, status: 0, erro: "Web pública/CNPJ não respondeu agora. Tente de novo em instantes." }; }
   const d = await r.json().catch(() => null);
   if (!r.ok || !d || d.ok === false) {
@@ -613,7 +679,7 @@ async function enriquecerCnpjWeb(env, e) {
   if (!ficha) {
     try {
       const r = await fetchComTimeout("https://api.cnpja.com/office/" + e.cnpj, {
-        headers: { accept: "application/json", "user-agent": "ProspectaAI/1.0 (ficha publica CNPJ)" } }, 12000);
+        headers: { accept: "application/json", "user-agent": "ProspectaAI/1.0 (ficha publica CNPJ)" } }, 7000);
       if (r.ok) ficha = await r.json().catch(() => null);
     } catch {}
     if (ficha) { try { await env.PROSPECTAAI_KV.put(chave, JSON.stringify({ ficha }), { expirationTtl: 2592000 }); } catch {} }
@@ -654,12 +720,11 @@ async function enriquecerCnpjWeb(env, e) {
   return e;
 }
 async function prospeccaoWebPublica(env, sessao, v) {
-  const mun = await municipioReceita(env, v);
+  const [mun, cnaes] = await Promise.all([municipioReceita(env, v), cnaesDoNichoWeb(env, v)]);
   if (!mun.ok) return { ok: false, empresas: [], avisos: [], erro: mun.erro };
   const uf = v.estado || mun.uf;
   const termos = [...new Set([normalizarBusca(v.nicho), ...termosDoNicho(v.nicho)])]
     .filter((t) => t.length >= 3).slice(0, 3);
-  const cnaes = await cnaesDoNichoWeb(env, v);
   const pageSize = Math.min(50, Math.max(12, v.limite));
   const consultas = [];
   for (const termo of termos)
@@ -668,14 +733,17 @@ async function prospeccaoWebPublica(env, sessao, v) {
   for (const cnae of cnaes.slice(0, 3)) consultas.push({ cnae, relevancia: 3 });
   const porCnpj = new Map();
   let algumaResposta = false, ultimoErro = null;
-  for (const consulta of consultas) {
+  // Nome/fantasia/sinônimos/CNAE em paralelo (antes era um atrás do outro).
+  const respostas = await Promise.all(consultas.map(async (consulta) => {
     const params = new URLSearchParams({ uf, municipio: String(mun.codigo), situacao: "2",
       page: "0", pageSize: String(pageSize) });
     if (consulta.q) { params.set("q", consulta.q); params.set("tipo", consulta.tipo); }
     if (consulta.cnae) params.set("cnae", consulta.cnae);
     const cacheChave = "webpub:busca:" + normalizarBusca(v.nicho) + ":" + mun.codigo + ":" +
       (consulta.cnae || consulta.tipo + ":" + consulta.q) + ":" + pageSize;
-    const r = await radarJson(env, "/api/busca?" + params, cacheChave, 86400);
+    return { consulta, r: await radarJson(env, "/api/busca?" + params, cacheChave, 86400) };
+  }));
+  for (const { consulta, r } of respostas) {
     if (!r.ok) { ultimoErro = r.erro; continue; }
     algumaResposta = true;
     for (const x of r.d.results || []) {
@@ -715,8 +783,8 @@ async function prospeccaoWebPublica(env, sessao, v) {
   // Telefone/e-mail/site/redes nas 24 primeiras (cortesia pública + tempo do
   // Workers); cache de 30 dias por CNPJ evita repetir consulta.
   const completar = empresas.slice(0, 24);
-  for (let i = 0; i < completar.length; i += 4)
-    await Promise.all(completar.slice(i, i + 4).map((e) => enriquecerCnpjWeb(env, e)));
+  for (let i = 0; i < completar.length; i += 5)
+    await Promise.all(completar.slice(i, i + 5).map((e) => enriquecerCnpjWeb(env, e)));
   for (const e of empresas) { delete e._relevancia; Object.assign(e, scoreProspeccao(e)); }
   const avisos = [];
   if (empresas.length) avisos.push("Web pública/CNPJ (dados abertos da Receita, sem mapa e sem cartão): " +
@@ -733,97 +801,229 @@ function metaEmpresaBase(v) {
     email: "", site: "", rating: null, avaliacoes: null, maps_url: "", status: "",
     aberto_agora: null, instagram: "", facebook: "", seguidores: null, foto: "", bio: "" };
 }
+// Card do @ exato informado: SEMPRE volta clicável, mesmo se a Meta não
+// confirmar (sem token, sem IG conectado, perfil pessoal/restrito ou erro da
+// API). A API oficial só enriquece/confirma — nunca faz o @ sumir da tela.
+function metaCardExato(v, rede, handle) {
+  const ig = rede === "instagram";
+  const e = { ...metaEmpresaBase(v),
+    id: (ig ? "instagram-exato:" : "facebook-exato:") + handle,
+    fonte: ig ? "Instagram (@ exato informado)" : "Facebook (@ exato informado)",
+    nome: "@" + handle, categoria: "Perfil informado pelo @ exato",
+    status: "Não confirmado pela API oficial — conferir no perfil",
+    bio: "Card criado pelo @ exato que você informou. Clique para abrir o perfil e conferir se é a empresa certa.",
+    perfil_exato: true, perfil_confirmado: false,
+    instagram: ig ? handle : "", instagram_url: ig ? "https://www.instagram.com/" + handle + "/" : "",
+    facebook: ig ? "" : handle, facebook_url: ig ? "" : "https://www.facebook.com/" + handle };
+  Object.assign(e, scoreProspeccao(e));
+  e.sinais = ["@ exato informado — conferir no perfil"];
+  return e;
+}
+function metaConfirmarExato(e, fonte) {
+  e.perfil_confirmado = true;
+  e.fonte = fonte;
+  e.status = "Confirmado pela API oficial da Meta";
+  e.sinais = ["@ exato confirmado pela API oficial"];
+  return e;
+}
+async function metaDiagnosticoPermissoes(token) {
+  const necessarias = ["pages_show_list", "pages_read_engagement", "instagram_basic", "business_management"];
+  const r = await metaFetch(token, "/me/permissions");
+  if (!r.ok) return "não consegui ler as permissões do token (" + r.erro + ")";
+  const concedidas = new Set((r.d.data || [])
+    .filter((x) => x.status === "granted").map((x) => x.permission));
+  const faltando = necessarias.filter((x) => !concedidas.has(x));
+  return faltando.length
+    ? "permissões faltando no token: " + faltando.join(", ")
+    : "permissões principais presentes (" + necessarias.join(", ") + ")";
+}
+// /me/accounts resiliente: se um campo (e-mail/telefone/seguidores) derrubar a
+// consulta por permissão, tenta campos menores em vez de perder tudo — é o
+// instagram_business_account da Página que importa para o Business Discovery.
+async function metaContasConectadas(token, limite = 100) {
+  const tentativas = [
+    "id,name,username,link,category,about,phone,emails,website,fan_count,followers_count," +
+      "location{city,state,country,street,zip}," +
+      "instagram_business_account{id,username,name,biography,website,followers_count,media_count,profile_picture_url}",
+    "id,name,username,link,category,website,fan_count,followers_count," +
+      "instagram_business_account{id,username,name,biography,website,followers_count,media_count,profile_picture_url}",
+    "id,name,username,instagram_business_account{id,username,name,followers_count,media_count}",
+  ];
+  let ultimo = null;
+  for (const fields of tentativas) {
+    const r = await metaFetch(token,
+      "/me/accounts?fields=" + encodeURIComponent(fields) + "&limit=" + limite);
+    if (r.ok) return { ok: true, contas: r.d.data || [] };
+    ultimo = r;
+  }
+  return { ok: false, contas: [], erro: ultimo?.erro || "Meta não retornou as contas conectadas.",
+    codigo: ultimo?.codigo || null };
+}
 async function prospeccaoMeta(env, sessao, v) {
-  const cfg = await lerCfg(env, sessao, "meta_api");
-  if (!cfg?.token) return { ok: false, empresas: [], avisos: [],
-    erro: sessao.papel==="adm" ? "Meta não conectado. Cole o token global oficial da Meta em Conexões — permissões instagram_basic, instagram_manage_insights e pages_read_engagement." : "Meta ainda não foi configurado pelo ADM." };
   const avisos = [];
   const empresas = [];
   const querIg = v.fontes.includes("instagram"), querFb = v.fontes.includes("facebook");
-  const fields = "id,name,username,link,category,about,phone,emails,website,fan_count,followers_count," +
-    "location{city,state,country,street,zip}," +
-    "instagram_business_account{id,username,name,biography,website,followers_count,media_count,profile_picture_url}";
-  const contas = await metaFetch(cfg.token, "/me/accounts?fields=" + encodeURIComponent(fields) + "&limit=100");
-  let igConectadoId = /^\d+$/.test(String(cfg.conta || "")) ? String(cfg.conta) : "";
-  // Casamento nas contas conectadas: nome/@/categoria/bio com o nicho ou
-  // sinônimo (drywall = gesso/divisória/forro). Cidade sozinha NÃO basta
-  // (senão qualquer página da cidade entra) e @ exato casa com o @ da conta.
+  // @ exato entra primeiro e nunca some: a API confirma/enriquece se der.
+  const exatoIg = v.handle ? metaCardExato(v, "instagram", v.handle) : null;
+  const exatoFb = v.facebookHandle ? metaCardExato(v, "facebook", v.facebookHandle) : null;
+  if (exatoIg) empresas.push(exatoIg);
+  if (exatoFb) empresas.push(exatoFb);
+  const cfg = await lerCfg(env, sessao, "meta_api");
+  if (!cfg?.token) {
+    const erro = sessao.papel === "adm"
+      ? "Meta não conectado. Cole o token global oficial da Meta em Conexões — permissões pages_show_list, pages_read_engagement, instagram_basic e business_management."
+      : "Meta ainda não foi configurado pelo ADM.";
+    if (empresas.length) avisos.push(erro + " O card do @ exato foi mantido para você abrir o perfil.");
+    return { ok: empresas.length > 0, empresas, avisos, erro: empresas.length ? null : erro };
+  }
+  // Pages Search (quando aplicável) roda em paralelo com as contas conectadas.
+  const pagesSearchPromise = querFb && !v.facebookHandle
+    ? metaFetch(cfg.token, "/pages/search?q=" +
+        encodeURIComponent(v.nicho + " " + v.cidade + (v.estado ? " " + v.estado : "")) +
+        "&fields=" + encodeURIComponent(
+          "id,name,username,link,category,about,phone,emails,website,fan_count,followers_count,location{city,state,street}") +
+        "&limit=" + v.limite)
+    : null;
+  const contas = await metaContasConectadas(cfg.token, 100);
+  // A ponte do Business Discovery é o Instagram profissional vinculado a uma
+  // Página conectada — NUNCA o ID do usuário do token (cfg.conta), que era a
+  // causa do erro "(#100) Tried accessing nonexisting field (business_discovery)".
+  let igConectadoId = "", igConectadoUsername = "";
   const termos = termosDoNicho(v.nicho);
-  let contasVerificadas = 0;
+  let contasVerificadas = 0, conectadasCasaram = 0;
   if (contas.ok) {
-    for (const pg of contas.d.data || []) {
+    for (const pg of contas.contas) {
       contasVerificadas++;
       const ig = pg.instagram_business_account || null;
-      if (ig?.id && !igConectadoId) igConectadoId = ig.id;
+      if (ig?.id && !igConectadoId) { igConectadoId = ig.id; igConectadoUsername = ig.username || ""; }
       const texto = normalizarBusca([pg.name, pg.username, pg.category, pg.about,
         ig?.name, ig?.username, ig?.biography].join(" "));
       const bateNicho = termos.some((t) => texto.includes(t));
-      const bateHandle = !!v.handle &&
-        ((ig?.username || "").toLowerCase() === v.handle ||
-         (pg.username || "").toLowerCase() === v.handle);
-      if (!bateNicho && !bateHandle) continue;
-      if (querFb) {
-        const e = { ...metaEmpresaBase(v), id: "facebook:" + pg.id, fonte: "Facebook conectado",
-          nome: pg.name || "Página", categoria: pg.category || "", bio: pg.about || "",
-          endereco: [pg.location?.street, pg.location?.city, pg.location?.state].filter(Boolean).join(", "),
-          cidade: pg.location?.city || v.cidade, estado: pg.location?.state || v.estado,
-          telefone: pg.phone || "", email: (pg.emails || [])[0] || "", site: pg.website || "",
-          facebook: pg.username || pg.id, facebook_id: pg.id, facebook_url: pg.link || ("https://www.facebook.com/" + (pg.username || pg.id)),
-          seguidores: pg.followers_count ?? pg.fan_count ?? null,
-          seguidores_facebook: pg.followers_count ?? pg.fan_count ?? null,
-          seguidores_instagram: ig?.followers_count ?? null,
-          instagram: ig?.username || "", instagram_id: ig?.id || "" };
-        Object.assign(e, scoreProspeccao(e)); empresas.push(e);
+      const bateHandleIg = !!v.handle && (ig?.username || "").toLowerCase() === v.handle;
+      const bateHandleFb = !!v.facebookHandle &&
+        (pg.username || "").toLowerCase() === v.facebookHandle;
+      if (!bateNicho && !bateHandleIg && !bateHandleFb) continue;
+      conectadasCasaram++;
+      if (querFb || bateHandleFb) {
+        if (bateHandleFb && exatoFb) {
+          Object.assign(exatoFb, { nome: pg.name || exatoFb.nome, categoria: pg.category || exatoFb.categoria,
+            bio: pg.about || exatoFb.bio, telefone: pg.phone || "", email: (pg.emails || [])[0] || "",
+            site: pg.website || "", facebook_id: pg.id,
+            facebook_url: pg.link || exatoFb.facebook_url,
+            seguidores: pg.followers_count ?? pg.fan_count ?? null,
+            seguidores_facebook: pg.followers_count ?? pg.fan_count ?? null,
+            instagram: ig?.username || exatoFb.instagram, instagram_id: ig?.id || "" });
+          metaConfirmarExato(exatoFb, "Facebook conectado (@ exato)");
+        } else if (!exatoFb || (pg.username || "").toLowerCase() !== v.facebookHandle) {
+          const e = { ...metaEmpresaBase(v), id: "facebook:" + pg.id, fonte: "Facebook conectado",
+            nome: pg.name || "Página", categoria: pg.category || "", bio: pg.about || "",
+            endereco: [pg.location?.street, pg.location?.city, pg.location?.state].filter(Boolean).join(", "),
+            cidade: pg.location?.city || v.cidade, estado: pg.location?.state || v.estado,
+            telefone: pg.phone || "", email: (pg.emails || [])[0] || "", site: pg.website || "",
+            facebook: pg.username || pg.id, facebook_id: pg.id,
+            facebook_url: pg.link || ("https://www.facebook.com/" + (pg.username || pg.id)),
+            seguidores: pg.followers_count ?? pg.fan_count ?? null,
+            seguidores_facebook: pg.followers_count ?? pg.fan_count ?? null,
+            seguidores_instagram: ig?.followers_count ?? null,
+            instagram: ig?.username || "", instagram_id: ig?.id || "" };
+          Object.assign(e, scoreProspeccao(e)); empresas.push(e);
+        }
       }
-      if (querIg && ig?.username) {
-        const e = { ...metaEmpresaBase(v), id: "instagram:" + ig.id, fonte: "Instagram conectado",
-          nome: ig.name || pg.name || ("@" + ig.username), bio: ig.biography || "",
-          site: ig.website || pg.website || "", telefone: pg.phone || "",
-          email: (pg.emails || [])[0] || "", instagram: ig.username,
-          instagram_url: "https://www.instagram.com/" + ig.username + "/",
-          facebook: pg.username || pg.id, facebook_id: pg.id, seguidores: ig.followers_count ?? null,
-          seguidores_instagram: ig.followers_count ?? null,
-          seguidores_facebook: pg.followers_count ?? pg.fan_count ?? null, instagram_id: ig.id,
-          publicacoes: ig.media_count ?? null, foto: ig.profile_picture_url || "" };
-        Object.assign(e, scoreProspeccao(e)); empresas.push(e);
+      if ((querIg || bateHandleIg) && ig?.username) {
+        if (bateHandleIg && exatoIg) {
+          Object.assign(exatoIg, { nome: ig.name || exatoIg.nome, bio: ig.biography || exatoIg.bio,
+            site: ig.website || pg.website || "", telefone: pg.phone || "",
+            email: (pg.emails || [])[0] || "", instagram_id: ig.id,
+            seguidores: ig.followers_count ?? null, seguidores_instagram: ig.followers_count ?? null,
+            publicacoes: ig.media_count ?? null, foto: ig.profile_picture_url || "",
+            facebook: pg.username || pg.id, facebook_id: pg.id });
+          metaConfirmarExato(exatoIg, "Instagram conectado (@ exato)");
+        } else if (!exatoIg || ig.username.toLowerCase() !== v.handle) {
+          const e = { ...metaEmpresaBase(v), id: "instagram:" + ig.id, fonte: "Instagram conectado",
+            nome: ig.name || pg.name || ("@" + ig.username), bio: ig.biography || "",
+            site: ig.website || pg.website || "", telefone: pg.phone || "",
+            email: (pg.emails || [])[0] || "", instagram: ig.username,
+            instagram_url: "https://www.instagram.com/" + ig.username + "/",
+            facebook: pg.username || pg.id, facebook_id: pg.id,
+            seguidores: ig.followers_count ?? null, seguidores_instagram: ig.followers_count ?? null,
+            seguidores_facebook: pg.followers_count ?? pg.fan_count ?? null, instagram_id: ig.id,
+            publicacoes: ig.media_count ?? null, foto: ig.profile_picture_url || "" };
+          Object.assign(e, scoreProspeccao(e)); empresas.push(e);
+        }
       }
     }
-    if (!empresas.length && !v.handle)
+    if (!conectadasCasaram && !v.handle && !v.facebookHandle)
       avisos.push("Instagram/Facebook: verifiquei " + contasVerificadas + " conta(s) conectada(s) ao ADM e nenhuma bateu com \"" +
         v.nicho + "\" (nem sinônimos) em nome/@/categoria. A API oficial da Meta NÃO faz busca aberta por nicho+cidade — " +
         "as empresas existem na rede, mas só aparecem aqui se a conta estiver conectada ou se você informar o @ exato (perfil profissional).");
   } else {
-    avisos.push("Contas Meta conectadas não lidas: " + contas.erro);
+    avisos.push("Contas Meta conectadas não lidas: " + contas.erro +
+      " Diagnóstico: " + await metaDiagnosticoPermissoes(cfg.token) +
+      ". Gere o token como usuário com acesso às Páginas (não token de app) e aprove as permissões.");
   }
-  if (querIg && v.handle) {
+  // Instagram @ exato via Business Discovery, usando o IG conectado como ponte.
+  if (v.handle && exatoIg && !exatoIg.perfil_confirmado) {
     if (!igConectadoId) {
-      avisos.push("Para consultar @" + v.handle + " falta um Instagram profissional conectado à Página (Business Discovery usa a sua conta como ponte).");
+      const diag = contas.ok
+        ? "o token leu " + contasVerificadas + " Página(s), mas nenhuma tem Instagram profissional (Business/Criador) vinculado"
+        : "não foi possível ler as Páginas conectadas";
+      exatoIg.bio = "A API oficial não confirmou este @ porque " + diag +
+        ". O card foi mantido: clique para abrir o perfil.";
+      avisos.push("Instagram @" + v.handle + ": card mantido, mas sem confirmação da API — " + diag +
+        ". Diagnóstico: " + await metaDiagnosticoPermissoes(cfg.token) +
+        ". Vincule um Instagram profissional à Página do ADM e gere um token novo com essas permissões.");
     } else {
-      const f = "business_discovery.username(" + v.handle + "){id,username,biography,website,followers_count,media_count}";
+      const f = "business_discovery.username(" + v.handle +
+        "){id,username,name,biography,website,followers_count,media_count,profile_picture_url}";
       const r = await metaFetch(cfg.token, "/" + igConectadoId + "?fields=" + encodeURIComponent(f));
       const bd = r.d?.business_discovery;
       if (r.ok && bd?.username) {
-        const e = { ...metaEmpresaBase(v), id: "instagram:" + (bd.id || bd.username),
-          fonte: "Instagram Business Discovery", nome: "@" + bd.username, bio: bd.biography || "",
+        Object.assign(exatoIg, { nome: bd.name || ("@" + bd.username), bio: bd.biography || exatoIg.bio,
           site: bd.website || "", instagram: bd.username,
           instagram_url: "https://www.instagram.com/" + bd.username + "/",
           seguidores: bd.followers_count ?? null, seguidores_instagram: bd.followers_count ?? null,
-          instagram_id: bd.id || "", publicacoes: bd.media_count ?? null };
-        Object.assign(e, scoreProspeccao(e)); empresas.unshift(e);
+          instagram_id: bd.id || "", publicacoes: bd.media_count ?? null,
+          foto: bd.profile_picture_url || "" });
+        metaConfirmarExato(exatoIg, "Instagram Business Discovery (@ exato)");
       } else {
-        avisos.push("Instagram @" + v.handle + " não retornou pela API oficial: " +
-          (r.erro || "perfil precisa ser profissional (Business/Criador) e não ter restrição de idade."));
+        exatoIg.bio = "A API oficial não confirmou este @ (perfil pessoal, restrito ou permissão faltando). " +
+          "O card foi mantido: clique para abrir o perfil e conferir.";
+        avisos.push("Instagram @" + v.handle + ": card mantido, mas a API oficial não confirmou" +
+          (r.codigo ? " (erro #" + r.codigo + ": " + r.erro + ")" : ": " + (r.erro || "sem retorno")) +
+          ". Ponte usada: Instagram conectado @" + (igConectadoUsername || igConectadoId) +
+          ". Diagnóstico: " + await metaDiagnosticoPermissoes(cfg.token) +
+          ". O perfil alvo precisa ser profissional (Business/Criador), sem restrição de idade.");
       }
     }
   }
-  if (querFb && !v.handle) {
-    // Pages Search só existe com Page Public Content Access aprovado no App Review.
-    const q = encodeURIComponent(v.nicho + " " + v.cidade + (v.estado ? " " + v.estado : ""));
+  // Facebook @ exato: tenta Pages Search; sem Page Public Content Access a
+  // API não confirma, mas o card clicável fica.
+  if (v.facebookHandle && exatoFb && !exatoFb.perfil_confirmado) {
     const pf = "id,name,username,link,category,about,phone,emails,website,fan_count,followers_count,location{city,state,street}";
-    const r = await metaFetch(cfg.token, "/pages/search?q=" + q + "&fields=" + encodeURIComponent(pf) + "&limit=" + v.limite);
+    const r = await metaFetch(cfg.token, "/pages/search?q=" + encodeURIComponent(v.facebookHandle) +
+      "&fields=" + encodeURIComponent(pf) + "&limit=10");
+    const pg = r.ok ? (r.d.data || []).find((x) =>
+      (x.username || "").toLowerCase() === v.facebookHandle) : null;
+    if (pg) {
+      Object.assign(exatoFb, { nome: pg.name || exatoFb.nome, categoria: pg.category || exatoFb.categoria,
+        bio: pg.about || exatoFb.bio, telefone: pg.phone || "", email: (pg.emails || [])[0] || "",
+        site: pg.website || "", facebook_id: pg.id, facebook_url: pg.link || exatoFb.facebook_url,
+        seguidores: pg.followers_count ?? pg.fan_count ?? null,
+        seguidores_facebook: pg.followers_count ?? pg.fan_count ?? null });
+      metaConfirmarExato(exatoFb, "Facebook Pages Search (@ exato)");
+    } else {
+      exatoFb.bio = "A API oficial não confirmou esta Página (busca aberta do Facebook exige Page Public Content Access aprovado). " +
+        "O card foi mantido: clique para abrir e conferir.";
+      avisos.push("Facebook @" + v.facebookHandle + ": card mantido, mas sem confirmação da API oficial" +
+        (r.ok ? " (nenhuma Página com esse @ no Pages Search)" : " (" + r.erro + ")") +
+        ". Sem Page Public Content Access aprovado no App Review, a Meta só confirma Página conectada ao ADM.");
+    }
+  }
+  if (pagesSearchPromise) {
+    const r = await pagesSearchPromise;
     if (r.ok) {
       for (const pg of r.d.data || []) {
-        if (empresas.some((e) => e.id === "facebook:" + pg.id)) continue;
+        if (empresas.some((e) => e.id === "facebook:" + pg.id || e.facebook_id === pg.id)) continue;
         const e = { ...metaEmpresaBase(v), id: "facebook:" + pg.id, fonte: "Facebook Pages Search",
           nome: pg.name || "Página", categoria: pg.category || "", bio: pg.about || "",
           endereco: [pg.location?.street, pg.location?.city, pg.location?.state].filter(Boolean).join(", "),
@@ -835,7 +1035,7 @@ async function prospeccaoMeta(env, sessao, v) {
           seguidores_facebook: pg.followers_count ?? pg.fan_count ?? null };
         Object.assign(e, scoreProspeccao(e)); empresas.push(e);
       }
-    } else if (!empresas.length) {
+    } else if (!conectadasCasaram && !v.handle && !v.facebookHandle) {
       avisos.push("Facebook: busca aberta de Páginas exige Page Public Content Access aprovado no App Review da Meta (não aprovado neste app). Sem isso, a API oficial só entrega as contas conectadas e o Instagram por @ exato — não é que a empresa não exista no Facebook.");
     }
   }
@@ -964,9 +1164,15 @@ async function prospeccaoBuscar(env, sessao, b) {
   let fontes = Array.isArray(b.fontes) ? b.fontes.map((f) => limparTexto(f, 20).toLowerCase()) : ["web", "osm"];
   fontes = [...new Set(fontes.filter((f) => ["web","osm","google","instagram","facebook"].includes(f)))];
   if (!fontes.length) return { ok: false, erro: "Escolha ao menos uma fonte: Web pública/CNPJ (grátis), OpenStreetMap (grátis), Google, Instagram ou Facebook." };
-  const handle = limparTexto(b.handle, 40).replace(/^@/, "").toLowerCase();
+  const extrairHandle = (valor, rede) => limparTexto(valor, 120)
+    .replace(new RegExp("^https?://(www\\.|m\\.)?" + rede + "\\.com/", "i"), "")
+    .replace(/^@/, "").split(/[/?#]/)[0].toLowerCase();
+  const handle = extrairHandle(b.handle, "instagram");
   if (handle && !/^[a-z0-9._]{2,30}$/.test(handle))
     return { ok: false, erro: "@ do Instagram inválido: use só letras, números, ponto e underline." };
+  const facebookHandle = extrairHandle(b.facebook_handle ?? b.facebookHandle, "facebook");
+  if (facebookHandle && !/^[a-z0-9._-]{3,50}$/.test(facebookHandle))
+    return { ok: false, erro: "@ do Facebook inválido: use o nome de usuário da Página (letras, números, ponto)." };
   const limite = Math.min(100, Math.max(5, parseInt(b.limite) || 20));
   const hora = new Date().toISOString().slice(0, 13);
   const rlKey = "prospeccao_rl:" + sessao.papel + ":" + sessao.id + ":" + hora;
@@ -975,41 +1181,69 @@ async function prospeccaoBuscar(env, sessao, b) {
     if (usos >= 60) return { ok: false, erro: "Limite de buscas desta hora atingido (proteção de cota/custo). Tente na próxima hora." };
     await env.PROSPECTAAI_KV.put(rlKey, String(usos + 1), { expirationTtl: 3700 });
   } catch {}
-  const v = { nicho, cidade, estado, fontes, handle, limite };
+  const v = { nicho, cidade, estado, fontes, handle, facebookHandle, limite };
   const querWeb = fontes.includes("web"), querOsm = fontes.includes("osm"), querGoogle = fontes.includes("google");
   // Web pública/CNPJ + OSM primeiro (grátis, sem cartão); Google Places só
   // como fallback se Web/OSM falharem ou voltarem vazios — ou direto, se só
   // o Google foi escolhido.
+  // Todas as fontes em paralelo; o tempo total é o da fonte mais lenta.
+  // @ exato informado sempre entra (mesmo se a caixinha da rede estiver
+  // desmarcada): o card clicável não pode sumir.
+  const tempos = {};
+  const medir = async (nome, promessa) => {
+    const inicio = Date.now();
+    try { return await promessa; }
+    finally { tempos[nome] = Date.now() - inicio; }
+  };
+  const inicioTotal = Date.now();
   const [web, osm, meta] = await Promise.all([
-    querWeb ? prospeccaoWebPublica(env, sessao, v) : Promise.resolve(null),
-    querOsm ? prospeccaoOsm(env, sessao, v) : Promise.resolve(null),
-    (fontes.includes("instagram") || fontes.includes("facebook"))
-      ? prospeccaoMeta(env, sessao, v) : Promise.resolve(null) ]);
+    querWeb ? medir("web", prospeccaoWebPublica(env, sessao, v)) : Promise.resolve(null),
+    querOsm ? medir("osm", prospeccaoOsm(env, sessao, v)) : Promise.resolve(null),
+    (fontes.includes("instagram") || fontes.includes("facebook") || handle || facebookHandle)
+      ? medir("meta", prospeccaoMeta(env, sessao, v)) : Promise.resolve(null) ]);
   let google = null, googleFallback = false;
   const gratisVazio = (!querWeb || !web?.ok || !(web.empresas || []).length) &&
     (!querOsm || !osm?.ok || !(osm.empresas || []).length);
   if (querGoogle && gratisVazio) {
     googleFallback = querWeb || querOsm;
-    google = await prospeccaoGoogle(env, sessao, v);
+    google = await medir("google", prospeccaoGoogle(env, sessao, v));
   }
   const todas = [...(web?.empresas || []), ...(osm?.empresas || []), ...(google?.empresas || []), ...(meta?.empresas || [])];
   const empresas = [];
   const hostDe = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+  const compacto = (v) => normalizarBusca(v).replace(/[^a-z0-9]/g, "");
+  const casaHandleNome = (handle, nome) => {
+    const h = compacto(handle), n = compacto(nome);
+    if (h.length < 6 || n.length < 6) return false;
+    return h.startsWith(n.slice(0, 10)) || n.startsWith(h.slice(0, 10)) ||
+      h.includes(n) || n.includes(h);
+  };
   for (const e of todas) {
     const existente = empresas.find((x) =>
       (e.instagram && x.instagram && e.instagram === x.instagram) ||
       (e.site && x.site && hostDe(e.site) && hostDe(e.site) === hostDe(x.site)) ||
       (normalizarBusca(e.nome).replace(/^@/, "") === normalizarBusca(x.nome).replace(/^@/, "") &&
-       e.nome.length > 3));
+       e.nome.length > 3) ||
+      // @ exato que casa com o nome da empresa achada (ex.:
+      // @ssdrywallforros_e_divisorias + "SS Drywall Forros e Divisorias")
+      // funde no mesmo card: telefone da empresa + perfil clicável.
+      (e.perfil_exato && ((e.instagram && casaHandleNome(e.instagram, x.nome)) ||
+        (e.facebook && casaHandleNome(e.facebook, x.nome)))));
     if (!existente) { empresas.push(e); continue; }
     for (const [k, val] of Object.entries(e))
       if ((existente[k] === "" || existente[k] == null) && val !== "" && val != null) existente[k] = val;
     if (!existente.fonte.includes(e.fonte)) existente.fonte += " + " + e.fonte;
+    existente.perfil_exato = !!(existente.perfil_exato || e.perfil_exato);
+    existente.perfil_confirmado = !!(existente.perfil_confirmado || e.perfil_confirmado);
+    if (e.perfil_exato && !existente.instagram_url) existente.instagram_url = e.instagram_url || "";
+    if (e.perfil_exato && !existente.facebook_url) existente.facebook_url = e.facebook_url || "";
     existente.sinais = [...new Set([...(existente.sinais || []), ...(e.sinais || [])])];
     existente.score = Math.max(existente.score || 0, e.score || 0);
   }
   const contatoFinal = (e) => (e.telefone ? 2 : 0) + (e.site ? 1 : 0) + (e.email ? 1 : 0);
-  empresas.sort((a, b2) => contatoFinal(b2) - contatoFinal(a) || (b2.score || 0) - (a.score || 0));
+  // @ exato primeiro; depois quem tem contato direto e melhor score.
+  empresas.sort((a, b2) => Number(!!b2.perfil_exato) - Number(!!a.perfil_exato) ||
+    contatoFinal(b2) - contatoFinal(a) || (b2.score || 0) - (a.score || 0));
   const erros = { web: web && !web.ok ? web.erro : null,
                   osm: osm && !osm.ok ? osm.erro : null,
                   google: google && !google.ok ? google.erro : null,
@@ -1035,13 +1269,14 @@ async function prospeccaoBuscar(env, sessao, b) {
         querOsm ? "OpenStreetMap ampliado para raio de até 60 km e por sinônimos" : ""].filter(Boolean).join("; ") + ")" : "") +
       ". Isso não quer dizer que não exista: o cadastro no CNPJ/mapa pode estar incompleto e a Meta não libera busca aberta. Próximos passos: " +
       sugestoes.join("; ") + "." +
-      (querGoogle ? "" : " O Google Places é opcional e exige faturamento/cartão; o botão Abrir no Google faz a busca manual."));
+      (querGoogle ? "" : " O Google Places é opcional e exige faturamento/cartão; a busca interna usa Web pública/CNPJ + OpenStreetMap + Meta oficial."));
   }
   // Quantidade pedida (até 100) é o teto do retorno somando as fontes.
   const empresasFinais = empresas.slice(0, limite);
+  tempos.total = Date.now() - inicioTotal;
   return { ok: empresasFinais.length > 0 || !!(web?.ok || osm?.ok || google?.ok || meta?.ok),
-    empresas: empresasFinais, erros, avisos,
-    sugestoes, consulta: { nicho, cidade, estado, fontes, handle, limite } };
+    empresas: empresasFinais, erros, avisos, tempos,
+    sugestoes, consulta: { nicho, cidade, estado, fontes, handle, facebook_handle: facebookHandle, limite } };
 }
 
 
@@ -1090,7 +1325,7 @@ async function prospeccaoComentaristas(env, sessao, b) {
   const fields = "id,name,username,access_token,fan_count,followers_count," +
     "instagram_business_account{id,username,name,followers_count,media_count}";
   const contas = await metaFetch(cfg.token, "/me/accounts?fields=" + encodeURIComponent(fields) + "&limit=50");
-  let pagina = null, igConectado = null, igPonteId = /^\d+$/.test(String(cfg.conta || "")) ? String(cfg.conta) : "";
+  let pagina = null, igConectado = null, igPonteId = ""; // ponte = IG da Página conectada, nunca o ID do usuário
   if (contas.ok) {
     for (const pg of contas.d.data || []) {
       const ig = pg.instagram_business_account || null;
@@ -1224,7 +1459,7 @@ async function testarServico(sv,cfg){
     return r.ok?{ok:true,conta:"Places API (New)",conta_nome:"Google Places"}:r; }
   if(sv==="meta_api"){ if(!t) return {ok:false,erro:"Informe o token oficial da Meta."};
     const r=await metaFetch(t,"/me?fields=id,name");
-    return r.ok&&r.d.id?{ok:true,conta:cfg.conta||r.d.id,conta_nome:r.d.name||""}:{ok:false,erro:r.erro||"Token Meta recusado."}; }
+    return r.ok&&r.d.id?{ok:true,conta:"",conta_nome:r.d.name||""}:{ok:false,erro:r.erro||"Token Meta recusado."}; }
   return {ok:false,erro:"Serviço inválido."};
 }
 export async function onRequestGet({request,env}){
