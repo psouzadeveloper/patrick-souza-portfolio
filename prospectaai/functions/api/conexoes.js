@@ -12,9 +12,11 @@ async function lerCfg(env,s,sv){ if(!env.PROSPECTAAI_KV) return null; try{
   if(!raw)return null; const t=await decifrarSegredo(env,raw); return t?JSON.parse(t):null;}catch{return null;} }
 async function salvarCfg(env,s,sv,cfg){ await env.PROSPECTAAI_KV.put(chaveGlobal(sv), await cifrarSegredo(env,JSON.stringify(cfg))); }
 const statusDe=(sv,cfg,papel)=>({servico:sv,global:true,pode_configurar:papel==="adm",
-  conectado:!!(cfg&&cfg.testado_ok),configurado:!!cfg,
+  conectado:!!(cfg&&cfg.testado_ok&&cfg.meta_validade?.valido!==false),configurado:!!cfg,
   conta:papel==="adm"?(cfg?.conta||""):"",conta_nome:papel==="adm"?(cfg?.conta_nome||""):"",
-  testado_em:cfg?.testado_em||null,erro:papel==="adm"?(cfg?.erro||null):null});
+  testado_em:cfg?.testado_em||null,erro:papel==="adm"?(cfg?.erro||null):null,
+  // Validade do token Meta (debug_token): só ADM vê; token nunca sai do backend.
+  token_validade:papel==="adm"&&sv==="meta_api"?(cfg?.meta_validade||null):null});
 const META_GRAPH="https://graph.facebook.com/v21.0";
 async function metaFetch(token,caminho,opcoes={}){ const ctrl=new AbortController(); const timer=setTimeout(()=>ctrl.abort(),7000);
   try{const r=await fetch(META_GRAPH+caminho,{...opcoes,signal:ctrl.signal,headers:{authorization:`Bearer ${token}`,"content-type":"application/json",...(opcoes.headers||{})}});
@@ -24,6 +26,37 @@ async function metaFetch(token,caminho,opcoes={}){ const ctrl=new AbortControlle
     return {ok:true,d};
   }catch(e){return {ok:false,erro:e?.name==="AbortError"?"Meta demorou demais para responder (timeout de 7s).":"Falha de rede ao falar com a Meta."};}
   finally{clearTimeout(timer);} }
+// Validade do token via /debug_token (server-side; token nunca retornado).
+// expires_at=0 => sem expiração (ex.: usuário do sistema). Cache de 5 min no cfg.
+async function metaValidade(token){
+  const agora=new Date().toISOString();
+  const ctrl=new AbortController(); const timer=setTimeout(()=>ctrl.abort(),7000);
+  try{
+    const u=META_GRAPH+"/debug_token?input_token="+encodeURIComponent(token)+
+      "&access_token="+encodeURIComponent(token);
+    const r=await fetch(u,{signal:ctrl.signal,headers:{"content-type":"application/json"}});
+    const d=await r.json().catch(()=>({})); const t=d.data||{};
+    if(!r.ok||d.error||typeof t.is_valid!=="boolean")
+      return {valido:null,expira_em:null,sem_expiracao:false,acesso_dados_expira_em:null,
+        emitido_em:null,tipo:null,app:null,escopos:[],verificado_em:agora,
+        erro:String(d.error?.message||t.error?.message||"Meta não confirmou a validade do token.").split(token).join("[token]")};
+    const iso=(seg)=>seg?new Date(seg*1000).toISOString():null;
+    return {valido:t.is_valid,expira_em:iso(t.expires_at),sem_expiracao:t.expires_at===0,
+      acesso_dados_expira_em:iso(t.data_access_expires_at),emitido_em:iso(t.issued_at),
+      tipo:t.type||null,app:t.application||null,escopos:Array.isArray(t.scopes)?t.scopes:[],
+      verificado_em:agora,erro:t.is_valid?null:String(t.error?.message||"Token Meta inválido/expirado.").split(token).join("[token]")};
+  }catch(e){return {valido:null,expira_em:null,sem_expiracao:false,acesso_dados_expira_em:null,
+    emitido_em:null,tipo:null,app:null,escopos:[],verificado_em:agora,
+    erro:e?.name==="AbortError"?"Meta demorou para confirmar a validade (timeout de 7s).":"Falha de rede ao confirmar a validade na Meta."};}
+  finally{clearTimeout(timer);} }
+async function metaValidadeAtual(env,sessao,cfg){
+  if(!cfg?.token) return cfg;
+  const ver=cfg.meta_validade?.verificado_em?Date.parse(cfg.meta_validade.verificado_em):0;
+  if(Date.now()-ver<5*60*1000) return cfg;
+  cfg.meta_validade=await metaValidade(cfg.token);
+  if(cfg.meta_validade.valido===false){cfg.testado_ok=false;cfg.erro=cfg.meta_validade.erro;}
+  try{await salvarCfg(env,sessao,"meta_api",cfg);}catch{}
+  return cfg; }
 // ===== Prospecção Inteligente: Web pública/CNPJ + OSM grátis + Google fallback + Meta =====
 // Web pública: NÃO raspa a página de resultados do Google (robots/termos
 // vedam coleta automatizada de /search). Descobre empresas ativas por
@@ -1629,8 +1662,9 @@ async function testarServico(sv,cfg){
     const r=await placesSearch(t,"empresa em São Paulo SP",1);
     return r.ok?{ok:true,conta:"Places API (New)",conta_nome:"Google Places"}:r; }
   if(sv==="meta_api"){ if(!t) return {ok:false,erro:"Informe o token oficial da Meta."};
-    const r=await metaFetch(t,"/me?fields=id,name");
-    return r.ok&&r.d.id?{ok:true,conta:"",conta_nome:r.d.name||""}:{ok:false,erro:r.erro||"Token Meta recusado."}; }
+    const [r,validade]=await Promise.all([metaFetch(t,"/me?fields=id,name"),metaValidade(t)]);
+    return r.ok&&r.d.id?{ok:true,conta:"",conta_nome:r.d.name||"",meta_validade:validade}
+      :{ok:false,erro:r.erro||"Token Meta recusado.",meta_validade:validade}; }
   return {ok:false,erro:"Serviço inválido."};
 }
 export async function onRequestGet({request,env}){
@@ -1641,7 +1675,9 @@ export async function onRequestGet({request,env}){
     configurado:true,conta:"",conta_nome:"Web pública/CNPJ (grátis, sem chave)",testado_em:null,erro:null},
     {servico:"openstreetmap",global:true,pode_configurar:false,conectado:true,
     configurado:true,conta:"",conta_nome:"OpenStreetMap (grátis, sem chave)",testado_em:null,erro:null}];
-  for(const sv of SERVICOS) out.push(statusDe(sv,await lerCfg(env,sessao,sv),sessao.papel));
+  for(const sv of SERVICOS){ let cfg=await lerCfg(env,sessao,sv);
+    if(sv==="meta_api"&&sessao.papel==="adm"&&cfg) cfg=await metaValidadeAtual(env,sessao,cfg);
+    out.push(statusDe(sv,cfg,sessao.papel)); }
   return json({ok:true,conexoes:out});
 }
 export async function onRequestPost({request,env}){
@@ -1671,6 +1707,7 @@ export async function onRequestPost({request,env}){
   const teste=await testarServico(sv,cfg);
   cfg.testado_ok=teste.ok; cfg.testado_em=new Date().toISOString(); cfg.erro=teste.erro||null;
   if(teste.conta) cfg.conta=teste.conta; if(teste.conta_nome) cfg.conta_nome=teste.conta_nome;
+  if(teste.meta_validade) cfg.meta_validade=teste.meta_validade;
   await salvarCfg(env,sessao,sv,cfg);
   await log(env,sessao.id,"conexao_global_"+sv,ipDe(request),teste.ok?"ok":"falha");
   return json({ok:teste.ok,status:statusDe(sv,cfg,sessao.papel),erro:teste.erro||null},teste.ok?200:400);
