@@ -1,4 +1,4 @@
-// ProspectaAI — busca gratuita OpenStreetMap (Overpass/Nominatim, sem chave/cartão),
+// ProspectaAI — busca gratuita Web pública/CNPJ + OpenStreetMap (sem chave/cartão),
 // Google Places opcional como fallback e Meta oficial. APIs do ADM globais cifradas.
 // Credenciais cifradas no KV, configuradas só pelo ADM e usadas por todos os clientes sem exibição.
 import { json, lerSessao, exigirAcesso, limparTexto, log, ipDe, cifrarSegredo, decifrarSegredo } from "./_lib.js";
@@ -17,9 +17,14 @@ const statusDe=(sv,cfg,papel)=>({servico:sv,global:true,pode_configurar:papel===
   testado_em:cfg?.testado_em||null,erro:papel==="adm"?(cfg?.erro||null):null});
 const META_GRAPH="https://graph.facebook.com/v21.0";
 async function metaFetch(token,caminho,opcoes={}){ try{const r=await fetch(META_GRAPH+caminho,{...opcoes,headers:{authorization:`Bearer ${token}`,"content-type":"application/json",...(opcoes.headers||{})}}); const d=await r.json().catch(()=>({})); if(!r.ok||d.error) return {ok:false,status:r.status,erro:d.error?.error_user_msg||d.error?.message||`Meta respondeu ${r.status}.`}; return {ok:true,d};}catch{return {ok:false,erro:"Falha de rede ao falar com a Meta."};} }
-// ===== Prospecção Inteligente: OpenStreetMap grátis + Google fallback + Meta =====
+// ===== Prospecção Inteligente: Web pública/CNPJ + OSM grátis + Google fallback + Meta =====
+// Web pública: NÃO raspa a página de resultados do Google (robots/termos
+// vedam coleta automatizada de /search). Descobre empresas ativas por
+// nicho+cidade em APIs públicas de CNPJ (Receita/dados abertos) e completa
+// telefone/e-mail; site/redes só do site público da empresa, respeitando
+// robots.txt. Sem login, sem captcha, sem cartão e sem API paga.
 // OSM: Nominatim localiza a cidade (cache KV) e Overpass busca empresas por
-// nicho/cidade, sem chave nem cartão. Google só entra se pedido e o OSM falhar
+// nicho/cidade, sem chave nem cartão. Google só entra se pedido e Web/OSM falhar
 // ou voltar vazio (fallback), usando a chave global cifrada do ADM.
 // Meta: contas conectadas (/me/accounts), Instagram Business Discovery por @
 // exato e Pages Search somente se o app tiver Page Public Content Access.
@@ -117,19 +122,61 @@ function extrairContatoPublico(html) {
   }
   return { email: emails[0] || "", instagram, facebook };
 }
+function robotsPermite(txt, caminho) {
+  // Parser mínimo do Robots Exclusion Protocol: grupos User-agent
+  // prospectaai/*, regra mais longa vence, Allow vence empate.
+  const grupos = []; let atual = null;
+  for (const linhaBruta of String(txt || "").split(/\r?\n/)) {
+    const linha = linhaBruta.replace(/#.*$/, "").trim();
+    const m = linha.match(/^([a-z-]+)\s*:\s*(.*)$/i); if (!m) continue;
+    const campo = m[1].toLowerCase(), valor = m[2].trim();
+    if (campo === "user-agent") {
+      if (!atual || atual.regras.length) { atual = { agentes: [], regras: [] }; grupos.push(atual); }
+      atual.agentes.push(valor.toLowerCase());
+    } else if (atual && (campo === "allow" || campo === "disallow")) {
+      atual.regras.push({ tipo: campo, padrao: valor });
+    }
+  }
+  const especifico = grupos.filter((g) => g.agentes.includes("prospectaai"));
+  const aplicaveis = especifico.length ? especifico : grupos.filter((g) => g.agentes.includes("*"));
+  let melhor = null;
+  for (const g of aplicaveis) for (const regra of g.regras) {
+    if (!regra.padrao) continue;
+    const fim = regra.padrao.endsWith("$");
+    const base = fim ? regra.padrao.slice(0, -1) : regra.padrao;
+    const re = new RegExp("^" + base.split("*").map((x) =>
+      x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*") + (fim ? "$" : ""));
+    if (!re.test(caminho)) continue;
+    const peso = base.length;
+    if (!melhor || peso > melhor.peso || (peso === melhor.peso && regra.tipo === "allow"))
+      melhor = { peso, tipo: regra.tipo };
+  }
+  return !melhor || melhor.tipo === "allow";
+}
 async function contatoDoSite(site) {
+  const vazio = { email: "", instagram: "", facebook: "", texto: "", url_final: "" };
   const u = urlSeguraPublica(site);
-  if (!u) return { email: "", instagram: "", facebook: "" };
-  if (/(instagram|facebook)\.com$/.test(u.hostname)) return { email: "", instagram: "", facebook: "" };
+  if (!u) return vazio;
+  if (/(instagram|facebook)\.com$/.test(u.hostname)) return vazio;
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 3500);
+  const timer = setTimeout(() => ctrl.abort(), 4500);
+  const headers = { "user-agent": "ProspectaAI/1.0 (contato publico da empresa)", accept: "text/html" };
   try {
-    const r = await fetch(u.toString(), { redirect: "follow", signal: ctrl.signal,
-      headers: { "user-agent": "ProspectaAI/1.0 (contato publico da empresa)", accept: "text/html" } });
-    if (!r.ok || !String(r.headers.get("content-type") || "").includes("text/html"))
-      return { email: "", instagram: "", facebook: "" };
-    return extrairContatoPublico(await r.text());
-  } catch { return { email: "", instagram: "", facebook: "" }; }
+    // robots.txt primeiro: 401/403 = não visitar; ausência/erro = permitido.
+    try {
+      const rb = await fetch(u.origin + "/robots.txt", { redirect: "follow", signal: ctrl.signal,
+        headers: { ...headers, accept: "text/plain" } });
+      if (rb.status === 401 || rb.status === 403) return vazio;
+      if (rb.ok && !robotsPermite(await rb.text(), u.pathname || "/")) return vazio;
+    } catch (e) { if (e?.name === "AbortError") return vazio; }
+    const r = await fetch(u.toString(), { redirect: "follow", signal: ctrl.signal, headers });
+    if (!r.ok || !String(r.headers.get("content-type") || "").includes("text/html")) return vazio;
+    const html = await r.text();
+    return { ...extrairContatoPublico(html),
+      texto: html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ")
+        .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 30000),
+      url_final: r.url || u.toString() };
+  } catch { return vazio; }
   finally { clearTimeout(timer); }
 }
 function scoreProspeccao(e) {
@@ -443,6 +490,243 @@ async function prospeccaoOsm(env, sessao, v) {
   return { ok: true, empresas: selecionadas, avisos, raio_km: raioUsado };
 }
 
+// ===== Web pública/CNPJ: empresas por nicho+cidade, sem mapa/cartão =====
+// Descoberta: API pública Radar CNPJ (dados abertos da Receita; robots.txt
+// permite /api/busca e /api/ref) por nome/fantasia/sinônimo e por CNAE, só
+// empresas ATIVAS no município. Enriquecimento: CNPJá keyless (cortesia
+// pública documentada, 5 req/s/IP) para telefone/e-mail/endereço, com cache
+// KV de 30 dias e no máximo 24 fichas por busca. Site/redes: só quando o
+// domínio do e-mail corporativo responde e a página pública (robots
+// respeitado) confirma a empresa. Nada de SERP do Google/Bing/DuckDuckGo,
+// login, captcha ou contorno de cota: 402/429 viram aviso honesto.
+const CNAES_NICHO = [
+  [/drywall|gesso|gesseiro|divisoria|forro|steel frame|construcao a seco/, ["4330403","4330402"]],
+  [/estetica automotiva|lava.?jato|detailing/, ["4520005","4520001"]],
+  [/oficina|mecanica|autopecas|borracharia|funilaria/, ["4520001","4530703"]],
+  [/barbearia|barbeiro|salao|beleza|cabelo|manicure|unha/, ["9602501","9602502"]],
+  [/academia|musculacao|crossfit|pilates|yoga/, ["9313100","8591100"]],
+  [/restaurante|pizzaria|pizza|comida|almoco|marmita/, ["5611201","5611203"]],
+  [/hamburguer|lanche|burger/, ["5611203","5611201"]],
+  [/cafe|cafeteria|padaria|confeitaria|bolo/, ["1091102","4721102","5611203"]],
+  [/bar|boteco|pub|cerveja/, ["5611205","5611204"]],
+  [/farmacia|drogaria/, ["4771701"]],
+  [/mercado|supermercado|mercearia|atacado/, ["4711302","4712100","4639701"]],
+  [/pet|racao/, ["4789004"]], [/veterinari/, ["7500100","4789004"]],
+  [/hotel|pousada|hospedagem|hostel/, ["5510801","5590601"]],
+  [/dentista|odonto/, ["8630504"]],
+  [/clinica|medico|saude|hospital|fisioterapia|psicolog/, ["8630503","8650003","8650006"]],
+  [/advogad|advocacia|juridico/, ["6911701"]],
+  [/contabil|contador|contabilidade/, ["6920601"]],
+  [/imobiliaria|imovel|corretor/, ["6821801","6821802"]],
+  [/escola|colegio|curso|educacao|faculdade/, ["8512100","8599604","8599699"]],
+  [/igreja|templo/, ["9491000"]],
+  [/roupa|moda|vestuario|calcado|sapato/, ["4781400","4782201"]],
+  [/moveis|decoracao|colchao/, ["4754701","4754703"]],
+  [/eletricista|eletrica|instalacao eletrica/, ["4321500"]],
+  [/encanador|hidraulica|desentupidora/, ["4322301","8122200"]],
+  [/pintor|pintura/, ["4330404"]],
+  [/serralheria|serralheiro|esquadria/, ["2542000","2512800"]],
+  [/vidracaria|vidraceiro|vidro/, ["4330499","4742300"]],
+  [/marcenaria|marceneiro|movel planejado/, ["3101200","4330402"]],
+  [/pedreiro|empreiteira|construtora|reforma/, ["4399103","4120400"]],
+  [/material de construcao|construcao|ferragem/, ["4744099","4744005","4744001"]],
+  [/informatica|celular|assistencia tecnica|eletronico/, ["4751201","9511800","4752100"]],
+  [/grafica|impressao|papelaria/, ["1813099","4761003"]],
+  [/flor|floricultura/, ["4789002"]], [/otica|oculos/, ["4774100"]],
+  [/joia|relogio/, ["4783101"]], [/acougue|carne/, ["4722901"]],
+  [/sorvete|acai/, ["5611203","1053800"]], [/posto|combustivel|gasolina/, ["4731800"]],
+  [/marketing|agencia|publicidade/, ["7311400","7319002"]],
+  [/arquitetura|engenharia|projeto/, ["7111100","7112000"]],
+  [/seguro|seguradora/, ["6621501","6621502"]],
+];
+const tituloEmpresa = (v) => String(v || "").toLowerCase()
+  .replace(/\b\w/g, (c) => c.toUpperCase()).replace(/\b(Ltda|Me|Epp|Eireli|Sa|S\/a)\b/g, (c) => c.toUpperCase());
+const formatarTelefoneBr = (area, numero) => {
+  let d = String(numero || "").replace(/\D/g, "");
+  const a = String(area || "").replace(/\D/g, "");
+  if (d.length === 8 && /^[6-9]/.test(d)) d = "9" + d; // celular antigo sem o 9
+  if (!a || ![8, 9].includes(d.length)) return d ? (a ? `(${a}) ${d}` : d) : "";
+  return `(${a}) ${d.slice(0, d.length - 4)}-${d.slice(-4)}`;
+};
+async function radarJson(env, caminho, cacheChave, ttl) {
+  if (cacheChave) {
+    try { const c = await env.PROSPECTAAI_KV.get(cacheChave); if (c) return { ok: true, d: JSON.parse(c), cache: true }; } catch {}
+  }
+  let r;
+  try {
+    r = await fetchComTimeout("https://radar-cnpj.com" + caminho, {
+      headers: { accept: "application/json", "user-agent": "ProspectaAI/1.0 (busca publica de empresas)" } }, 15000);
+  } catch { return { ok: false, status: 0, erro: "Web pública/CNPJ não respondeu agora. Tente de novo em instantes." }; }
+  const d = await r.json().catch(() => null);
+  if (!r.ok || !d || d.ok === false) {
+    if (r.status === 402) return { ok: false, status: 402,
+      erro: "Web pública/CNPJ: a fonte gratuita pediu conta/cota para esta consulta (402). Não contornamos cota nem captcha; as outras fontes seguem valendo." };
+    if (r.status === 429) return { ok: false, status: 429,
+      erro: "Web pública/CNPJ atingiu o limite gratuito por agora (429). Aguarde e tente de novo; as outras fontes seguem valendo." };
+    return { ok: false, status: r.status, erro: "Web pública/CNPJ respondeu " + r.status + ". Tente de novo em instantes." };
+  }
+  if (cacheChave) { try { await env.PROSPECTAAI_KV.put(cacheChave, JSON.stringify(d), { expirationTtl: ttl || 86400 }); } catch {} }
+  return { ok: true, d };
+}
+async function municipioReceita(env, v) {
+  const q = new URLSearchParams({ tipo: "municipio", q: v.cidade, limit: "20" });
+  const r = await radarJson(env, "/api/ref?" + q,
+    "webpub:municipio:" + normalizarBusca(v.cidade) + ":" + (v.estado || "BR"), 2592000);
+  if (!r.ok) return r;
+  const lista = Array.isArray(r.d.results) ? r.d.results : [];
+  const exato = lista.find((m) => normalizarBusca(m.descricao) === normalizarBusca(v.cidade) &&
+    (!v.estado || String(m.uf || "").toUpperCase() === v.estado));
+  const escolhido = exato || (!v.estado && lista.length === 1 ? lista[0] : null);
+  if (!escolhido?.codigo) return { ok: false, status: 404,
+    erro: "Web pública/CNPJ não localizou o município " + v.cidade + (v.estado ? "/" + v.estado : "") + ". Selecione a cidade no autocomplete (preenche a UF)." };
+  return { ok: true, codigo: escolhido.codigo, uf: String(escolhido.uf || v.estado || "").toUpperCase() };
+}
+async function cnaesDoNichoWeb(env, v) {
+  const achado = CNAES_NICHO.find(([re]) => re.test(normalizarBusca(v.nicho)));
+  if (achado) return achado[1];
+  // Nicho sem mapa: vocabulário oficial de CNAE da própria fonte pública.
+  const codigos = [];
+  for (const termo of termosDoNicho(v.nicho).slice(0, 3)) {
+    if (termo.length < 4) continue;
+    const q = new URLSearchParams({ tipo: "cnae", q: termo, limit: "10" });
+    const r = await radarJson(env, "/api/ref?" + q, "webpub:cnae:" + termo, 2592000);
+    if (!r.ok) continue;
+    for (const item of r.d.results || []) {
+      const codigo = String(item.codigo || "").replace(/\D/g, "");
+      if (/^\d{7}$/.test(codigo) && normalizarBusca(item.descricao).includes(termo) && !codigos.includes(codigo))
+        codigos.push(codigo);
+      if (codigos.length >= 3) break;
+    }
+    if (codigos.length >= 3) break;
+  }
+  return codigos;
+}
+const DOMINIOS_EMAIL_LIVRE = new Set(["gmail.com","hotmail.com","outlook.com","yahoo.com.br","yahoo.com",
+  "bol.com.br","uol.com.br","terra.com.br","ig.com.br","live.com","icloud.com","proton.me","protonmail.com"]);
+async function enriquecerCnpjWeb(env, e) {
+  const chave = "webpub:cnpj:" + e.cnpj;
+  let ficha = null, cacheSite = null;
+  try { const c = await env.PROSPECTAAI_KV.get(chave);
+    if (c) { const salvo = JSON.parse(c);
+      if (salvo && salvo.ficha) { ficha = salvo.ficha; cacheSite = salvo.site || null; }
+      else ficha = salvo; } } catch {}
+  if (!ficha) {
+    try {
+      const r = await fetchComTimeout("https://api.cnpja.com/office/" + e.cnpj, {
+        headers: { accept: "application/json", "user-agent": "ProspectaAI/1.0 (ficha publica CNPJ)" } }, 12000);
+      if (r.ok) ficha = await r.json().catch(() => null);
+    } catch {}
+    if (ficha) { try { await env.PROSPECTAAI_KV.put(chave, JSON.stringify({ ficha }), { expirationTtl: 2592000 }); } catch {} }
+  }
+  if (ficha) {
+    const tel = (ficha.phones || [])[0] || {};
+    e.telefone = e.telefone || formatarTelefoneBr(tel.area, tel.number);
+    const email = String((ficha.emails || [])[0]?.address || "").toLowerCase();
+    if (email) e.email = e.email || email;
+    const a = ficha.address || {};
+    if (a.street) e.endereco = [a.street, a.number, a.details, a.district,
+      (a.city || e.cidade) + (a.state ? "/" + a.state : ""), a.zip].filter(Boolean).join(" - ");
+    if (ficha.alias) e.nome = tituloEmpresa(ficha.alias);
+  }
+  // Site/redes: domínio corporativo do e-mail público, confirmado na página
+  // inicial (robots respeitado em contatoDoSite). Sem confirmação, sem site.
+  if (cacheSite) { e.site = cacheSite.site || ""; e.instagram = cacheSite.instagram || "";
+    e.facebook = cacheSite.facebook || ""; if (cacheSite.email) e.email = cacheSite.email; return e; }
+  const dominio = String(e.email || "").split("@")[1] || "";
+  if (dominio && !DOMINIOS_EMAIL_LIVRE.has(dominio) && !e.site) {
+    const c = await contatoDoSite("https://" + dominio + "/");
+    const texto = normalizarBusca(c.texto || "");
+    const tokens = normalizarBusca(e.nome).split(/\s+/).filter((w) => w.length > 3 &&
+      !["ltda","empresa","servicos","comercio","industria"].includes(w));
+    const confirma = tokens.some((t) => texto.includes(t)) ||
+      termosDoNicho(e.nicho).some((t) => texto.includes(t)) ||
+      texto.includes(normalizarBusca(e.cidade));
+    if (c.url_final && confirma) {
+      e.site = c.url_final;
+      e.instagram = e.instagram || c.instagram;
+      e.facebook = e.facebook || c.facebook;
+      if (c.email && !DOMINIOS_EMAIL_LIVRE.has(c.email.split("@")[1] || "")) e.email = c.email;
+    }
+    if (ficha) { try { await env.PROSPECTAAI_KV.put(chave, JSON.stringify({ ficha,
+      site: { site: e.site || "", instagram: e.instagram || "", facebook: e.facebook || "",
+        email: e.email || "" } }), { expirationTtl: 2592000 }); } catch {} }
+  }
+  return e;
+}
+async function prospeccaoWebPublica(env, sessao, v) {
+  const mun = await municipioReceita(env, v);
+  if (!mun.ok) return { ok: false, empresas: [], avisos: [], erro: mun.erro };
+  const uf = v.estado || mun.uf;
+  const termos = [...new Set([normalizarBusca(v.nicho), ...termosDoNicho(v.nicho)])]
+    .filter((t) => t.length >= 3).slice(0, 3);
+  const cnaes = await cnaesDoNichoWeb(env, v);
+  const pageSize = Math.min(50, Math.max(12, v.limite));
+  const consultas = [];
+  for (const termo of termos)
+    consultas.push({ tipo: "nome", q: termo, relevancia: termo === normalizarBusca(v.nicho) ? 5 : 4 });
+  consultas.push({ tipo: "fantasia", q: normalizarBusca(v.nicho), relevancia: 6 });
+  for (const cnae of cnaes.slice(0, 3)) consultas.push({ cnae, relevancia: 3 });
+  const porCnpj = new Map();
+  let algumaResposta = false, ultimoErro = null;
+  for (const consulta of consultas) {
+    const params = new URLSearchParams({ uf, municipio: String(mun.codigo), situacao: "2",
+      page: "0", pageSize: String(pageSize) });
+    if (consulta.q) { params.set("q", consulta.q); params.set("tipo", consulta.tipo); }
+    if (consulta.cnae) params.set("cnae", consulta.cnae);
+    const cacheChave = "webpub:busca:" + normalizarBusca(v.nicho) + ":" + mun.codigo + ":" +
+      (consulta.cnae || consulta.tipo + ":" + consulta.q) + ":" + pageSize;
+    const r = await radarJson(env, "/api/busca?" + params, cacheChave, 86400);
+    if (!r.ok) { ultimoErro = r.erro; continue; }
+    algumaResposta = true;
+    for (const x of r.d.results || []) {
+      const cnpj = String(x.cnpj || "").replace(/\D/g, "");
+      if (!/^\d{14}$/.test(cnpj)) continue;
+      if (x.situacao && Number(x.situacao.codigo) !== 2) continue;
+      if (normalizarBusca(x.municipio) !== normalizarBusca(v.cidade)) continue;
+      const nomeBruto = x.nomeFantasia || x.razaoSocial || "Empresa";
+      const nomeNorm = normalizarBusca(nomeBruto + " " + (x.razaoSocial || ""));
+      let relevancia = consulta.relevancia;
+      if (termos.some((t) => nomeNorm.includes(t))) relevancia += 3;
+      if (x.temTelefone) relevancia += 1;
+      if (x.temEmail) relevancia += 1;
+      const existente = porCnpj.get(cnpj);
+      if (existente) { existente._relevancia = Math.max(existente._relevancia, relevancia); continue; }
+      porCnpj.set(cnpj, { id: "web:" + cnpj, fonte: "Web pública/CNPJ", cnpj,
+        cnpj_formatado: x.cnpjFormatted || "", nome: tituloEmpresa(nomeBruto),
+        razao_social: tituloEmpresa(x.razaoSocial || ""), nicho: v.nicho,
+        cidade: tituloEmpresa(x.municipio || v.cidade), estado: x.uf || uf,
+        endereco: [[x.logradouro, x.numero].filter(Boolean).join(", "), x.bairro,
+          (x.municipio || v.cidade) + "/" + (x.uf || uf), x.cep].filter(Boolean).join(" - "),
+        telefone: "", email: "", site: "", rating: null, avaliacoes: null,
+        maps_url: "", status: x.situacao?.label || "Ativa", aberto_agora: null,
+        categoria: x.cnae?.descricao || "", cnae: x.cnae?.codigo || null,
+        instagram: "", facebook: "", seguidores: null, foto: "",
+        tem_telefone_cadastrado: !!x.temTelefone, tem_email_cadastrado: !!x.temEmail,
+        _relevancia: relevancia });
+    }
+  }
+  if (!algumaResposta) return { ok: false, empresas: [], avisos: [],
+    erro: ultimoErro || "Web pública/CNPJ não respondeu agora." };
+  const empresas = [...porCnpj.values()]
+    .sort((a, b2) => b2._relevancia - a._relevancia ||
+      Number(b2.tem_telefone_cadastrado) - Number(a.tem_telefone_cadastrado) ||
+      a.nome.localeCompare(b2.nome, "pt-BR"))
+    .slice(0, v.limite);
+  // Telefone/e-mail/site/redes nas 24 primeiras (cortesia pública + tempo do
+  // Workers); cache de 30 dias por CNPJ evita repetir consulta.
+  const completar = empresas.slice(0, 24);
+  for (let i = 0; i < completar.length; i += 4)
+    await Promise.all(completar.slice(i, i + 4).map((e) => enriquecerCnpjWeb(env, e)));
+  for (const e of empresas) { delete e._relevancia; Object.assign(e, scoreProspeccao(e)); }
+  const avisos = [];
+  if (empresas.length) avisos.push("Web pública/CNPJ (dados abertos da Receita, sem mapa e sem cartão): " +
+    "só empresas ativas no município, por nome/sinônimo e CNAE do nicho. Telefone/e-mail são os do cadastro " +
+    "(podem ser do contador); site/redes só quando o site público da empresa confirma. Confira antes de abordar.");
+  if (empresas.length > completar.length) avisos.push("Quantidade grande: telefone/e-mail/site foram completados " +
+    "nas 24 primeiras empresas (limite da fonte pública gratuita); as demais voltam com nome, endereço e CNAE.");
+  return { ok: true, empresas, avisos };
+}
+
 const normalizarBusca = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 function metaEmpresaBase(v) {
   return { nicho: v.nicho, cidade: v.cidade, estado: v.estado, endereco: "", telefone: "",
@@ -677,9 +961,9 @@ async function prospeccaoBuscar(env, sessao, b) {
   if (nicho.length < 2) return { ok: false, erro: "Informe o nicho (ex.: estética automotiva)." };
   if (cidade.length < 2) return { ok: false, erro: "Informe a cidade." };
   if (estado && !UFS_BR.includes(estado)) return { ok: false, erro: "Estado inválido: use a sigla (MG, SP, RJ...)." };
-  let fontes = Array.isArray(b.fontes) ? b.fontes.map((f) => limparTexto(f, 20).toLowerCase()) : ["osm"];
-  fontes = [...new Set(fontes.filter((f) => ["osm","google","instagram","facebook"].includes(f)))];
-  if (!fontes.length) return { ok: false, erro: "Escolha ao menos uma fonte: OpenStreetMap (grátis), Google, Instagram ou Facebook." };
+  let fontes = Array.isArray(b.fontes) ? b.fontes.map((f) => limparTexto(f, 20).toLowerCase()) : ["web", "osm"];
+  fontes = [...new Set(fontes.filter((f) => ["web","osm","google","instagram","facebook"].includes(f)))];
+  if (!fontes.length) return { ok: false, erro: "Escolha ao menos uma fonte: Web pública/CNPJ (grátis), OpenStreetMap (grátis), Google, Instagram ou Facebook." };
   const handle = limparTexto(b.handle, 40).replace(/^@/, "").toLowerCase();
   if (handle && !/^[a-z0-9._]{2,30}$/.test(handle))
     return { ok: false, erro: "@ do Instagram inválido: use só letras, números, ponto e underline." };
@@ -692,19 +976,23 @@ async function prospeccaoBuscar(env, sessao, b) {
     await env.PROSPECTAAI_KV.put(rlKey, String(usos + 1), { expirationTtl: 3700 });
   } catch {}
   const v = { nicho, cidade, estado, fontes, handle, limite };
-  const querOsm = fontes.includes("osm"), querGoogle = fontes.includes("google");
-  // OSM primeiro (grátis, sem cartão); Google só como fallback se o OSM
-  // falhar ou voltar vazio — ou direto, se só o Google foi escolhido.
-  const [osm, meta] = await Promise.all([
+  const querWeb = fontes.includes("web"), querOsm = fontes.includes("osm"), querGoogle = fontes.includes("google");
+  // Web pública/CNPJ + OSM primeiro (grátis, sem cartão); Google Places só
+  // como fallback se Web/OSM falharem ou voltarem vazios — ou direto, se só
+  // o Google foi escolhido.
+  const [web, osm, meta] = await Promise.all([
+    querWeb ? prospeccaoWebPublica(env, sessao, v) : Promise.resolve(null),
     querOsm ? prospeccaoOsm(env, sessao, v) : Promise.resolve(null),
     (fontes.includes("instagram") || fontes.includes("facebook"))
       ? prospeccaoMeta(env, sessao, v) : Promise.resolve(null) ]);
   let google = null, googleFallback = false;
-  if (querGoogle && (!querOsm || !osm?.ok || !(osm.empresas || []).length)) {
-    googleFallback = querOsm;
+  const gratisVazio = (!querWeb || !web?.ok || !(web.empresas || []).length) &&
+    (!querOsm || !osm?.ok || !(osm.empresas || []).length);
+  if (querGoogle && gratisVazio) {
+    googleFallback = querWeb || querOsm;
     google = await prospeccaoGoogle(env, sessao, v);
   }
-  const todas = [...(osm?.empresas || []), ...(google?.empresas || []), ...(meta?.empresas || [])];
+  const todas = [...(web?.empresas || []), ...(osm?.empresas || []), ...(google?.empresas || []), ...(meta?.empresas || [])];
   const empresas = [];
   const hostDe = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
   for (const e of todas) {
@@ -722,14 +1010,15 @@ async function prospeccaoBuscar(env, sessao, b) {
   }
   const contatoFinal = (e) => (e.telefone ? 2 : 0) + (e.site ? 1 : 0) + (e.email ? 1 : 0);
   empresas.sort((a, b2) => contatoFinal(b2) - contatoFinal(a) || (b2.score || 0) - (a.score || 0));
-  const erros = { osm: osm && !osm.ok ? osm.erro : null,
+  const erros = { web: web && !web.ok ? web.erro : null,
+                  osm: osm && !osm.ok ? osm.erro : null,
                   google: google && !google.ok ? google.erro : null,
                   meta: meta && !meta.ok ? meta.erro : null };
-  const avisos = [...(osm?.avisos || []), ...(meta?.avisos || [])];
+  const avisos = [...(web?.avisos || []), ...(osm?.avisos || []), ...(meta?.avisos || [])];
   if (querOsm)
     avisos.push("Dados © colaboradores do OpenStreetMap (ODbL), gratuitos e sem cartão: cobertura varia por cidade e telefone/site só aparecem quando cadastrados no mapa. Confira antes de abordar.");
   if (googleFallback && google?.ok)
-    avisos.push("OpenStreetMap não retornou empresas aqui, então o Google Places entrou como fallback.");
+    avisos.push("Web pública/CNPJ e OpenStreetMap não retornaram empresas aqui, então o Google Places entrou como fallback.");
   if (google?.ok)
     avisos.push("Dados do Google Places: confira antes de abordar; e-mail/rede social só aparecem quando a empresa expõe no próprio site.");
   // Zero resultado não significa "não existe": diz o que foi tentado e o
@@ -740,15 +1029,17 @@ async function prospeccaoBuscar(env, sessao, b) {
     if (sinonimos.length) sugestoes.push("tentar o nicho como \"" + sinonimos.slice(0, 3).join("\", \"") + "\"");
     sugestoes.push("informar o @ exato do Instagram da empresa (perfil profissional)");
     sugestoes.push("buscar numa cidade vizinha maior");
-    if (querOsm) avisos.push("Nenhuma empresa de \"" + nicho + "\" em " + cidade + (estado ? "/" + estado : "") +
-      " foi localizada nas fontes escolhidas" + (querOsm ? " (OpenStreetMap já ampliado para raio de até 60 km e por sinônimos do nicho)" : "") +
-      ". Isso não quer dizer que não exista: o cadastro no mapa pode estar incompleto e a Meta não libera busca aberta. Próximos passos: " +
+    avisos.push("Nenhuma empresa de \"" + nicho + "\" em " + cidade + (estado ? "/" + estado : "") +
+      " foi localizada nas fontes escolhidas" +
+      (querWeb || querOsm ? " (" + [querWeb ? "Web pública/CNPJ por nome/sinônimo/CNAE no município" : "",
+        querOsm ? "OpenStreetMap ampliado para raio de até 60 km e por sinônimos" : ""].filter(Boolean).join("; ") + ")" : "") +
+      ". Isso não quer dizer que não exista: o cadastro no CNPJ/mapa pode estar incompleto e a Meta não libera busca aberta. Próximos passos: " +
       sugestoes.join("; ") + "." +
-      (querGoogle ? "" : " O Google Places é opcional e exige faturamento/cartão no Google."));
+      (querGoogle ? "" : " O Google Places é opcional e exige faturamento/cartão; o botão Abrir no Google faz a busca manual."));
   }
   // Quantidade pedida (até 100) é o teto do retorno somando as fontes.
   const empresasFinais = empresas.slice(0, limite);
-  return { ok: empresasFinais.length > 0 || !!(osm?.ok || google?.ok || meta?.ok),
+  return { ok: empresasFinais.length > 0 || !!(web?.ok || osm?.ok || google?.ok || meta?.ok),
     empresas: empresasFinais, erros, avisos,
     sugestoes, consulta: { nicho, cidade, estado, fontes, handle, limite } };
 }
@@ -940,7 +1231,9 @@ export async function onRequestGet({request,env}){
   const sessao=await lerSessao(env,request);
   if(!sessao) return json({ok:false,erro:"Sessão expirada. Entre novamente."},401);
   const semAcesso=await exigirAcesso(env,sessao); if(semAcesso) return semAcesso;
-  const out=[{servico:"openstreetmap",global:true,pode_configurar:false,conectado:true,
+  const out=[{servico:"web_publica",global:true,pode_configurar:false,conectado:true,
+    configurado:true,conta:"",conta_nome:"Web pública/CNPJ (grátis, sem chave)",testado_em:null,erro:null},
+    {servico:"openstreetmap",global:true,pode_configurar:false,conectado:true,
     configurado:true,conta:"",conta_nome:"OpenStreetMap (grátis, sem chave)",testado_em:null,erro:null}];
   for(const sv of SERVICOS) out.push(statusDe(sv,await lerCfg(env,sessao,sv),sessao.papel));
   return json({ok:true,conexoes:out});
