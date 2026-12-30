@@ -41,10 +41,11 @@ export async function onRequestGet({ env }) {
 }
 export async function onRequestPost({ request, env }) {
   const ip = ipDe(request);
+  let acaoAtual = "";
   try {
     if (await rateLimit(env, ip)) return json({ ok:false, erro:"Muitas tentativas. Aguarde 15 minutos." }, 429);
     const b = await request.json().catch(() => ({}));
-    const acao = limparTexto(b.acao, 30);
+    const acao = limparTexto(b.acao, 30); acaoAtual = acao;
     const acaoTurnstile = TURNSTILE_ACOES[acao];
     if (acaoTurnstile) {
       const cfg = await turnstileConfig(env);
@@ -194,13 +195,27 @@ export async function onRequestPost({ request, env }) {
     const email = limparTexto(b.email,120).toLowerCase(), senha = String(b.senha||"");
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || senha.length < 8) return json({ok:false,erro:"Informe e-mail válido e senha com pelo menos 8 caracteres."},400);
     if (acao === "cadastro") {
-      const existe = await env.DB.prepare("SELECT id FROM usuarios WHERE email=?").bind(email).first();
-      if (existe) return erroGenerico();
-      const id = uid();
-      await env.DB.prepare("INSERT INTO usuarios (id,nome,email,senha_hash,empresa,nicho) VALUES (?,?,?,?,?,?)")
-        .bind(id, limparTexto(b.nome,80)||"Cliente", email, await hashSenha(senha), limparTexto(b.empresa,80), limparTexto(b.nicho,60)).run();
-      await log(env,id,"cadastro",ip);
-      return json({ ok:true, token: await criarSessao(env,{id,papel:"cliente"}), papel:"cliente", usuario:{nome:limparTexto(b.nome,80),email} });
+      const nome = limparTexto(b.nome,80);
+      if (!nome) return json({ok:false,codigo:"nome_obrigatorio",erro:"Informe seu nome para criar a conta."},400);
+      if (!env.DB || !env.SESSION_SECRET)
+        return json({ok:false,codigo:"cadastro_indisponivel",erro:"Cadastro temporariamente indisponível no servidor. Tente novamente em instantes."},503);
+      const emailExistente = () => json({ok:false,codigo:"email_existente",
+        erro:"Este e-mail já tem uma conta no ProspectaAI. Entre com sua senha ou use “Esqueci minha senha”."},409);
+      try {
+        const existe = await env.DB.prepare("SELECT id FROM usuarios WHERE email=?").bind(email).first();
+        if (existe) return emailExistente();
+        const id = uid();
+        await env.DB.prepare("INSERT INTO usuarios (id,nome,email,senha_hash,empresa,nicho) VALUES (?,?,?,?,?,?)")
+          .bind(id, nome, email, await hashSenha(senha), limparTexto(b.empresa,80), limparTexto(b.nicho,60)).run();
+        await log(env,id,"cadastro",ip);
+        return json({ ok:true, token: await criarSessao(env,{id,papel:"cliente"}), papel:"cliente", usuario:{nome,email} });
+      } catch (e) {
+        // Corrida entre duas tentativas: a UNIQUE do D1 confirma a duplicidade.
+        if (/unique|constraint/i.test(String(e?.message || e))) return emailExistente();
+        console.error("prospectaai cadastro falhou", String(e?.message || e).slice(0,180));
+        return json({ok:false,codigo:"cadastro_indisponivel",
+          erro:"Não foi possível criar sua conta agora por uma falha no servidor. Tente novamente em instantes."},503);
+      }
     }
     if (acao === "login") {
       const u = await env.DB.prepare("SELECT * FROM usuarios WHERE email=? AND ativo=1").bind(email).first();
@@ -211,5 +226,12 @@ export async function onRequestPost({ request, env }) {
       return json({ ok:true, token: await criarSessao(env,u), papel:u.papel, usuario:{nome:u.nome,email:u.email,empresa:u.empresa,nicho:u.nicho,plano:u.plano} });
     }
     return erroGenerico();
-  } catch { return erroGenerico(); }
+  } catch (e) {
+    if (acaoAtual === "cadastro") {
+      console.error("prospectaai cadastro falhou", String(e?.message || e).slice(0,180));
+      return json({ok:false,codigo:"cadastro_indisponivel",
+        erro:"Não foi possível criar sua conta agora por uma falha no servidor. Tente novamente em instantes."},503);
+    }
+    return erroGenerico();
+  }
 }
