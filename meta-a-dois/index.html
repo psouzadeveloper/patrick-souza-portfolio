@@ -759,7 +759,7 @@ console.assert(224*225===50400,"total casal");
     if(deferred){deferred.prompt();deferred.userChoice.then(function(){deferred=null;});}
     else{alert("Pra instalar: abra o menu do Chrome (⋮) e toque em \u201cInstalar app\u201d ou \u201cAdicionar à tela inicial\u201d. No iPhone: Compartilhar \u2192 Adicionar à Tela de Início.");}
   });}
-  if("serviceWorker" in navigator && location.protocol==="https:"){
+  if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="127.0.0.1"||location.hostname==="localhost")){
     window.addEventListener("load",function(){
       navigator.serviceWorker.register("sw.js").catch(function(){});
     });
