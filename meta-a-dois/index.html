@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meta a Dois — Desafio dos 448 quadradinhos</title>
+<meta name="description" content="Guardem R$ 50.400 em 1 ano, a dois: 448 quadradinhos, um depósito por número, cada um com a sua cor. Controle visual — o dinheiro fica na conta do casal.">
+<style>
+:root{
+  --bg:#0c1210; --bg2:#101a16; --card:#15211b; --card2:#1a2a21; --line:#26382e;
+  --text:#f2f7f0; --muted:#a9bcae; --lime:#b8e62e; --lime-dark:#24330a;
+  --coral:#ff6b57; --coral-dark:#3a140d; --violet:#9b7bff; --gold:#ffc94d;
+  --radius:20px; --shadow:0 18px 50px rgba(0,0,0,.45);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:
+  radial-gradient(900px 500px at 85% -5%,rgba(155,123,255,.20),transparent 60%),
+  radial-gradient(800px 480px at -10% 10%,rgba(184,230,46,.14),transparent 55%),
+  radial-gradient(700px 500px at 50% 110%,rgba(255,107,87,.10),transparent 60%),
+  linear-gradient(180deg,var(--bg),var(--bg2));
+  color:var(--text);font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+  line-height:1.55;overflow-x:hidden;min-height:100vh}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--violet);outline-offset:2px;border-radius:8px}
+.wrap{max-width:1120px;margin:0 auto;padding:0 18px 70px}
+/* ---------- header ---------- */
+header{position:sticky;top:0;z-index:50;background:rgba(12,18,16,.88);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.head-in{max-width:1120px;margin:0 auto;padding:10px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--text);margin-right:auto}
+.brand svg{width:46px;height:46px;aspect-ratio:1/1;flex:none}
+.brand b{font-size:1.25rem;letter-spacing:-.02em;display:block;line-height:1.1}
+.brand small{color:var(--muted);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase}
+nav.tabs{display:flex;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px}
+nav.tabs button{border:0;background:transparent;color:var(--muted);font-weight:700;padding:10px 16px;border-radius:999px;font-size:.92rem;white-space:nowrap}
+nav.tabs button[aria-selected="true"]{background:var(--lime);color:var(--lime-dark)}
+/* ---------- generic ---------- */
+section.tab{display:none;padding-top:34px}
+section.tab.active{display:block}
+h1{font-size:clamp(2.4rem,7vw,4.6rem);line-height:1.02;letter-spacing:-.03em;font-weight:900}
+h2{font-size:clamp(1.6rem,4vw,2.4rem);letter-spacing:-.02em;line-height:1.12;margin-bottom:12px}
+h3{font-size:1.12rem;margin-bottom:6px}
+p.lead{color:var(--muted);font-size:1.12rem;max-width:56ch}
+.eyebrow{display:inline-flex;gap:8px;align-items:center;background:rgba(184,230,46,.12);color:var(--lime);border:1px solid rgba(184,230,46,.35);
+  font-weight:800;font-size:.78rem;letter-spacing:.1em;text-transform:uppercase;padding:6px 12px;border-radius:999px;margin-bottom:18px}
+.money{color:var(--lime)} .money2{color:var(--coral)} .money3{color:var(--violet)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:14px;font-weight:800;
+  padding:15px 24px;font-size:1rem;text-decoration:none;transition:transform .12s}
+.btn:active{transform:scale(.98)}
+.btn-lime{background:var(--lime);color:var(--lime-dark)}
+.btn-coral{background:var(--coral);color:#2b0d07}
+.btn-ghost{background:var(--card2);color:var(--text);border:1px solid var(--line)}
+.btn-sm{padding:10px 16px;font-size:.9rem;border-radius:11px}
+.card{background:linear-gradient(160deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:var(--radius);padding:24px;box-shadow:var(--shadow)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.mt{margin-top:22px}.mb{margin-bottom:18px}
+/* ---------- hero ---------- */
+.hero{display:grid;grid-template-columns:1.15fr .85fr;gap:34px;align-items:center;padding:26px 0 10px}
+.hero .cta-row{display:flex;gap:12px;flex-wrap:wrap;margin-top:26px}
+.hero-facts{display:flex;gap:22px;flex-wrap:wrap;margin-top:28px}
+.hero-facts div b{display:block;font-size:1.35rem}
+.hero-facts div span{color:var(--muted);font-size:.85rem}
+.vault-card{background:linear-gradient(165deg,#1c2f24,#111c15);border:1px solid var(--line);border-radius:26px;padding:26px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.vault-card::after{content:"";position:absolute;inset:auto -60px -90px auto;width:230px;height:230px;border-radius:50%;
+  background:radial-gradient(circle,rgba(155,123,255,.35),transparent 70%)}
+.vault-card .big{font-size:2.6rem;font-weight:900;letter-spacing:-.03em}
+.mini-grid{display:grid;grid-template-columns:repeat(14,1fr);gap:5px;margin:18px 0 8px;position:relative;z-index:1}
+.mini-grid i{aspect-ratio:1;border-radius:4px;background:#24352b;display:block}
+.mini-grid i.a{background:var(--lime)} .mini-grid i.b{background:var(--coral)} .mini-grid i.c{background:var(--violet)}
+.legend{display:flex;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:.88rem;position:relative;z-index:1}
+.dot{display:inline-block;width:12px;height:12px;border-radius:4px;vertical-align:-1px;margin-right:6px}
+.dot.lime{background:var(--lime)} .dot.coral{background:var(--coral)} .dot.violet{background:var(--violet)}
+/* steps / math / faq */
+.step-num{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-weight:900;font-size:1.2rem;margin-bottom:14px}
+.sn1{background:var(--lime);color:var(--lime-dark)} .sn2{background:var(--coral);color:#2b0d07} .sn3{background:var(--violet);color:#1c1038}
+.math-line{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:1.05rem;margin-top:10px}
+.chip{background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-weight:700}
+details{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 20px;margin-bottom:10px}
+summary{font-weight:800;cursor:pointer;font-size:1.02rem}
+details p{color:var(--muted);margin-top:8px}
+.notice{border:1px solid rgba(255,201,77,.45);background:rgba(255,201,77,.08);border-radius:16px;padding:18px 20px}
+.notice b{color:var(--gold)}
+footer{color:var(--muted);text-align:center;padding:34px 18px 10px;font-size:.9rem}
+/* ---------- app ---------- */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.stat{background:linear-gradient(160deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:18px;padding:18px}
+.stat b{display:block;font-size:1.55rem;letter-spacing:-.02em}
+.stat span{color:var(--muted);font-size:.85rem}
+.progress{height:22px;background:#223129;border-radius:999px;overflow:hidden;display:flex;margin:14px 0 8px;border:1px solid var(--line)}
+.progress i{display:block;height:100%;transition:width .35s}
+.progress .p1{background:var(--lime)} .progress .p2{background:var(--coral)}
+.reminder{border:1px solid rgba(155,123,255,.5);background:rgba(155,123,255,.10);border-radius:16px;padding:14px 18px;font-weight:700}
+.reminder.ok{border-color:rgba(184,230,46,.45);background:rgba(184,230,46,.08)}
+label.f{display:block;font-weight:700;font-size:.9rem;margin-bottom:6px;color:var(--muted)}
+input[type=text],input[type=number],input[type=date],input[type=search],select{
+  width:100%;background:#0e1712;color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:inherit;font-size:1rem}
+.form-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.preset-row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.preset{flex:1 1 200px;text-align:left;background:#0e1712;border:2px solid var(--line);color:var(--text);border-radius:16px;padding:16px}
+.preset b{display:block;font-size:1.08rem}
+.preset span{color:var(--muted);font-size:.88rem}
+.preset[aria-pressed="true"]{border-color:var(--lime);background:rgba(184,230,46,.08)}
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.filters button{border:1px solid var(--line);background:var(--card);color:var(--muted);font-weight:800;border-radius:999px;padding:10px 16px}
+.filters button[aria-pressed="true"]{background:var(--violet);color:#1c1038;border-color:var(--violet)}
+.filters .searchbox{flex:1 1 150px;max-width:230px}
+.side-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:26px 0 12px}
+.side-head h3{font-size:1.35rem}
+.side-head span{color:var(--muted)}
+.cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:7px}
+.cell{aspect-ratio:1;border-radius:12px;border:1px solid var(--line);background:#101b14;color:var(--muted);
+  font-weight:800;font-size:.95rem;display:grid;place-items:center;padding:0;transition:transform .1s}
+.cell:hover{transform:translateY(-2px)}
+.cell small{display:block;font-size:.58rem;font-weight:700;opacity:.75;line-height:1}
+.cell .v{line-height:1.05}
+.cell.painted-ida{background:var(--lime);color:var(--lime-dark);border-color:var(--lime)}
+.cell.painted-volta{background:var(--coral);color:#2b0d07;border-color:var(--coral)}
+.cell.hidden{display:none}
+.empty-note{color:var(--muted);padding:14px 0;display:none}
+.history{list-style:none;max-height:320px;overflow:auto}
+.history li{display:flex;gap:10px;justify-content:space-between;padding:10px 4px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.history .who1{color:var(--lime);font-weight:800}.history .who2{color:var(--coral);font-weight:800}
+.history time{color:var(--muted)}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,80px);background:var(--lime);color:var(--lime-dark);
+  font-weight:900;padding:14px 22px;border-radius:999px;box-shadow:var(--shadow);z-index:99;transition:transform .3s;max-width:92vw;text-align:center}
+.toast.show{transform:translate(-50%,0)}
+/* ---------- print tab ---------- */
+.print-sheet{background:#fff;color:#14201a;border-radius:18px;padding:28px}
+.print-sheet h2{color:#14201a}
+.print-sheet .sub{color:#4c5b51;margin-bottom:16px}
+.print-cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:5px;margin:10px 0 22px}
+.print-cells i{font-style:normal;aspect-ratio:1;border:1.5px solid #9db3a4;border-radius:8px;display:grid;place-items:center;font-weight:800;font-size:.9rem}
+.print-cells i.painted-ida{background:var(--lime);border-color:#7ba314}
+.print-cells i.painted-volta{background:var(--coral);border-color:#c7432f}
+@media (max-width:820px){
+  .hero{grid-template-columns:1fr}
+  .grid3,.grid2,.form-grid{grid-template-columns:1fr}
+  .stats{grid-template-columns:1fr 1fr}
+  nav.tabs{width:100%}
+  nav.tabs button{flex:1;padding:11px 6px;font-size:.85rem}
+  .cells{grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:6px}
+  .cell{font-size:.88rem;border-radius:10px}
+  .print-sheet{padding:18px}
+  .print-cells{grid-template-columns:repeat(auto-fill,minmax(40px,1fr))}
+  .vault-card .big{font-size:2.1rem}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+@media print{
+  body{background:#fff}
+  header,footer,.no-print,#tab-inicio,#tab-desafio{display:none!important}
+  section.tab{display:none!important}
+  #tab-tabela{display:block!important;padding-top:0}
+  .wrap{max-width:none;padding:0}
+  .print-sheet{box-shadow:none;border-radius:0;padding:6px}
+  .print-cells i{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+<meta name="theme-color" content="#0c1210">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Meta a Dois">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+</head>
+<body>
+
+<header>
+  <div class="head-in">
+    <a class="brand" href="#inicio" data-goto="inicio" aria-label="Meta a Dois — início">
+      <svg viewBox="0 0 120 120" role="img" aria-label="Logo Meta a Dois">
+        <defs><linearGradient id="lg1" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#1e3a2a"/><stop offset="1" stop-color="#0e1a13"/></linearGradient></defs>
+        <rect x="2" y="2" width="116" height="116" rx="28" fill="url(#lg1)"/>
+        <circle cx="60" cy="60" r="38" fill="none" stroke="#b8e62e" stroke-width="7"/>
+        <circle cx="60" cy="60" r="29" fill="none" stroke="#9b7bff" stroke-width="3" stroke-dasharray="5 7"/>
+        <path d="M60 78c-13-9.5-20-16.2-20-24.4C40 46.8 44.8 43 50 43c4.1 0 7.9 2.2 10 5.6C62.1 45.2 65.9 43 70 43c5.2 0 10 3.8 10 10.6C80 61.8 73 68.5 60 78z" fill="#ff6b57"/>
+        <circle cx="92" cy="28" r="13" fill="#ffc94d"/><text x="92" y="34" text-anchor="middle" font-size="16" font-weight="900" fill="#4a3200" font-family="Arial,sans-serif">R$</text>
+        <rect x="14" y="96" width="14" height="14" rx="4" fill="#b8e62e"/>
+        <rect x="34" y="96" width="14" height="14" rx="4" fill="#ff6b57"/>
+        <rect x="54" y="96" width="14" height="14" rx="4" fill="#9b7bff"/>
+      </svg>
+      <span><b>Meta a Dois</b><small>Desafio dos 448 quadradinhos · v1.0</small></span>
+    </a>
+    <nav class="tabs" role="tablist" aria-label="Seções">
+      <button role="tab" data-tab="inicio" aria-selected="true">Início</button>
+      <button role="tab" data-tab="desafio" aria-selected="false">Meu Desafio</button>
+      <button role="tab" data-tab="tabela" aria-selected="false">Tabela / Imprimir</button>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap">
+
+<!-- ================= INÍCIO / LANDING ================= -->
+<section class="tab active" id="tab-inicio" aria-label="Início">
+  <div class="hero">
+    <div>
+      <span class="eyebrow">Desafio de casal · 1 ano · 448 quadradinhos</span>
+      <h1>Guardem <span class="money">R$ 50.400</span> em 1 ano, <span class="money2">a dois</span>.</h1>
+      <p class="lead mt">Um quadradinho por depósito. Uma pessoa vai de <b>R$ 1 até R$ 224</b>, a outra volta de <b>R$ 224 até R$ 1</b>. Depositou, pintou — cada um com a sua cor. Semana apertada? Pinta um quadradinho pequeno e segue o jogo.</p>
+      <div class="cta-row">
+        <button class="btn btn-lime" data-goto="desafio">Começar meu desafio →</button>
+        <button class="btn btn-ghost" data-goto="tabela">Ver a tabela pra geladeira</button>
+        <button class="btn btn-ghost" id="installBtn" type="button">📲 Instalar o app</button>
+      </div>
+      <div class="hero-facts">
+        <div><b>448</b><span>quadradinhos no total</span></div>
+        <div><b>R$ 25.200</b><span>guardados por cada um</span></div>
+        <div><b>~8,6</b><span>depósitos por semana (os dois)</span></div>
+      </div>
+    </div>
+    <div class="vault-card" aria-hidden="true">
+      <div class="eyebrow" style="margin-bottom:10px">A meta do casal</div>
+      <div class="big">R$ 50.400</div>
+      <div style="color:var(--muted)">em 12 meses, sem precisar guardar tudo de uma vez</div>
+      <div class="mini-grid" id="miniGrid"></div>
+      <div class="legend">
+        <span><i class="dot lime"></i>Ida: 1 → 224</span>
+        <span><i class="dot coral"></i>Volta: 224 → 1</span>
+        <span><i class="dot violet"></i>Vocês dois, juntos</span>
+      </div>
+    </div>
+  </div>
+
+  <h2 class="mt">Como funciona</h2>
+  <div class="grid3">
+    <div class="card"><div class="step-num sn1">1</div><h3>Escolham o lado de cada um</h3>
+      <p style="color:var(--muted)">Uma pessoa fica com a <b style="color:var(--lime)">ida (R$ 1 → R$ 224)</b>, a outra com a <b style="color:var(--coral)">volta (R$ 224 → R$ 1)</b>. Cada número da tabela é um depósito daquele valor.</p></div>
+    <div class="card"><div class="step-num sn2">2</div><h3>Depositou, pintou</h3>
+      <p style="color:var(--muted)">Mandaram o valor pra conta onde vocês guardam? Pintem o quadradinho — aqui no app ou na tabela da geladeira. Cada um pinta com a <b>sua cor</b>, então dá pra ver quem já fez a parte dele.</p></div>
+    <div class="card"><div class="step-num sn3">3</div><h3>Semana apertada, quadradinho pequeno</h3>
+      <p style="color:var(--muted)">Não precisa seguir a ordem. Sobrou pouco? Pinta um de R$ 3, R$ 7, R$ 12. Sobrou mais? Ataca um grandão. No fim dos 448, a conta fecha: <b>R$ 50.400</b>.</p></div>
+  </div>
+
+  <div class="card mt">
+    <h2>A conta da meta, sem mistério</h2>
+    <p style="color:var(--muted)">Somando de 1 até 224, o total de um lado só já dá R$ 25.200. Como são dois lados — ida e volta — o casal dobra a meta:</p>
+    <div class="math-line">
+      <span class="chip">1 + 2 + 3 + … + 224 = <b class="money">R$ 25.200</b></span>
+      <span>× 2 pessoas =</span>
+      <span class="chip" style="border-color:var(--lime)"><b class="money">R$ 50.400</b></span>
+      <span class="chip">224 + 224 = <b>448 quadradinhos</b></span>
+    </div>
+    <p style="color:var(--muted);margin-top:12px">Truque pra conferir de cabeça: 1 + 224 = 225, 2 + 223 = 225… são 112 pares de 225 = R$ 25.200 por pessoa.</p>
+  </div>
+
+  <h2 class="mt">Solo ou casal?</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3><i class="dot lime"></i>Modo Solo — R$ 25.200</h3>
+      <p style="color:var(--muted)">224 quadradinhos (1 → 224), só você. Ideal pra testar o hábito ou guardar pra um objetivo seu.</p>
+      <button class="btn btn-ghost btn-sm mt" data-preset-go="solo">Usar o modo Solo</button>
+    </div>
+    <div class="card">
+      <h3><i class="dot lime"></i><i class="dot coral"></i>Modo Casal — R$ 50.400</h3>
+      <p style="color:var(--muted)">448 quadradinhos: ida pra um, volta pro outro. Um puxa o outro — e ninguém quer ficar com a cor atrasada na geladeira.</p>
+      <button class="btn btn-lime btn-sm mt" data-preset-go="casal">Usar o modo Casal</button>
+    </div>
+  </div>
+  <p style="color:var(--muted);margin-top:14px">Quer outro valor? No <b>Meu Desafio</b> dá pra personalizar o número máximo (ex.: até 100, até 150) e a meta recalcula na hora, no modo solo ou casal.</p>
+
+  <h2 class="mt">Perguntas frequentes</h2>
+  <details><summary>Preciso depositar todo dia?</summary>
+    <p>Não. São 448 depósitos em 365 dias — em média uns 8,6 por semana somando os dois (cerca de 4–5 pra cada um). Vocês escolhem o ritmo: o app mostra quantos depósitos e quantos reais por semana faltam pra fechar no prazo.</p></details>
+  <details><summary>E se a semana estiver apertada?</summary>
+    <p>Usem o filtro <b>“Semana apertada”</b> no Meu Desafio: ele mostra só os quadradinhos pequenos que ainda faltam (até R$ 20). Pintar um de R$ 4 mantém o hábito vivo — e o grandão espera uma semana melhor.</p></details>
+  <details><summary>Precisa seguir a ordem dos números?</summary>
+    <p>Não precisa. A ida e a volta são só a divisão entre vocês dois. Dentro do seu lado, pintem na ordem que o bolso deixar.</p></details>
+  <details><summary>Onde o dinheiro fica guardado?</summary>
+    <p>Na conta de vocês — poupança, caixinha do banco, onde preferirem. O Meta a Dois é só o <b>controle visual</b> do desafio: ele não recebe, não guarda e não movimenta dinheiro nenhum.</p></details>
+  <details><summary>Dá pra imprimir a tabela?</summary>
+    <p>Dá! Na aba <b>Tabela / Imprimir</b> vocês geram a folha com os 448 quadradinhos (já com os pintados marcados) pra colar na geladeira e pintar com canetinha.</p></details>
+  <details><summary>Meus dados ficam onde?</summary>
+    <p>Neste aparelho, no navegador (localStorage). Nada é enviado pra servidor. Se trocar de celular, exportem o JSON/CSV no Meu Desafio pra guardar o histórico.</p></details>
+
+  <div class="notice mt">
+    <b>Aviso importante:</b> o Meta a Dois é apenas uma ferramenta de <b>controle e motivação</b>. Ele <b>não guarda dinheiro, não faz Pix e não é banco</b>. Os depósitos vão direto pra conta do casal, do jeito que vocês já fazem hoje. Guardar é hábito — aqui vocês só enxergam o progresso.
+  </div>
+</section>
+
+<!-- ================= MEU DESAFIO / APP ================= -->
+<section class="tab" id="tab-desafio" aria-label="Meu Desafio">
+  <span class="eyebrow">Seu painel do desafio</span>
+  <h2 style="font-size:clamp(2rem,5vw,3rem)">Meu Desafio</h2>
+  <p class="lead mb">Toque num quadradinho quando depositar. Tocou errado? Toque de novo pra desmarcar. Tudo fica salvo neste aparelho.</p>
+
+  <div class="reminder mb" id="reminder" role="status"></div>
+
+  <div class="stats" aria-live="polite">
+    <div class="stat"><b id="stSaved">R$ 0</b><span>já guardado</span></div>
+    <div class="stat"><b id="stLeft">R$ 0</b><span>faltando pra meta</span></div>
+    <div class="stat"><b id="stCount">0/448</b><span>quadradinhos pintados</span></div>
+    <div class="stat"><b id="stPct">0%</b><span>da meta concluída</span></div>
+  </div>
+  <div class="progress" role="progressbar" aria-label="Progresso da meta" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progressBar">
+    <i class="p1" id="prog1" style="width:0%"></i><i class="p2" id="prog2" style="width:0%"></i>
+  </div>
+  <div class="legend mb">
+    <span><i class="dot lime"></i><span id="leg1">Pessoa 1</span>: <b id="sum1" style="color:var(--text)">R$ 0</b></span>
+    <span id="leg2wrap"><i class="dot coral"></i><span id="leg2">Pessoa 2</span>: <b id="sum2" style="color:var(--text)">R$ 0</b></span>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h3>Próximo depósito sugerido</h3>
+      <p style="color:var(--muted);margin-bottom:14px">Semana apertada, vai no menor. Semana boa, mata o maior.</p>
+      <div class="actions">
+        <button class="btn btn-lime btn-sm" id="btnSmall">Pintar o menor: —</button>
+        <button class="btn btn-coral btn-sm" id="btnBig">Pintar o maior: —</button>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Ritmo pra fechar no prazo</h3>
+      <p style="color:var(--muted)" id="pace">—</p>
+    </div>
+  </div>
+
+  <div class="card mt">
+    <h3 class="mb">Configuração do desafio</h3>
+    <div class="preset-row" role="group" aria-label="Tipo de desafio">
+      <button class="preset" data-preset="casal" aria-pressed="true"><b>Casal · R$ 50.400</b><span>448 quadradinhos — ida 1→224 + volta 224→1</span></button>
+      <button class="preset" data-preset="solo" aria-pressed="false"><b>Solo · R$ 25.200</b><span>224 quadradinhos — 1→224, só você</span></button>
+      <button class="preset" data-preset="custom" aria-pressed="false"><b>Personalizado</b><span>Você escolhe o número máximo e o modo</span></button>
+    </div>
+    <div class="form-grid">
+      <div><label class="f" for="name1">Nome — Pessoa 1 (ida, verde-lima)</label><input type="text" id="name1" maxlength="24" placeholder="Pessoa 1"></div>
+      <div id="name2wrap"><label class="f" for="name2">Nome — Pessoa 2 (volta, coral)</label><input type="text" id="name2" maxlength="24" placeholder="Pessoa 2"></div>
+      <div><label class="f" for="startDate">Data de início</label><input type="date" id="startDate"></div>
+      <div><label class="f" for="endDate">Data da meta</label><input type="date" id="endDate"></div>
+      <div id="customWrap" style="display:none"><label class="f" for="customN">Valor máximo (N) — quadradinhos de 1 até N</label>
+        <input type="number" id="customN" min="2" max="999" step="1" value="224"></div>
+      <div id="customModeWrap" style="display:none"><label class="f" for="customMode">Modo do personalizado</label>
+        <select id="customMode"><option value="casal">Casal (ida + volta)</option><option value="solo">Solo (só ida)</option></select></div>
+    </div>
+    <p style="color:var(--muted);margin-top:14px" id="configSummary"></p>
+  </div>
+
+  <div class="filters mt" role="group" aria-label="Filtro dos quadradinhos">
+    <button data-filter="todos" aria-pressed="true">Todos</button>
+    <button data-filter="faltam" aria-pressed="false">Faltam</button>
+    <button data-filter="pintados" aria-pressed="false">Pintados</button>
+    <button data-filter="pequenos" aria-pressed="false">Semana apertada · faltam ≤ R$ 20</button>
+    <span class="searchbox"><input type="search" id="search" placeholder="Buscar valor… ex.: 150" aria-label="Buscar quadradinho pelo valor" inputmode="numeric"></span>
+  </div>
+
+  <div id="grids"></div>
+  <p class="empty-note" id="emptyNote">Nenhum quadradinho nesse filtro. Troque o filtro ou limpe a busca.</p>
+
+  <div class="card mt">
+    <h3>Histórico de depósitos</h3>
+    <p style="color:var(--muted);margin-bottom:10px">Cada pintura registrada com data, quem depositou e o valor.</p>
+    <ul class="history" id="history"></ul>
+    <p class="empty-note" id="historyEmpty" style="display:block">Nenhum depósito ainda. O primeiro quadradinho é o mais importante.</p>
+    <div class="actions mt">
+      <button class="btn btn-ghost btn-sm" id="btnUndo">Desfazer último</button>
+      <button class="btn btn-ghost btn-sm" id="btnCsv">Exportar CSV</button>
+      <button class="btn btn-ghost btn-sm" id="btnJson">Exportar JSON</button>
+      <button class="btn btn-coral btn-sm" id="btnReset">Reiniciar desafio</button>
+    </div>
+  </div>
+
+  <div class="notice mt"><b>Lembrete:</b> pintar aqui não move dinheiro. Depositem na conta do casal e depois pintem o quadradinho — o app é o placar, não o cofre.</div>
+</section>
+
+<!-- ================= TABELA / IMPRIMIR ================= -->
+<section class="tab" id="tab-tabela" aria-label="Tabela para imprimir">
+  <div class="no-print">
+    <span class="eyebrow">Versão geladeira</span>
+    <h2 style="font-size:clamp(2rem,5vw,3rem)">Tabela / Imprimir</h2>
+    <p class="lead mb">Imprimam, colem na geladeira e pintem com canetinha — cada um com a sua cor. Os quadradinhos já pintados no app saem marcados na folha.</p>
+    <div class="actions mb">
+      <button class="btn btn-lime" id="btnPrint">Imprimir a tabela</button>
+      <button class="btn btn-ghost" data-goto="desafio">Voltar pro Meu Desafio</button>
+    </div>
+  </div>
+  <div class="print-sheet" id="printSheet"></div>
+</section>
+
+<footer>
+  <b style="color:var(--text)">Meta a Dois</b> — Desafio dos 448 quadradinhos · Controle visual, sem guardar dinheiro · Feito pra vocês dois chegarem lá.
+</footer>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+/* ============ Meta a Dois — app local (sem backend, sem Pix, sem banco) ============ */
+var KEY = "metaADois.v1";
+var DEFAULTS = {
+  preset: "casal",           // casal | solo | custom
+  mode: "casal",             // casal | solo
+  N: 224,
+  names: ["Pessoa 1", "Pessoa 2"],
+  start: "2027-01-01",
+  end: "2027-12-31",
+  painted: {},               // "ida:5" / "volta:5" -> true
+  history: []                // {ts, side, value, who, action:"paint"|"unpaint"}
+};
+var state = load();
+var filter = "todos";
+var searchTerm = "";
+
+function load(){
+  try{
+    var raw = localStorage.getItem(KEY);
+    if(!raw) return JSON.parse(JSON.stringify(DEFAULTS));
+    var s = JSON.parse(raw), d = JSON.parse(JSON.stringify(DEFAULTS));
+    for(var k in d) if(s[k] !== undefined) d[k] = s[k];
+    return d;
+  }catch(e){ return JSON.parse(JSON.stringify(DEFAULTS)); }
+}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
+function fmt(n){ return "R$ " + n.toLocaleString("pt-BR"); }
+function sides(){ return state.mode === "casal" ? ["ida","volta"] : ["ida"]; }
+function sideValues(side){
+  var v = [], i;
+  if(side === "ida"){ for(i=1;i<=state.N;i++) v.push(i); }
+  else { for(i=state.N;i>=1;i--) v.push(i); }
+  return v;
+}
+function totalMeta(){
+  var one = state.N*(state.N+1)/2;
+  return state.mode === "casal" ? one*2 : one;
+}
+function totalCells(){ return state.mode === "casal" ? state.N*2 : state.N; }
+function whoOf(side){ return side === "ida" ? state.names[0] : state.names[1]; }
+function isPainted(side,v){ return !!state.painted[side+":"+v]; }
+
+function stats(){
+  var saved=0,count=0,sumIda=0,sumVolta=0,missing=[];
+  sides().forEach(function(side){
+    sideValues(side).forEach(function(v){
+      if(isPainted(side,v)){ saved+=v; count++; if(side==="ida")sumIda+=v; else sumVolta+=v; }
+      else missing.push({side:side,value:v});
+    });
+  });
+  missing.sort(function(a,b){return a.value-b.value;});
+  return {saved:saved,count:count,sumIda:sumIda,sumVolta:sumVolta,missing:missing,
+          total:totalMeta(),cells:totalCells()};
+}
+
+/* ---------- toast ---------- */
+var toastTimer=null;
+function toast(msg){
+  var t=document.getElementById("toast"); t.textContent=msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer=setTimeout(function(){t.classList.remove("show");},2600);
+}
+
+/* ---------- tabs ---------- */
+function gotoTab(name){
+  document.querySelectorAll("section.tab").forEach(function(s){
+    s.classList.toggle("active", s.id==="tab-"+name);
+  });
+  document.querySelectorAll("nav.tabs button").forEach(function(b){
+    b.setAttribute("aria-selected", b.dataset.tab===name ? "true":"false");
+  });
+  if(location.hash !== "#"+name) history.replaceState(null,"","#"+name);
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+document.querySelectorAll("nav.tabs button").forEach(function(b){
+  b.addEventListener("click",function(){gotoTab(b.dataset.tab);});
+});
+document.querySelectorAll("[data-goto]").forEach(function(el){
+  el.addEventListener("click",function(e){e.preventDefault();gotoTab(el.dataset.goto);});
+});
+document.querySelectorAll("[data-preset-go]").forEach(function(el){
+  el.addEventListener("click",function(){ setPreset(el.dataset.presetGo); gotoTab("desafio"); });
+});
+
+/* ---------- mini grid decorativa do hero ---------- */
+(function(){
+  var g=document.getElementById("miniGrid"), html="";
+  for(var i=0;i<84;i++){
+    var cls = i<26 ? "a" : (i<44 ? "b" : (i===52||i===61 ? "c" : ""));
+    html += '<i class="'+cls+'"></i>';
+  }
+  g.innerHTML=html;
+})();
+
+/* ---------- config ---------- */
+function prunePainted(){
+  Object.keys(state.painted).forEach(function(k){
+    var p=k.split(":"), side=p[0], v=+p[1];
+    if(v>state.N || (side==="volta" && state.mode!=="casal")) delete state.painted[k];
+  });
+}
+function setPreset(p){
+  state.preset=p;
+  if(p==="casal"){ state.mode="casal"; state.N=224; }
+  if(p==="solo"){ state.mode="solo"; state.N=224; }
+  if(p==="custom"){ state.mode=document.getElementById("customMode").value;
+                     state.N=clampN(document.getElementById("customN").value); }
+  prunePainted(); save(); renderAll();
+}
+function clampN(v){ v=parseInt(v,10); if(isNaN(v)) v=224; return Math.max(2,Math.min(999,v)); }
+document.querySelectorAll("[data-preset]").forEach(function(b){
+  b.addEventListener("click",function(){ setPreset(b.dataset.preset); });
+});
+document.getElementById("customN").addEventListener("change",function(){
+  if(state.preset==="custom"){ state.N=clampN(this.value); this.value=state.N; prunePainted(); save(); renderAll(); }
+});
+document.getElementById("customMode").addEventListener("change",function(){
+  if(state.preset==="custom"){ state.mode=this.value; prunePainted(); save(); renderAll(); }
+});
+document.getElementById("name1").addEventListener("input",function(){
+  state.names[0]=this.value.trim()||"Pessoa 1"; save(); renderLabels(); renderGrids(); renderPrint(); renderHistory();
+});
+document.getElementById("name2").addEventListener("input",function(){
+  state.names[1]=this.value.trim()||"Pessoa 2"; save(); renderLabels(); renderGrids(); renderPrint(); renderHistory();
+});
+document.getElementById("startDate").addEventListener("change",function(){ state.start=this.value; save(); renderStats(); });
+document.getElementById("endDate").addEventListener("change",function(){ state.end=this.value; save(); renderStats(); });
+
+/* ---------- filtros / busca ---------- */
+document.querySelectorAll("[data-filter]").forEach(function(b){
+  b.addEventListener("click",function(){
+    filter=b.dataset.filter;
+    document.querySelectorAll("[data-filter]").forEach(function(x){
+      x.setAttribute("aria-pressed", x===b ? "true":"false");
+    });
+    applyFilter();
+  });
+});
+document.getElementById("search").addEventListener("input",function(){
+  searchTerm=this.value.trim(); applyFilter();
+});
+function cellVisible(side,v){
+  var painted=isPainted(side,v);
+  if(filter==="faltam" && painted) return false;
+  if(filter==="pintados" && !painted) return false;
+  if(filter==="pequenos" && (painted || v>20)) return false;
+  if(searchTerm && String(v).indexOf(searchTerm)===-1) return false;
+  return true;
+}
+function applyFilter(){
+  var any=false;
+  document.querySelectorAll(".cell").forEach(function(c){
+    var vis=cellVisible(c.dataset.side,+c.dataset.value);
+    c.classList.toggle("hidden",!vis); if(vis) any=true;
+  });
+  document.getElementById("emptyNote").style.display = any ? "none" : "block";
+}
+
+/* ---------- pintar / desmarcar ---------- */
+function toggleCell(side,v,quiet){
+  var k=side+":"+v, painted=isPainted(side,v);
+  if(painted) delete state.painted[k]; else state.painted[k]=true;
+  state.history.push({ts:new Date().toISOString(),side:side,value:v,
+                      who:whoOf(side),action:painted?"unpaint":"paint"});
+  save(); renderAll();
+  if(!quiet){
+    var s=stats();
+    if(!painted && s.count===s.cells) toast("Meta batida! "+fmt(s.total)+" guardados. Vocês conseguiram!");
+    else toast(painted ? ("Desmarcado: "+fmt(v)+" ("+whoOf(side)+")")
+                       : ("Depositou, pintou! "+fmt(v)+" de "+whoOf(side)+" · total "+fmt(s.saved)));
+  }
+}
+document.getElementById("btnSmall").addEventListener("click",function(){
+  var m=stats().missing; if(m.length) toggleCell(m[0].side,m[0].value);
+});
+document.getElementById("btnBig").addEventListener("click",function(){
+  var m=stats().missing; if(m.length) toggleCell(m[m.length-1].side,m[m.length-1].value);
+});
+document.getElementById("btnUndo").addEventListener("click",function(){
+  var last=state.history.pop();
+  if(!last){ toast("Nada pra desfazer."); return; }
+  var k=last.side+":"+last.value;
+  if(last.action==="paint") delete state.painted[k]; else state.painted[k]=true;
+  save(); renderAll(); toast("Desfeito: "+fmt(last.value)+" ("+last.who+")");
+});
+document.getElementById("btnReset").addEventListener("click",function(){
+  if(!confirm("Reiniciar o desafio? Todos os quadradinhos pintados e o histórico serão apagados deste aparelho.")) return;
+  state.painted={}; state.history=[]; save(); renderAll(); toast("Desafio reiniciado. Bora do zero, juntos.");
+});
+
+/* ---------- exportar ---------- */
+function download(name,content,type){
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([content],{type:type}));
+  a.download=name; document.body.appendChild(a); a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},400);
+}
+document.getElementById("btnCsv").addEventListener("click",function(){
+  var rows=["data;quem;lado;valor_reais;acao"];
+  state.history.forEach(function(h){
+    rows.push([h.ts.slice(0,10),h.who,h.side,h.value,h.action==="paint"?"deposito":"desmarcado"].join(";"));
+  });
+  download("meta-a-dois-historico.csv","\ufeff"+rows.join("\n"),"text/csv;charset=utf-8");
+  toast("CSV exportado.");
+});
+document.getElementById("btnJson").addEventListener("click",function(){
+  download("meta-a-dois-backup.json",JSON.stringify(state,null,2),"application/json");
+  toast("JSON exportado — guarde como backup.");
+});
+document.getElementById("btnPrint").addEventListener("click",function(){ window.print(); });
+
+/* ---------- render ---------- */
+function renderLabels(){
+  document.getElementById("leg1").textContent=state.names[0];
+  document.getElementById("leg2").textContent=state.names[1];
+  document.getElementById("leg2wrap").style.display = state.mode==="casal" ? "" : "none";
+  document.getElementById("name2wrap").style.display = state.mode==="casal" ? "" : "none";
+}
+function renderConfig(){
+  document.querySelectorAll("[data-preset]").forEach(function(b){
+    b.setAttribute("aria-pressed", b.dataset.preset===state.preset ? "true":"false");
+  });
+  var custom = state.preset==="custom";
+  document.getElementById("customWrap").style.display = custom ? "" : "none";
+  document.getElementById("customModeWrap").style.display = custom ? "" : "none";
+  document.getElementById("customN").value = state.N;
+  document.getElementById("customMode").value = state.mode;
+  document.getElementById("name1").value = state.names[0]==="Pessoa 1" ? "" : state.names[0];
+  document.getElementById("name2").value = state.names[1]==="Pessoa 2" ? "" : state.names[1];
+  document.getElementById("startDate").value = state.start;
+  document.getElementById("endDate").value = state.end;
+  var one=state.N*(state.N+1)/2;
+  document.getElementById("configSummary").innerHTML =
+    "Meta atual: <b style='color:var(--lime)'>"+fmt(totalMeta())+"</b> em "+totalCells()+" quadradinhos ("+
+    (state.mode==="casal"
+      ? "ida 1→"+state.N+" de "+state.names[0]+" + volta "+state.N+"→1 de "+state.names[1]+", "+fmt(one)+" pra cada um"
+      : "1→"+state.N+", só "+state.names[0]) + ").";
+}
+function renderStats(){
+  var s=stats(), pct=s.total? Math.round(s.saved/s.total*1000)/10 : 0;
+  document.getElementById("stSaved").textContent=fmt(s.saved);
+  document.getElementById("stLeft").textContent=fmt(s.total-s.saved);
+  document.getElementById("stCount").textContent=s.count+"/"+s.cells;
+  document.getElementById("stPct").textContent=String(pct).replace(".",",")+"%";
+  document.getElementById("sum1").textContent=fmt(s.sumIda);
+  document.getElementById("sum2").textContent=fmt(s.sumVolta);
+  document.getElementById("prog1").style.width=(s.total? s.sumIda/s.total*100:0)+"%";
+  document.getElementById("prog2").style.width=(s.total? s.sumVolta/s.total*100:0)+"%";
+  document.getElementById("progressBar").setAttribute("aria-valuenow",Math.round(pct));
+
+  var small=s.missing[0], big=s.missing[s.missing.length-1];
+  var bS=document.getElementById("btnSmall"), bB=document.getElementById("btnBig");
+  if(small){
+    bS.disabled=false; bB.disabled=false;
+    bS.textContent="Pintar o menor: "+fmt(small.value)+" ("+whoOf(small.side)+")";
+    bB.textContent="Pintar o maior: "+fmt(big.value)+" ("+whoOf(big.side)+")";
+  }else{
+    bS.disabled=true; bB.disabled=true;
+    bS.textContent="Meta completa!"; bB.textContent="Nada faltando";
+  }
+
+  /* ritmo */
+  var pace=document.getElementById("pace");
+  var end=new Date(state.end+"T23:59:59"), now=new Date();
+  var daysLeft=Math.ceil((end-now)/86400000);
+  var leftCells=s.cells-s.count, leftMoney=s.total-s.saved;
+  if(leftCells===0){
+    pace.innerHTML="Vocês fecharam os "+s.cells+" quadradinhos. <b>Meta batida: "+fmt(s.total)+"!</b>";
+  }else if(daysLeft<=0){
+    pace.innerHTML="O prazo ("+brDate(state.end)+") já passou e faltam <b>"+leftCells+" quadradinhos ("+fmt(leftMoney)+")</b>. Ajustem a data da meta na configuração e sigam — o importante é não parar.";
+  }else{
+    var weeks=Math.max(daysLeft/7,0.1);
+    pace.innerHTML="Faltam <b>"+leftCells+" quadradinhos ("+fmt(leftMoney)+")</b> em "+daysLeft+" dias (até "+brDate(state.end)+").<br>"+
+      "Ritmo necessário: <b>≈ "+(leftCells/weeks).toFixed(1).replace(".",",")+" depósitos/semana</b> e <b>≈ "+fmt(Math.round(leftMoney/weeks))+"/semana</b>"+
+      (state.mode==="casal" ? " somando os dois." : ".");
+  }
+
+  /* lembrete de hoje */
+  var today=new Date(), key=today.getFullYear()+"-"+pad(today.getMonth()+1)+"-"+pad(today.getDate());
+  var depositedToday=state.history.some(function(h){
+    var d=new Date(h.ts);
+    return h.action==="paint" &&
+      d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())===key;
+  });
+  var rem=document.getElementById("reminder");
+  if(leftCells===0){ rem.className="reminder ok"; rem.textContent="Meta completa! Agora é escolher o próximo sonho — e talvez começar um novo desafio."; }
+  else if(depositedToday){ rem.className="reminder ok"; rem.textContent="Depósito de hoje registrado. O quadradinho de hoje já está pintado — amanhã tem mais."; }
+  else{ rem.className="reminder"; rem.textContent="Nenhum depósito hoje ainda. Que tal pintar um quadradinho pequeno agora? Até R$ 5 já mantém o hábito vivo."; }
+}
+function pad(n){ return (n<10?"0":"")+n; }
+function brDate(iso){ if(!iso) return "—"; var p=iso.split("-"); return p[2]+"/"+p[1]+"/"+p[0]; }
+
+function renderGrids(){
+  var html="";
+  sides().forEach(function(side){
+    var isIda=side==="ida";
+    html+='<div class="side-head"><h3><i class="dot '+(isIda?"lime":"coral")+'"></i>'+
+      (isIda?"Ida":"Volta")+" — "+escapeHtml(whoOf(side))+"</h3><span>"+
+      (isIda? "de R$ 1 até R$ "+state.N : "de R$ "+state.N+" até R$ 1")+
+      " · "+state.N+" quadradinhos · "+fmt(state.N*(state.N+1)/2)+"</span></div>";
+    html+='<div class="cells" role="group" aria-label="Quadradinhos da '+(isIda?"ida":"volta")+'">';
+    sideValues(side).forEach(function(v){
+      var painted=isPainted(side,v);
+      html+='<button type="button" class="cell'+(painted?" painted-"+side:"")+'" data-side="'+side+'" data-value="'+v+'"'+
+        ' aria-pressed="'+painted+'" aria-label="'+(painted?"Desmarcar":"Depositar")+" "+fmt(v)+", "+(isIda?"ida":"volta")+", "+escapeHtml(whoOf(side))+'">'+
+        '<span><span class="v">'+v+"</span><small>R$</small></span></button>";
+    });
+    html+="</div>";
+  });
+  var grids=document.getElementById("grids");
+  grids.innerHTML=html;
+  grids.querySelectorAll(".cell").forEach(function(c){
+    c.addEventListener("click",function(){ toggleCell(c.dataset.side,+c.dataset.value); });
+  });
+  applyFilter();
+}
+function renderHistory(){
+  var ul=document.getElementById("history"), items=state.history.slice().reverse();
+  document.getElementById("historyEmpty").style.display = items.length? "none":"block";
+  ul.innerHTML=items.map(function(h){
+    var d=new Date(h.ts);
+    var when=pad(d.getDate())+"/"+pad(d.getMonth()+1)+"/"+d.getFullYear()+" "+pad(d.getHours())+":"+pad(d.getMinutes());
+    return "<li><span class='"+(h.side==="ida"?"who1":"who2")+"'>"+escapeHtml(h.who)+"</span>"+
+      "<span>"+(h.action==="paint"?"depositou":"desmarcou")+" <b>"+fmt(h.value)+"</b> ("+(h.side==="ida"?"ida":"volta")+")</span>"+
+      "<time>"+when+"</time></li>";
+  }).join("");
+}
+function renderPrint(){
+  var s=stats(), html="";
+  html+="<h2>Meta a Dois — Desafio dos "+s.cells+" quadradinhos</h2>";
+  html+='<p class="sub">Meta: <b>'+fmt(s.total)+"</b> · "+brDate(state.start)+" até "+brDate(state.end)+
+        " · Depositou, pintou — cada um com a sua cor. Semana apertada, pinta um pequeno.</p>";
+  sides().forEach(function(side){
+    var isIda=side==="ida";
+    html+="<h3>"+(isIda?"Ida":"Volta")+" — "+escapeHtml(whoOf(side))+
+          " ("+(isIda?"R$ 1 → R$ "+state.N:"R$ "+state.N+" → R$ 1")+")</h3>";
+    html+='<div class="print-cells">';
+    sideValues(side).forEach(function(v){
+      html+='<i class="'+(isPainted(side,v)?"painted-"+side:"")+'">'+v+"</i>";
+    });
+    html+="</div>";
+  });
+  html+='<p class="sub">Controle visual apenas: o dinheiro fica na conta do casal. O Meta a Dois não guarda dinheiro, não faz Pix e não é banco.</p>';
+  document.getElementById("printSheet").innerHTML=html;
+}
+function escapeHtml(t){
+  return String(t).replace(/[&<>"']/g,function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+  });
+}
+function renderAll(){ renderConfig(); renderLabels(); renderStats(); renderGrids(); renderHistory(); renderPrint(); }
+
+renderAll();
+var initial=(location.hash||"#inicio").slice(1);
+if(["inicio","desafio","tabela"].indexOf(initial)>-1) gotoTab(initial);
+
+/* checagem lógica (console): 1..224 = 25200; casal = 50400 */
+console.assert(224*225/2===25200,"soma 1..224");
+console.assert(224*225===50400,"total casal");
+</script>
+
+<script>
+/* PWA: instalável + offline. Sem Pix/banco: só controle visual. */
+(function(){
+  var deferred=null;
+  window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();deferred=e;});
+  var btn=document.getElementById("installBtn");
+  if(btn){btn.addEventListener("click",function(){
+    if(deferred){deferred.prompt();deferred.userChoice.then(function(){deferred=null;});}
+    else{alert("Pra instalar: abra o menu do Chrome (⋮) e toque em \u201cInstalar app\u201d ou \u201cAdicionar à tela inicial\u201d. No iPhone: Compartilhar \u2192 Adicionar à Tela de Início.");}
+  });}
+  if("serviceWorker" in navigator && location.protocol==="https:"){
+    window.addEventListener("load",function(){
+      navigator.serviceWorker.register("sw.js").catch(function(){});
+    });
+  }
+})();
+</script>
+</body>
+</html>

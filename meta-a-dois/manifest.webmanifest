@@ -1,0 +1,26 @@
+{
+  "name": "Meta a Dois — Desafio dos 448 quadradinhos",
+  "short_name": "Meta a Dois",
+  "description": "Guardem R$ 50.400 em 1 ano, a dois: 448 quadradinhos, um depósito por número. Controle visual — o dinheiro fica na conta do casal; o app não guarda dinheiro, não faz Pix e não é banco.",
+  "lang": "pt-BR",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0c1210",
+  "theme_color": "#0c1210",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

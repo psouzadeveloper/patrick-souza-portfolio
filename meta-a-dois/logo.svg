@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Meta a Dois">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1e3a2a"/><stop offset="1" stop-color="#0e1a13"/>
+    </linearGradient>
+    <linearGradient id="heart" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff8a70"/><stop offset="1" stop-color="#ff6b57"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="496" height="496" rx="118" fill="url(#bg)"/>
+  <!-- porta do cofre -->
+  <circle cx="256" cy="246" r="162" fill="none" stroke="#b8e62e" stroke-width="30"/>
+  <circle cx="256" cy="246" r="124" fill="none" stroke="#9b7bff" stroke-width="12" stroke-dasharray="20 28"/>
+  <!-- coração do casal -->
+  <path d="M256 322c-56-41-86-70-86-105 0-29 21-46 43-46 18 0 34 10 43 24 9-14 25-24 43-24 22 0 43 17 43 46 0 35-30 64-86 105z" fill="url(#heart)"/>
+  <!-- moeda -->
+  <circle cx="392" cy="118" r="56" fill="#ffc94d"/>
+  <circle cx="392" cy="118" r="44" fill="none" stroke="#e0a81e" stroke-width="6"/>
+  <text x="392" y="140" text-anchor="middle" font-size="58" font-weight="900" fill="#4a3200" font-family="Arial, Helvetica, sans-serif">R$</text>
+  <!-- quadradinhos pintados -->
+  <rect x="56" y="418" width="58" height="58" rx="16" fill="#b8e62e"/>
+  <rect x="142" y="418" width="58" height="58" rx="16" fill="#ff6b57"/>
+  <rect x="228" y="418" width="58" height="58" rx="16" fill="#9b7bff"/>
+  <rect x="314" y="418" width="58" height="58" rx="16" fill="none" stroke="#3d5a47" stroke-width="8"/>
+  <rect x="400" y="418" width="58" height="58" rx="16" fill="none" stroke="#3d5a47" stroke-width="8"/>
+</svg>
